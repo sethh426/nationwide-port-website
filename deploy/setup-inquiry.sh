@@ -27,6 +27,17 @@ systemctl enable port-inquiry
 systemctl restart port-inquiry
 for i in {1..10}; do if curl -fsS http://127.0.0.1:8712/health; then break; fi; sleep 1; done
 curl -fsS http://127.0.0.1:8712/health
+echo "Sending two clearly labeled setup tests to your PORT inbox."
+for role in landowner builder; do
+  curl -fsS http://127.0.0.1:8712/api/land-inquiry \
+    -H 'Origin: https://nationwideport.com' -H 'Accept: application/json' \
+    --data-urlencode "role=$role" --data-urlencode 'name=PORT setup test' \
+    --data-urlencode 'email=nationwideport@gmail.com' \
+    --data-urlencode 'property=TEST ONLY - not a real lead'
+  echo
+done
+read -r -p "Confirm both setup emails arrived in nationwideport@gmail.com (type YES): " confirmed
+[[ "$confirmed" == YES ]] || { echo "Public endpoint not enabled. Verify inbox and rerun."; exit 1; }
 backup=$(mktemp /root/port-nginx-backup.XXXXXX)
 cp -L "$site" "$backup"
 python3 - "$site" <<'PY'
@@ -44,4 +55,4 @@ if ! nginx -t; then cat "$backup" > "$site"; echo "Nginx configuration restored.
 systemctl reload nginx
 curl -fsS -H 'Accept: application/json' https://nationwideport.com/api/land-inquiry
 echo
-echo "Configuration installed. SMTP delivery still needs an inbox-confirmed test."
+echo "Configuration installed and test delivery confirmed by owner."
