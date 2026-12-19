@@ -144,7 +144,26 @@
   </div></section>
   <section class="contact" id="contact"><div class="wrap contact-inner">
     <div><p class="eyebrow">Your property. Your decision.</p><h2>When you're ready,<br>we'll start with land.</h2></div>
-    <div class="contact-box"><h3>Property inquiries</h3><p>Our direct inquiry channel is being prepared. In the meantime, our landowner guide explains the details that can help you prepare for a property conversation.</p><a class="button button-dark" href="/landowners/">Read the landowner guide <span class="arrow" aria-hidden="true">↗</span></a></div>
+    <div class="contact-box">
+      <h3>Let’s talk land</h3>
+      <p>Tell us about land you own or the markets where you’re looking to build. Start with what you know.</p>
+      <form class="inquiry-form" action="/api/land-inquiry" method="post" id="land-inquiry" aria-describedby="inquiry-privacy">
+        <label for="inquiry-role">I’m a</label>
+        <select id="inquiry-role" name="role" required><option value="">Choose one</option><option value="landowner">Landowner</option><option value="builder">Builder</option></select>
+        <label for="inquiry-name">Your name</label>
+        <input id="inquiry-name" name="name" autocomplete="name" maxlength="100" required>
+        <label for="inquiry-email">Email address</label>
+        <input id="inquiry-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+        <label for="inquiry-property">Property location or markets of interest</label>
+        <input id="inquiry-property" name="property" maxlength="240" placeholder="City and state, address, or parcel number" required>
+        <label for="inquiry-details">Anything you’d like us to know? <span>(optional)</span></label>
+        <textarea id="inquiry-details" name="details" rows="3" maxlength="1500"></textarea>
+        <div class="inquiry-trap" aria-hidden="true"><label for="inquiry-website">Leave blank</label><input id="inquiry-website" name="website" tabindex="-1" autocomplete="off"></div>
+        <p id="inquiry-privacy" class="inquiry-note">We’ll use these details to review and reply to your inquiry. Sending this form doesn’t commit you to a transaction. Please don’t include sensitive documents or financial information.</p>
+        <button class="button button-dark" type="submit">Send inquiry <span class="arrow" aria-hidden="true">↗</span></button>
+        <p id="inquiry-status" class="inquiry-status" role="status" aria-live="polite" tabindex="-1"></p>
+      </form>
+    </div>
   </div></section>
 </main><footer class="footer"><div class="wrap">
   <div class="footer-main">
