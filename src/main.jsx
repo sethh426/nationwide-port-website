@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
+import "./logo.css";
 
 const Arrow = () => <span className="arrow" aria-hidden="true">↗</span>;
 
@@ -21,8 +22,7 @@ function App() {
 
       <header className="site-header">
         <a className="brand" href="/" aria-label="PORT home">
-          <span className="brand-symbol"><span className="brand-p">P</span><span className="brand-cut" /></span>
-          <span className="brand-lockup"><strong>PORT</strong><small>PROPERTY. OPPORTUNITY. CONNECTION.</small></span>
+          <img className="brand-logo-image" src="/port-logo.jpg" alt="PORT Nationwide — Where property and opportunity connect." />
         </a>
         <nav aria-label="Main navigation">
           <a href="#about">Our perspective</a>
@@ -129,8 +129,7 @@ function App() {
       <footer className="footer">
         <div className="footer-main">
           <a className="brand brand-footer" href="/" aria-label="PORT home">
-            <span className="brand-symbol"><span className="brand-p">P</span><span className="brand-cut" /></span>
-            <span className="brand-lockup"><strong>PORT</strong><small>PROPERTY. OPPORTUNITY. CONNECTION.</small></span>
+            <img className="brand-logo-image brand-logo-footer" src="/port-logo.jpg" alt="PORT Nationwide — Where property and opportunity connect." />
           </a>
           <p>Where property and opportunity connect.</p>
           <div className="footer-links"><a href="#about">Our perspective</a><a href="#principles">Our principles</a><a href="#process">How it works</a><a href="#contact">Contact</a></div>
