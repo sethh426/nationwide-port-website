@@ -55,3 +55,9 @@ jobs:
           test -n "$VPS_DEPLOY_PATH" || (echo "Missing VPS_DEPLOY_PATH secret" && exit 1)
           PORT="${VPS_PORT:-22}"
           rsync -az --delete -e "ssh -i ~/.ssh/id_ed25519 -p $PORT -o IdentitiesOnly=yes" dist/ "$VPS_USER@$VPS_HOST:$VPS_DEPLOY_PATH/"
+
+      - name: Notify IndexNow participating search engines
+        run: |
+          curl --fail --silent --show-error --get "https://api.indexnow.org/indexnow" \
+            --data-urlencode "url=https://nationwideport.com/" \
+            --data-urlencode "key=3a01492e858f527782d7b784fe32f3a8" || true
