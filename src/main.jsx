@@ -71,7 +71,7 @@ function App() {
         </div>
         <div className="principle-grid">
           <article><span>01 / P</span><h3>Property</h3><p>Start with the facts on the ground: the land, its location, and the details that make it unique.</p></article>
-          <article><span>02 / O</span><h3>Opportunity</h3><p>Look for a realistic fit between a property, an owner's goals, and potential buyer interest.</p></article>
+          <article><span>02 / O</span><h3>Ownership</h3><p>Keep the property owner at the center of every conversation, with their goals and decisions respected.</p></article>
           <article><span>03 / R</span><h3>Research</h3><p>Look beyond the surface—review parcel details, location, access, and potential buyer interest.</p></article>
           <article><span>04 / T</span><h3>Transactions</h3><p>Move carefully from conversation to possible terms, with clear written agreements and due diligence.</p></article>
         </div>
