@@ -19,7 +19,7 @@ PORT facilitates conversations about potential land transactions. Its work may i
 ## Key pages
 
 - Homepage: https://nationwideport.com/
-- Landowners: https://nationwideport.com/landowners/
+- Landowner’s guide: https://nationwideport.com/landowners/ — Educational explanations of parcel identification, land usability, listing language, area and price calculations, public research resources, transaction questions, and a local-only checklist.
 - How it works: https://nationwideport.com/how-it-works/
 - Property research: https://nationwideport.com/property-research/
 - About PORT: https://nationwideport.com/about/
