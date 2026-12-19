@@ -23,13 +23,20 @@ if (inquiry) {
   const location = inquiry.elements.property;
   const label = inquiry.querySelector('label[for="inquiry-property"]');
   function syncRole() {
-    label.textContent = role.value === 'builder' ? 'Where do you want to build?'
+    label.textContent = role.value === 'builder' ? 'Where are you looking to buy?'
       : role.value === 'landowner' ? 'Where is the land?' : 'Property location or markets of interest';
     location.placeholder = role.value === 'builder'
       ? 'Cities, counties, or states'
       : 'City and state, address, or parcel number';
   }
   role.addEventListener('change', syncRole);
+  document.querySelectorAll('[data-inquiry-role]').forEach(link => {
+    link.addEventListener('click', () => {
+      role.value = link.dataset.inquiryRole;
+      syncRole();
+      role.focus({ preventScroll: true });
+    });
+  });
   syncRole();
   const button = inquiry.querySelector('button[type="submit"]');
   inquiry.addEventListener('submit', async event => {
