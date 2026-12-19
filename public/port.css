@@ -192,3 +192,22 @@ a:hover .arrow{transform:translate(3px,-2px)}
 .inquiry-form .inquiry-status[data-error="true"]{color:#982e24}
 .inquiry-form button{justify-self:start;margin-block:6px;cursor:pointer;border:0;text-align:left}
 .inquiry-form button:disabled{cursor:wait;opacity:.7}
+
+/* Primary inquiry pathways — homepage only */
+.hero .hero-intake{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(100%,650px);gap:12px;margin-top:24px;align-items:stretch}
+.hero-intake-card{display:flex;flex-direction:column;gap:7px;padding:19px 20px;text-decoration:none;border:1px solid transparent;transition:transform .2s,background .2s;min-width:0}
+.hero-intake-owner{background:#e3c88e;color:#15211e}
+.hero-intake-buyer{background:#f8f5ec;color:#15211e}
+.hero-intake-card:hover{transform:translateY(-3px);background:#fffdf8;color:#15211e}
+.hero-intake-card:focus-visible{outline:3px solid #fff;outline-offset:4px}
+.hero-intake-kicker{font-size:11px;letter-spacing:.09em;text-transform:uppercase;font-weight:700}
+.hero-intake-card strong{font-size:clamp(20px,2.2vw,27px);line-height:1.15}
+.hero-intake-description{font-size:14px;line-height:1.4}
+.hero-intake-action{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700;font-size:14px;margin-top:auto;padding-top:10px;border-top:1px solid #15211e35}
+.hero-intake-note{font-size:13px;color:#f1f1eb;margin-top:12px}
+.hero-intake-note a{text-decoration:underline;text-underline-offset:3px;color:inherit}
+#land-inquiry{scroll-margin-top:100px}
+.hero:has(.hero-intake) .hero-inner{padding-block:48px}
+.hero:has(.hero-intake) h1{margin-block:15px}
+@media(max-width:600px){.hero .hero-intake{grid-template-columns:1fr;gap:9px;margin-top:20px}.hero-intake-card{padding:13px 16px;gap:4px}.hero-intake-action{padding-top:6px}.hero:has(.hero-intake) .hero-inner{padding-block:30px}.hero:has(.hero-intake) h1{font-size:clamp(44px,10vw,60px);margin-block:12px}.hero:has(.hero-intake) .hero-lead{font-size:16px}.hero:has(.hero-intake){min-height:0}}
+@media(prefers-reduced-motion:reduce){.hero-intake-card{transition:none}.hero-intake-card:hover{transform:none}}
