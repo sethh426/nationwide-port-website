@@ -2,89 +2,122 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
+const Arrow = () => <span className="arrow" aria-hidden="true">↗</span>;
+
 function App() {
   return (
     <main>
+      <div className="announcement">
+        <span>PROPERTY · OPPORTUNITY · RELATIONSHIPS · TRUST</span>
+        <span>LAND CONNECTIONS, NATIONWIDE <i>✳</i></span>
+      </div>
+
       <header className="site-header">
         <a className="brand" href="#" aria-label="PORT Connect home">
-          <span className="brand-mark">P<span>·</span></span>
-          <span className="brand-name">PORT<span>CONNECT</span></span>
+          <span className="brand-symbol">P<span>/</span></span>
+          <span className="brand-word">PORT<span>CONNECT</span></span>
         </a>
         <nav aria-label="Main navigation">
           <a href="#approach">Our approach</a>
           <a href="#process">How it works</a>
-          <a className="nav-cta" href="#contact">Discuss your land <span>↗</span></a>
+          <a href="#principles">What guides us</a>
+          <a className="nav-button" href="#contact">Discuss your land <Arrow /></a>
         </nav>
       </header>
 
       <section className="hero">
-        <div className="hero-copy">
-          <p className="eyebrow"><span className="eyebrow-line" /> PROPERTY · OPPORTUNITY · RELATIONSHIPS · TRUST</p>
-          <h1>Land has a<br /><em>next chapter.</em></h1>
-          <p className="hero-lede">A thoughtful connection between landowners and the people looking for the right piece of property.</p>
-          <div className="hero-actions">
-            <a className="button button-dark" href="#contact">Start a conversation <span>↗</span></a>
-            <a className="text-link" href="#process">See how it works <span>↓</span></a>
+        <div className="hero-image" role="img" aria-label="Open rolling countryside and undeveloped land">
+          <div className="hero-image-shade" />
+          <div className="image-index">FIELD NOTES / 001 <span>LAND. WITH POSSIBILITY.</span></div>
+          <div className="image-caption">A DIFFERENT POINT OF VIEW</div>
+        </div>
+        <div className="hero-content">
+          <p className="eyebrow"><span className="eyebrow-rule" /> A MORE CONSIDERED APPROACH TO LAND</p>
+          <h1>Your land.<br /><em>Your next move.</em></h1>
+          <div className="hero-bottom">
+            <p>Every property has a story. We help landowners explore what could come next—with a clear conversation, thoughtful review, and room to decide.</p>
+            <a className="button button-dark" href="#contact">Start a conversation <Arrow /></a>
           </div>
-          <div className="hero-note"><span className="note-dot" /> A straightforward, no-pressure first conversation.</div>
+          <div className="hero-footnote"><span className="status-dot" /> NO PRESSURE. NO PROMISES. JUST A PLACE TO START.</div>
         </div>
-        <div className="hero-art" aria-label="Abstract landscape-inspired PORT graphic">
-          <div className="art-topline"><span>PORT / 001</span><span>PROPERTY CONNECTIONS</span></div>
-          <div className="sun"></div>
-          <div className="land-shape land-back"></div>
-          <div className="land-shape land-front"></div>
-          <div className="art-coordinate">A BETTER WAY<br />FORWARD.</div>
-          <div className="art-bottom"><span>WHERE PROPERTY<br />AND OPPORTUNITY CONNECT.</span><span>EST. 2026</span></div>
-        </div>
-        <div className="hero-index">01 <span>—</span> NATIONWIDE LAND CONNECTIONS</div>
+        <div className="hero-side-note">PORT CONNECT <span>—</span> UNITED STATES</div>
       </section>
 
-      <section className="intro" id="approach">
-        <div className="section-label">01 / THE PORT APPROACH</div>
-        <div className="intro-content">
-          <h2>Good land decisions<br />start with a <em>good connection.</em></h2>
-          <div className="intro-text">
-            <p>Whether you own vacant land or are exploring a property opportunity, the first step should be a clear conversation—not pressure or promises.</p>
-            <p>PORT Connect works to understand the property, the owner's goals, and whether there may be a practical path forward.</p>
-          </div>
-        </div>
-      </section>
+      <div className="ticker" aria-label="PORT values">
+        <span>PROPERTY</span><b>✳</b><span>OPPORTUNITY</span><b>✳</b><span>RELATIONSHIPS</span><b>✳</b><span>TRUST</span><b>✳</b><span>PROPERTY</span>
+      </div>
 
-      <section className="values">
-        <article><span>01</span><h3>Property</h3><p>Every conversation begins with the land itself: its location, characteristics, and possibilities.</p></article>
-        <article><span>02</span><h3>Opportunity</h3><p>We look for a realistic fit between a property, its owner, and potential interest.</p></article>
-        <article><span>03</span><h3>Relationships</h3><p>Clear communication and respect for each owner's priorities come first.</p></article>
-        <article><span>04</span><h3>Trust</h3><p>No guaranteed offers or pressure. Just honest conversations and transparent next steps.</p></article>
-      </section>
-
-      <section className="process" id="process">
-        <div className="section-label">02 / A CLEARER PROCESS</div>
-        <div className="process-heading"><h2>Simple by design.<br /><em>Thoughtful by nature.</em></h2><p>Every property is different. These are the usual first steps—not a promise that every property will be purchased.</p></div>
-        <div className="steps">
-          <article><span>01</span><div><h3>Tell us about the land</h3><p>Share the location and any details you have. You don't need to know every answer to start.</p></div></article>
-          <article><span>02</span><div><h3>We review the details</h3><p>We consider the property's characteristics and whether there may be a potential fit.</p></div></article>
-          <article><span>03</span><div><h3>Discuss possible next steps</h3><p>If there is mutual interest, we can discuss terms and a path for independent review before any agreement.</p></div></article>
-        </div>
-      </section>
-
-      <section className="contact" id="contact">
-        <div className="contact-top"><span>03 / START HERE</span><span>NO PRESSURE. JUST A CONVERSATION.</span></div>
-        <div className="contact-main">
-          <h2>Have land on<br />your <em>mind?</em></h2>
-          <div className="contact-side">
-            <p>Tell us a little about the property. We'll use that information to understand your inquiry and determine whether a conversation makes sense.</p>
-            <a className="button button-light" href="mailto:hello@nationwideport.com?subject=Land%20inquiry">Email PORT Connect <span>↗</span></a>
-            <small>Replace this contact address with your verified business email before launch.</small>
+      <section className="approach section-pad" id="approach">
+        <div className="section-kicker"><span>01</span> / THE PORT PERSPECTIVE</div>
+        <div className="approach-grid">
+          <h2>Land is more than<br />a line on a <em>map.</em></h2>
+          <div className="approach-copy">
+            <p className="lead">It can be a legacy, an opportunity, a responsibility—or simply something you're ready to move on from.</p>
+            <p>We believe a property conversation should begin by understanding the owner. PORT Connect brings landowners and potential property buyers into a more thoughtful conversation, with clarity about the process and no pressure to move forward.</p>
+            <a className="underlined-link" href="#process">A clearer way to begin <Arrow /></a>
           </div>
         </div>
-        <div className="contact-bottom"><span>PROPERTY · OPPORTUNITY · RELATIONSHIPS · TRUST</span><span>UNITED STATES / NATIONWIDE</span></div>
+        <div className="approach-image">
+          <div className="approach-image-label">THE LAND TELLS PART OF THE STORY.</div>
+          <div className="approach-image-number">02 / 04</div>
+        </div>
       </section>
 
-      <footer>
-        <a className="brand brand-footer" href="#"><span className="brand-mark">P<span>·</span></span><span className="brand-name">PORT<span>CONNECT</span></span></a>
+      <section className="principles section-pad" id="principles">
+        <div className="section-kicker"><span>02</span> / WHAT GUIDES US</div>
+        <div className="principles-heading">
+          <h2>Four ideas.<br /><em>One standard.</em></h2>
+          <p>Our name is a reminder of how every property conversation should be handled.</p>
+        </div>
+        <div className="principle-grid">
+          <article><span>01 / P</span><h3>Property</h3><p>Start with the facts on the ground: the land, its location, and the details that make it unique.</p></article>
+          <article><span>02 / O</span><h3>Opportunity</h3><p>Look for a realistic fit between a property, an owner's goals, and potential buyer interest.</p></article>
+          <article><span>03 / R</span><h3>Relationships</h3><p>Listen first. Communicate clearly. Respect that the decision belongs to the property owner.</p></article>
+          <article><span>04 / T</span><h3>Trust</h3><p>Be transparent about our role, the possible paths forward, and what is not guaranteed.</p></article>
+        </div>
+      </section>
+
+      <section className="process section-pad" id="process">
+        <div className="section-kicker"><span>03</span> / HOW IT WORKS</div>
+        <div className="process-layout">
+          <div className="process-intro">
+            <h2>A good first step<br />is a <em>conversation.</em></h2>
+            <p>No complicated pitch. No expectation that you have everything figured out. Just a practical way to understand whether there may be a fit.</p>
+            <a className="button button-outline" href="#contact">Talk with PORT <Arrow /></a>
+          </div>
+          <div className="process-steps">
+            <article><span>01</span><div><h3>Tell us about your property</h3><p>Share the location and whatever details you know. A parcel address or parcel number is a helpful place to begin.</p></div></article>
+            <article><span>02</span><div><h3>We take a closer look</h3><p>We review the information and consider whether the property may align with an opportunity or potential buyer interest.</p></div></article>
+            <article><span>03</span><div><h3>Explore the options</h3><p>If there is mutual interest, we can discuss possible terms and next steps. You have time to ask questions and seek independent advice.</p></div></article>
+          </div>
+        </div>
+      </section>
+
+      <section className="statement">
+        <div className="statement-mark">“</div>
+        <p>The right outcome starts<br />with the <em>right conversation.</em></p>
+        <span>PORT CONNECT / PROPERTY · OPPORTUNITY · RELATIONSHIPS · TRUST</span>
+      </section>
+
+      <section className="contact section-pad" id="contact">
+        <div className="section-kicker"><span>04</span> / WHEN YOU'RE READY</div>
+        <div className="contact-grid">
+          <h2>Let's talk<br />about <em>your land.</em></h2>
+          <div className="contact-copy">
+            <p className="lead">A property inquiry doesn't commit you to anything. It simply opens the door to a conversation.</p>
+            <p>We're preparing our direct inquiry channel. In the meantime, you can return here as we complete the contact details and property submission process.</p>
+            <div className="contact-note"><span className="status-dot" /> INQUIRY CHANNEL COMING SOON</div>
+          </div>
+        </div>
+        <div className="contact-bottom"><span>WHERE PROPERTY AND OPPORTUNITY CONNECT.</span><span>UNITED STATES / NATIONWIDE</span></div>
+      </section>
+
+      <footer className="footer">
+        <a className="brand brand-footer" href="#"><span className="brand-symbol">P<span>/</span></span><span className="brand-word">PORT<span>CONNECT</span></span></a>
         <p>Where property and opportunity connect.</p>
-        <span className="copyright">© {new Date().getFullYear()} PORT Connect. All rights reserved.</span>
+        <div className="footer-right"><span>© {new Date().getFullYear()} PORT Connect</span><span>Property · Opportunity · Relationships · Trust</span></div>
       </footer>
+      <div className="disclosure">PORT Connect facilitates conversations about potential property transactions. Property reviews are preliminary, and no purchase, offer, valuation, or closing is guaranteed. Any proposed transaction is subject to mutually agreed written terms and appropriate due diligence.</div>
     </main>
   );
 }
