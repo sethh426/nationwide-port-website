@@ -2,7 +2,7 @@
 
 > PORT is a nationwide land opportunity project of IntelliSeth Corporation, an Indiana corporation.
 
-PORT stands for Property, Ownership, Research, and Transactions. Its public website is https://nationwideport.com/.
+PORT's public website is https://nationwideport.com/. Its guiding principles are described on the homepage.
 
 ## What PORT does
 

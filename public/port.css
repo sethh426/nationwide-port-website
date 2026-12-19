@@ -178,3 +178,36 @@ a:hover .arrow{transform:translate(3px,-2px)}
 }
 @media(max-width:380px){.brand img{width:165px}.hero h1{font-size:55px}.hero-actions{flex-direction:column;align-items:stretch;width:100%}.hero-actions .button{justify-content:space-between}.principle h3{font-size:18px}.principle p{font-size:13px}.footer-main{gap:28px 17px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important}}
+
+/* About PORT — editorial company profile, aligned with the public design system. */
+.company-hero h1{max-width:1000px}
+.company-intro,.company-model{padding-block:clamp(66px,8vw,112px)}
+.company-split{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1fr);gap:clamp(32px,7vw,108px);align-items:start}
+.company-split h2{margin-top:19px}
+.company-copy{padding-top:15px}
+.company-copy p{font-size:17px;line-height:1.75;margin-bottom:18px}
+.company-copy .company-lead{color:var(--ink);font-size:22px;line-height:1.45;font-weight:600;letter-spacing:-.025em}
+.company-copy .text-link{margin-top:11px}
+.company-audiences{padding-block:clamp(62px,7vw,102px);background:var(--dark);color:var(--white)}
+.company-audiences h2{max-width:800px}
+.company-audience-grid{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #52605b;border-bottom:1px solid #52605b;margin-top:38px}
+.company-audience-grid article{padding:30px 35px 32px 0;display:flex;flex-direction:column;align-items:flex-start}
+.company-audience-grid article+article{border-left:1px solid #52605b;padding-left:35px;padding-right:0}
+.company-audience-grid h3{font-family:var(--serif);font-weight:400;font-size:clamp(32px,4vw,48px);margin-bottom:14px}
+.company-audience-grid p{color:#c5cfca;font-size:17px;line-height:1.7;max-width:565px;margin-bottom:24px}
+.company-audience-grid .text-link{color:var(--gold);margin-top:auto}
+.company-model{background:var(--white)}
+.company-identity{background:#e9e9de;padding-block:clamp(48px,6vw,82px)}
+.company-identity-inner{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:40px;align-items:end}
+.company-identity h2{font-size:clamp(38px,4vw,58px);margin-bottom:18px}
+.company-identity p{max-width:850px;font-size:16px;line-height:1.7}
+@media(max-width:760px){
+ .company-split,.company-audience-grid,.company-identity-inner{grid-template-columns:1fr;gap:27px}
+ .company-copy{padding-top:0}
+ .company-copy .company-lead{font-size:20px}
+ .company-audience-grid{gap:0;margin-top:27px}
+ .company-audience-grid article{padding:26px 0}
+ .company-audience-grid article+article{border-left:0;border-top:1px solid #52605b;padding:26px 0}
+ .company-identity .button{justify-self:start}
+ .company-hero h1 br{display:none}
+}
