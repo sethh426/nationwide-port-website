@@ -8,14 +8,14 @@ function App() {
   return (
     <main>
       <div className="announcement">
-        <span>PROPERTY · OPPORTUNITY · RELATIONSHIPS · TRUST</span>
+        <span>PROPERTY · OWNERSHIP · RESEARCH · TRANSACTIONS</span>
         <span>LAND CONNECTIONS, NATIONWIDE <i>✳</i></span>
       </div>
 
       <header className="site-header">
-        <a className="brand" href="#" aria-label="PORT Connect home">
+        <a className="brand" href="#" aria-label="PORT home">
           <span className="brand-symbol">P<span>/</span></span>
-          <span className="brand-word">PORT<span>CONNECT</span></span>
+          <span className="brand-word">PORT</span>
         </a>
         <nav aria-label="Main navigation">
           <a href="#approach">Our approach</a>
@@ -40,11 +40,11 @@ function App() {
           </div>
           <div className="hero-footnote"><span className="status-dot" /> NO PRESSURE. NO PROMISES. JUST A PLACE TO START.</div>
         </div>
-        <div className="hero-side-note">PORT CONNECT <span>—</span> UNITED STATES</div>
+        <div className="hero-side-note">PORT <span>—</span> UNITED STATES</div>
       </section>
 
       <div className="ticker" aria-label="PORT values">
-        <span>PROPERTY</span><b>✳</b><span>OPPORTUNITY</span><b>✳</b><span>RELATIONSHIPS</span><b>✳</b><span>TRUST</span><b>✳</b><span>PROPERTY</span>
+        <span>PROPERTY</span><b>✳</b><span>OWNERSHIP</span><b>✳</b><span>RESEARCH</span><b>✳</b><span>TRANSACTIONS</span><b>✳</b><span>PROPERTY</span>
       </div>
 
       <section className="approach section-pad" id="approach">
@@ -53,7 +53,7 @@ function App() {
           <h2>Land is more than<br />a line on a <em>map.</em></h2>
           <div className="approach-copy">
             <p className="lead">It can be a legacy, an opportunity, a responsibility—or simply something you're ready to move on from.</p>
-            <p>We believe a property conversation should begin by understanding the owner. PORT Connect brings landowners and potential property buyers into a more thoughtful conversation, with clarity about the process and no pressure to move forward.</p>
+            <p>We believe a property conversation should begin by understanding the owner. PORT brings landowners and potential property buyers into a more thoughtful conversation, with clarity about the process and no pressure to move forward.</p>
             <a className="underlined-link" href="#process">A clearer way to begin <Arrow /></a>
           </div>
         </div>
@@ -66,14 +66,14 @@ function App() {
       <section className="principles section-pad" id="principles">
         <div className="section-kicker"><span>02</span> / WHAT GUIDES US</div>
         <div className="principles-heading">
-          <h2>Four ideas.<br /><em>One standard.</em></h2>
-          <p>Our name is a reminder of how every property conversation should be handled.</p>
+          <h2>Four principles.<br /><em>One purpose.</em></h2>
+          <p>PORT brings the essential parts of a thoughtful land transaction into one place.</p>
         </div>
         <div className="principle-grid">
           <article><span>01 / P</span><h3>Property</h3><p>Start with the facts on the ground: the land, its location, and the details that make it unique.</p></article>
           <article><span>02 / O</span><h3>Opportunity</h3><p>Look for a realistic fit between a property, an owner's goals, and potential buyer interest.</p></article>
-          <article><span>03 / R</span><h3>Relationships</h3><p>Listen first. Communicate clearly. Respect that the decision belongs to the property owner.</p></article>
-          <article><span>04 / T</span><h3>Trust</h3><p>Be transparent about our role, the possible paths forward, and what is not guaranteed.</p></article>
+          <article><span>03 / R</span><h3>Research</h3><p>Look beyond the surface—review parcel details, location, access, and potential buyer interest.</p></article>
+          <article><span>04 / T</span><h3>Transactions</h3><p>Move carefully from conversation to possible terms, with clear written agreements and due diligence.</p></article>
         </div>
       </section>
 
@@ -96,7 +96,7 @@ function App() {
       <section className="statement">
         <div className="statement-mark">“</div>
         <p>The right outcome starts<br />with the <em>right conversation.</em></p>
-        <span>PORT CONNECT / PROPERTY · OPPORTUNITY · RELATIONSHIPS · TRUST</span>
+        <span>PORT / PROPERTY · OWNERSHIP · RESEARCH · TRANSACTIONS</span>
       </section>
 
       <section className="contact section-pad" id="contact">
@@ -113,11 +113,11 @@ function App() {
       </section>
 
       <footer className="footer">
-        <a className="brand brand-footer" href="#"><span className="brand-symbol">P<span>/</span></span><span className="brand-word">PORT<span>CONNECT</span></span></a>
+        <a className="brand brand-footer" href="#"><span className="brand-symbol">P<span>/</span></span><span className="brand-word">PORT</span></a>
         <p>Where property and opportunity connect.</p>
-        <div className="footer-right"><span>© {new Date().getFullYear()} PORT Connect</span><span>Property · Opportunity · Relationships · Trust</span></div>
+        <div className="footer-right"><span>© {new Date().getFullYear()} PORT</span><span>Property · Ownership · Research · Transactions</span></div>
       </footer>
-      <div className="disclosure">PORT Connect facilitates conversations about potential property transactions. Property reviews are preliminary, and no purchase, offer, valuation, or closing is guaranteed. Any proposed transaction is subject to mutually agreed written terms and appropriate due diligence.</div>
+      <div className="disclosure">PORT facilitates conversations about potential property transactions. Property reviews are preliminary, and no purchase, offer, valuation, or closing is guaranteed. Any proposed transaction is subject to mutually agreed written terms and appropriate due diligence.</div>
     </main>
   );
 }
