@@ -1,0 +1,19 @@
+[Unit]
+Description=PORT landowner inquiry endpoint
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=true
+WorkingDirectory=/opt/port-inquiry
+EnvironmentFile=/etc/port-inquiry.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/gunicorn --bind 127.0.0.1:8712 --workers 2 --threads 2 --timeout 27 land_inquiry:application
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
