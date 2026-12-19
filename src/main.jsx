@@ -115,7 +115,7 @@ function App() {
       <footer className="footer">
         <a className="brand brand-footer" href="#"><span className="brand-symbol">P<span>/</span></span><span className="brand-word">PORT</span></a>
         <p>Where property and opportunity connect.</p>
-        <div className="footer-right"><span>© {new Date().getFullYear()} PORT</span><span>Property · Ownership · Research · Transactions</span></div>
+        <div className="footer-links" aria-label="More about PORT"><a href="/landowners/">Landowner guide</a><a href="/how-it-works/">How it works</a><a href="/property-research/">Property research</a><a href="/about/">About PORT</a></div><div className="footer-right"><span>© {new Date().getFullYear()} PORT</span><span>Property · Ownership · Research · Transactions</span></div>
       </footer>
       <div className="disclosure">PORT facilitates conversations about potential property transactions. Property reviews are preliminary, and no purchase, offer, valuation, or closing is guaranteed. Any proposed transaction is subject to mutually agreed written terms and appropriate due diligence.</div>
     </main>
