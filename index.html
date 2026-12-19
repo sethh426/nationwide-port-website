@@ -94,11 +94,12 @@
     <div class="wrap hero-inner">
       <p class="eyebrow">A nationwide approach to land</p>
       <h1 id="hero-title">Your land.<br><em>Your next move.</em></h1>
-      <p class="hero-lead">Considering a sale or wondering what comes next? PORT helps landowners explore real possibilities through property research, clear conversations and potential buyer connections.</p>
-      <div class="hero-actions">
-        <a class="button button-primary" href="/landowners/">Explore your options <span class="arrow" aria-hidden="true">↗</span></a>
-        <a class="button button-secondary" href="/how-it-works/">See how it works <span class="arrow" aria-hidden="true">→</span></a>
+      <p class="hero-lead">Own land or looking for your next acquisition? PORT brings property research and potential buyer interest together, starting with your goals.</p>
+      <div class="hero-actions hero-intake" aria-label="Start an inquiry">
+        <a class="hero-intake-card hero-intake-owner" href="#land-inquiry" data-inquiry-role="landowner"><span class="hero-intake-kicker">For landowners</span><strong>I own land</strong><span class="hero-intake-description">Tell us about your property.</span><span class="hero-intake-action">Submit my property <span class="arrow" aria-hidden="true">↗</span></span></a>
+        <a class="hero-intake-card hero-intake-buyer" href="#land-inquiry" data-inquiry-role="builder"><span class="hero-intake-kicker">For buyers &amp; builders</span><strong>I'm looking to buy</strong><span class="hero-intake-description">Share your target markets and criteria.</span><span class="hero-intake-action">Submit buying criteria <span class="arrow" aria-hidden="true">↗</span></span></a>
       </div>
+      <p class="hero-intake-note">No obligation to proceed. <a href="/how-it-works/">See how it works</a>.</p>
     </div>
   </section>
   <section class="route-strip" aria-label="Explore PORT"><div class="wrap route-inner">
@@ -146,10 +147,10 @@
     <div><p class="eyebrow">Your property. Your decision.</p><h2>When you're ready,<br>we'll start with land.</h2></div>
     <div class="contact-box">
       <h3>Let’s talk land</h3>
-      <p>Tell us about land you own or the markets where you’re looking to build. Start with what you know.</p>
+      <p>Tell us about land you own or the markets where you’re looking to buy. Start with what you know.</p>
       <form class="inquiry-form" action="/api/land-inquiry" method="post" id="land-inquiry" aria-describedby="inquiry-privacy">
         <label for="inquiry-role">I’m a</label>
-        <select id="inquiry-role" name="role" required><option value="">Choose one</option><option value="landowner">Landowner</option><option value="builder">Builder</option></select>
+        <select id="inquiry-role" name="role" required><option value="">Choose one</option><option value="landowner">Landowner</option><option value="builder">Buyer / builder</option></select>
         <label for="inquiry-name">Your name</label>
         <input id="inquiry-name" name="name" autocomplete="name" maxlength="100" required>
         <label for="inquiry-email">Email address</label>
