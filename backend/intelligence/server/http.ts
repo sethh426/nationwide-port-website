@@ -1,0 +1,55 @@
+import { createServer } from "node:http";
+import { beginLogin, finishLogin, requireSession, revokeSession } from "./auth.js";
+import { readOperationalData } from "./read-model.js";
+import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
+
+const origin = "https://nationwideport.com";
+const cookie = "__Host-port_admin";
+const cookieAttrs = "Path=/; Secure; HttpOnly; SameSite=Strict";
+const attempts = new Map<string, { count: number; until: number }>();
+const cleanup = setInterval(() => { for (const [key, value] of attempts) if (value.until < Date.now()) attempts.delete(key); }, 60000);
+cleanup.unref();
+
+const server = createServer(async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Type", "application/json");
+  const reply = (status: number, body: unknown) => { res.statusCode = status; res.end(JSON.stringify(body)); };
+  const path = req.url?.split("?")[0];
+  const session = (req.headers.cookie || "").split(";").map(x => x.trim()).find(x => x.startsWith(cookie + "="))?.slice(cookie.length + 1) || "";
+  try {
+    if (req.method === "POST") {
+      if (req.headers.origin !== origin || req.headers["content-type"]?.split(";")[0] !== "application/json") return reply(403, { error: "Forbidden" });
+    }
+    if (path === "/api/admin/login/options" || path === "/api/admin/login/verify") {
+      if (req.method !== "POST") return reply(405, { error: "Method not allowed" });
+      // Global ceiling for a single-admin service; nginx must additionally rate-limit per IP.
+      const key = "login";
+      let limit = attempts.get(key);
+      if (!limit || limit.until < Date.now()) { limit = { count: 0, until: Date.now() + 60000 }; attempts.set(key, limit); }
+      if (++limit.count > 30) return reply(429, { error: "Try again later" });
+      if (path.endsWith("/options")) return reply(200, await beginLogin());
+      let raw = "";
+      for await (const chunk of req) { raw += chunk.toString(); if (Buffer.byteLength(raw) > 32768) return reply(413, { error: "Request too large" }); }
+      const body = JSON.parse(raw) as { attempt: string; response: AuthenticationResponseJSON };
+      if (typeof body.attempt !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(body.attempt) || !body.response) return reply(400, { error: "Invalid request" });
+      const issued = await finishLogin(body.attempt, body.response);
+      res.setHeader("Set-Cookie", cookie + "=" + issued + "; Max-Age=28800; " + cookieAttrs);
+      return reply(200, { ok: true });
+    }
+    try { await requireSession(session); } catch { return reply(401, { error: "Unauthorized" }); }
+    if (path === "/api/admin/logout" && req.method === "POST") {
+      await revokeSession(session);
+      res.setHeader("Set-Cookie", cookie + "=; Max-Age=0; " + cookieAttrs);
+      return reply(200, { ok: true });
+    }
+    const match = path?.match(/^\/api\/admin\/(status|properties|buyers|opportunities|revenue|automations)$/);
+    if (match && req.method === "GET") return reply(200, await readOperationalData(match[1]));
+    return reply(404, { error: "Not found" });
+  } catch {
+    return reply(503, { error: "Request could not be completed" });
+  }
+});
+server.requestTimeout = 15000;
+server.headersTimeout = 10000;
+server.listen(8788, "127.0.0.1");
