@@ -21,6 +21,8 @@ describe('Sentra Deal Economics & Profit Engine', () => {
 
     // MAO = 36000 - (10000 + 1500 + 500 + 2000) = 22,000
     expect(calc.maximumAllowableOffer).toBe(22000);
+    expect(calc.requiresNegotiation).toBe(true);
+    expect(calc.askingPriceNet).toBe(3500);
     expect(calc.isViable).toBe(true);
     expect(calc.netTransactionProfit).toBeGreaterThanOrEqual(5000);
     expect(calc.dealOpportunityScore).toBeGreaterThanOrEqual(70);

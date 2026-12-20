@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
 
-const sections = ["properties", "buyers", "opportunities", "revenue", "automations"] as const;
+const sections = ["inquiries", "properties", "buyers", "opportunities", "revenue", "automations"] as const;
 type Section = typeof sections[number];
 const columns: Record<Section,string[]> = {
+ inquiries: ["id","role","name","email","property","details","createdAt"],
  properties: ["id","apn","county","state","status","source"],
  buyers: ["id","companyName","businessLocation","category","status"],
  opportunities: ["id","propertyId","priorityTier","estimatedNetProfit"],
@@ -10,7 +11,7 @@ const columns: Record<Section,string[]> = {
  automations: ["id","name","status","frequency"]
 };
 export function LiveRecords({onUnauthorized}:{onUnauthorized:()=>void}) {
- const [section,setSection]=useState<Section>("properties");
+ const [section,setSection]=useState<Section>("inquiries");
  const [rows,setRows]=useState<Record<string,unknown>[]>([]);
  const [status,setStatus]=useState("Loading");
  const [refresh,setRefresh]=useState(0);

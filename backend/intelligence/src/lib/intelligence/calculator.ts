@@ -34,6 +34,8 @@ export interface DealEconomicsResult {
   proposedAssignmentFee: number;
   grossAssignmentRevenue: number;
   netTransactionProfit: number;
+  askingPriceNet: number;
+  requiresNegotiation: boolean;
   negotiationMargin: number;
   minimumAcceptableFee: number;
   dealOpportunityScore: number; // 0 - 100
@@ -66,7 +68,7 @@ export function calculateDealEconomics(input: DealEconomicsInput): DealEconomics
 
   // Maximum Allowable Offer (MAO)
   // MAO = verified buyer price minus target assignment fee minus transaction expenses minus risk reserve
-  const totalDeductions = targetAssignmentFee + closingExpenses + dueDiligenceExpenses + riskReserve;
+  const totalDeductions = Math.max(targetAssignmentFee, minimumAcceptableFee) + closingExpenses + dueDiligenceExpenses + riskReserve;
   const maximumAllowableOffer = Math.max(0, builderMaxPrice - totalDeductions);
 
   // Recommended initial entry offer: 85% of MAO to allow negotiation margin
@@ -80,7 +82,8 @@ export function calculateDealEconomics(input: DealEconomicsInput): DealEconomics
 
   // Calculated assignment fee based on estimated acquisition price
   const grossAssignmentRevenue = Math.max(0, builderMaxPrice - estimatedAcquisitionPrice);
-  const netTransactionProfit = Math.max(0, grossAssignmentRevenue - closingExpenses - dueDiligenceExpenses);
+  const netTransactionProfit = builderMaxPrice - estimatedAcquisitionPrice - closingExpenses - dueDiligenceExpenses;
+  const askingPriceNet = builderMaxPrice - askingPrice - closingExpenses - dueDiligenceExpenses - riskReserve;
   const negotiationMargin = Math.max(0, maximumAllowableOffer - estimatedAcquisitionPrice);
 
   const spreadAmount = builderMaxPrice - estimatedAcquisitionPrice;
@@ -110,7 +113,10 @@ export function calculateDealEconomics(input: DealEconomicsInput): DealEconomics
   if (!isOwnerVerified) {
     rejectionReasons.push('Ownership title cannot be definitively established.');
   }
-  if (netTransactionProfit < minimumAcceptableFee) {
+  if (targetAssignmentFee < minimumAcceptableFee && askingPriceNet < minimumAcceptableFee) {
+    rejectionReasons.push('Target assignment fee and current asking-price profit are below minimum threshold; renegotiation required.');
+  }
+  if (netTransactionProfit - riskReserve < minimumAcceptableFee) {
     rejectionReasons.push(`Net profit ($${netTransactionProfit.toLocaleString()}) below minimum threshold ($${minimumAcceptableFee.toLocaleString()}).`);
   }
   if (askingPrice > builderMaxPrice * 1.1) {
@@ -169,6 +175,8 @@ export function calculateDealEconomics(input: DealEconomicsInput): DealEconomics
     proposedAssignmentFee: grossAssignmentRevenue,
     grossAssignmentRevenue,
     netTransactionProfit,
+    askingPriceNet,
+    requiresNegotiation: askingPrice > maximumAllowableOffer,
     negotiationMargin,
     minimumAcceptableFee,
     dealOpportunityScore,
