@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:browser": "playwright test",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "start:api": "tsx server/http.ts"
   },
   "dependencies": {
     "@tanstack/react-router": "1.170.46",
@@ -24,7 +25,8 @@
     "react-dom": "19.3.1",
     "tailwind-merge": "^3.7.3",
     "pg": "^8.16.3",
-    "@simplewebauthn/server": "^13.2.2"
+    "@simplewebauthn/server": "^13.2.2",
+    "@simplewebauthn/browser": "^13.2.2"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",
@@ -42,7 +44,8 @@
     "typescript": "6.0.3",
     "vite": "8.3.5",
     "vitest": "5.0.5",
-    "@types/pg": "^8.15.5"
+    "@types/pg": "^8.15.5",
+    "tsx": "^4.20.6"
   },
   "engines": {
     "node": "^22.13.0 || ^24.0.0 || >=26.0.0"

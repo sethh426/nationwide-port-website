@@ -1,0 +1,28 @@
+import React, { useState } from "react";
+import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
+
+async function post(path: string, body: unknown) {
+  const response = await fetch("/api/admin/" + path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!response.ok) throw new Error("Request failed");
+  return response.json();
+}
+export function AdminAccess() {
+  const [secret, setSecret] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [authenticated, setAuthenticated] = useState(false);
+  async function run(enroll: boolean) {
+    setBusy(true); setMessage("");
+    try {
+      const prefix = enroll ? "enroll" : "login";
+      const data = await post(prefix + "/options", enroll ? { secret } : {});
+      const response = enroll ? await startRegistration({ optionsJSON: data.options }) : await startAuthentication({ optionsJSON: data.options });
+      await post(prefix + "/verify", { attempt: data.attempt, response, ...(enroll ? { secret } : {}) });
+      setSecret("");
+      if (enroll) setMessage("Passkey registered. Sign in to continue.");
+      else { setAuthenticated(true); setMessage("Authenticated. Operational dashboard integration is pending."); }
+    } catch { setMessage("Unable to complete the request. Check your passkey or enrollment configuration."); }
+    finally { setBusy(false); }
+  }
+  return <main className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6"><section className="w-full max-w-md space-y-5"><h1 className="text-3xl font-bold">PORT Intelligence</h1><p>Private administrator access</p>{authenticated ? <button disabled={busy} onClick={async()=>{setBusy(true);try{await post("logout",{});setAuthenticated(false);setMessage("Signed out.");}catch{setMessage("Sign-out failed. Retry.");}finally{setBusy(false);}}}>Sign out</button> : <><button className="w-full rounded bg-emerald-700 p-3" disabled={busy} onClick={()=>run(false)}>Sign in with passkey</button><details><summary>Initial administrator setup</summary><input className="w-full border p-2" type="password" autoComplete="off" value={secret} onChange={e=>setSecret(e.target.value)} placeholder="Enrollment token" aria-label="Enrollment token"/><button disabled={busy || !secret} onClick={()=>run(true)}>Register passkey</button></details></>}<p role="status">{message}</p></section></main>;
+}
