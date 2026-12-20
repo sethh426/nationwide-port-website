@@ -4,18 +4,22 @@ cd "$(dirname "$0")/.."
 if [[ $EUID -ne 0 ]]; then echo "Run with sudo bash deploy/setup-inquiry.sh"; exit 1; fi
 site=/etc/nginx/sites-enabled/nationwide-port-website
 [[ -f "$site" ]] || { echo "Expected nginx site not found; no changes made."; exit 1; }
-python3 -m unittest discover -s tests -v
-if [[ ! -f /etc/port-inquiry.env ]]; then
-  echo "Enter the Google app password for nationwideport@gmail.com (not your regular password)."
-  read -r -s -p "App password: " pw
-  echo
-  pw="${pw// /}"
-  [[ "$pw" =~ ^[a-zA-Z0-9]{16}$ ]] || { echo "Expected a 16-character app password."; exit 1; }
-  umask 077
-  printf 'PORT_SMTP_HOST=smtp.gmail.com\nPORT_SMTP_PORT=587\nPORT_SMTP_USERNAME=nationwideport@gmail.com\nPORT_SMTP_PASSWORD=%s\nPORT_INQUIRY_FROM=nationwideport@gmail.com\nPORT_INQUIRY_TO=nationwideport@gmail.com\n' "$pw" > /etc/port-inquiry.env
-  unset pw
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
+if [[ ! -f /etc/port-gmail-oauth.json ]]; then
+  echo "Gmail OAuth credentials missing. Complete OAuth authorization first."
+  exit 1
 fi
-chmod 600 /etc/port-inquiry.env
+chown root:root /etc/port-gmail-oauth.json
+chmod 600 /etc/port-gmail-oauth.json
+python3 - <<'CHECK'
+import json
+with open("/etc/port-gmail-oauth.json") as f:
+    d = json.load(f)
+for key in ("client_id", "client_secret", "refresh_token"):
+    if not isinstance(d.get(key), str) or not d[key].strip():
+        raise SystemExit("Incomplete Gmail OAuth configuration.")
+print("Gmail OAuth configuration verified.")
+CHECK
 apt-get install -y gunicorn
 install -d -m 0755 /opt/port-inquiry
 install -m 0644 server/land_inquiry.py /opt/port-inquiry/land_inquiry.py

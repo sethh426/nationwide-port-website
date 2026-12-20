@@ -1,17 +1,21 @@
 import io
 import json
 import os
-import smtplib
+import base64
+import tempfile
+from pathlib import Path
+from email import policy
+from email.parser import BytesParser
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
 
 from server import land_inquiry as api
 
-FAKE_SETTINGS = {
-    "PORT_SMTP_HOST": "smtp.example.com", "PORT_SMTP_PORT": "587",
-    "PORT_SMTP_USERNAME": "public-form@example.com", "PORT_SMTP_PASSWORD": "synthetic",
-    "PORT_INQUIRY_FROM": "public-form@example.com", "PORT_INQUIRY_TO": "intake@example.com",
+FAKE_OAUTH = {
+    "client_id": "synthetic-client",
+    "client_secret": "synthetic-secret",
+    "refresh_token": "synthetic-token",
 }
 FIELDS = {
     "role": "landowner", "name": "PORT setup test", "email": "test@example.com",
@@ -68,7 +72,7 @@ class EndpointTests(unittest.TestCase):
         self.assertTrue(self.request(b"x" * (api.MAX_BODY + 1))[0].startswith("413"))
         send.assert_not_called()
 
-    @patch.object(api, "send_inquiry", side_effect=smtplib.SMTPException)
+    @patch.object(api, "send_inquiry", side_effect=OSError)
     def test_failure_does_not_claim_success(self, send):
         with self.assertLogs(api.LOG, level="WARNING"):
             status, _, body = self.request()
@@ -83,32 +87,52 @@ class EndpointTests(unittest.TestCase):
         self.assertTrue(headers["Content-Type"].startswith("text/html"))
         self.assertIn(b'href="/#contact"', body)
 
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "gmail-oauth.json"
+        path.write_text(json.dumps(FAKE_OAUTH))
+        self.settings = {"CREDENTIALS_DIRECTORY": directory.name}
+
     def test_public_readiness(self):
         with patch.dict(os.environ, {}, clear=True):
             self.assertTrue(self.request(REQUEST_METHOD="GET")[0].startswith("503"))
-        with patch.dict(os.environ, FAKE_SETTINGS, clear=True):
+        with patch.dict(os.environ, self.settings, clear=True):
             self.assertTrue(json.loads(self.request(REQUEST_METHOD="GET")[2])["ok"])
 
     def test_health(self):
         with patch.dict(os.environ, {}, clear=True):
             self.assertTrue(self.request(PATH_INFO="/health", REQUEST_METHOD="GET")[0].startswith("503"))
-        with patch.dict(os.environ, FAKE_SETTINGS, clear=True):
+        with patch.dict(os.environ, self.settings, clear=True):
             self.assertTrue(self.request(PATH_INFO="/health", REQUEST_METHOD="GET")[0].startswith("200"))
 
-    @patch.dict(os.environ, FAKE_SETTINGS, clear=True)
-    @patch.object(api.smtplib, "SMTP")
-    def test_delivery_envelope_and_reply_to(self, smtp):
-        transport = smtp.return_value
-        transport.send_message.return_value = {}
-        for role, subject in api.SUBJECTS.items():
-            api.send_inquiry(FIELDS | {"role": role})
-            message = transport.send_message.call_args.args[0]
-            self.assertEqual(transport.send_message.call_args.kwargs["to_addrs"], ["intake@example.com"])
-            self.assertEqual(message["Reply-To"], "test@example.com")
-            self.assertEqual(message["Subject"], subject)
-            self.assertIn("Test parcel", message.get_content())
-        self.assertEqual([call[0] for call in transport.method_calls],
-                         ["starttls", "login", "send_message", "close"] * 2)
+    @patch.object(api.urllib.request, "urlopen")
+    def test_delivery_envelope_and_reply_to(self, transport):
+        with patch.dict(os.environ, self.settings, clear=True):
+            for role, subject in api.SUBJECTS.items():
+                response = transport.return_value.__enter__.return_value
+                response.read.side_effect = [
+                    b'{"access_token":"synthetic-access"}',
+                    b'{"id":"synthetic-message"}'
+                ]
+
+                api.send_inquiry(FIELDS | {"role": role})
+
+                request = transport.call_args.args[0]
+                payload = json.loads(request.data)
+                message = BytesParser(policy=policy.default).parsebytes(
+                    base64.urlsafe_b64decode(payload["raw"])
+                )
+
+                self.assertEqual(message["From"], "port.nationwide@gmail.com")
+                self.assertEqual(message["To"], "nationwideport@gmail.com")
+                self.assertEqual(message["Reply-To"], "test@example.com")
+                self.assertEqual(message["Subject"], subject)
+                self.assertIn("Test parcel", message.get_content())
+                self.assertEqual(request.get_header("Authorization"), "Bearer synthetic-access")
+                self.assertEqual(request.full_url, "https://gmail.googleapis.com/gmail/v1/users/me/messages/send")
+
+        self.assertEqual(transport.call_count, 4)
 
 
 if __name__ == "__main__":
