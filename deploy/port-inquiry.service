@@ -6,7 +6,7 @@ Wants=network-online.target
 [Service]
 DynamicUser=true
 WorkingDirectory=/opt/port-inquiry
-EnvironmentFile=/etc/port-inquiry.env
+LoadCredential=gmail-oauth.json:/etc/port-gmail-oauth.json
 Environment=PYTHONDONTWRITEBYTECODE=1
 ExecStart=/usr/bin/gunicorn --bind 127.0.0.1:8712 --workers 2 --threads 2 --timeout 27 land_inquiry:application
 Restart=on-failure

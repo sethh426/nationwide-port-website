@@ -18,7 +18,22 @@ export async function storeInquiry(input:unknown) {
  await pool.query("INSERT INTO port_inquiries(id,role,payload) VALUES($1,$2,$3)",[id,v.role,encryptRecord(payload,"inquiry:"+id)]);
  return {id};
 }
+
 export async function listInquiries(){
- const r=await pool.query("SELECT id,role,payload,created_at FROM port_inquiries ORDER BY created_at DESC LIMIT 100");
- return r.rows.map(x=>({id:x.id,role:x.role,createdAt:x.created_at,...(decryptRecord(x.payload,"inquiry:"+x.id) as object)}));
+ const r = await pool.query(
+  "SELECT id,role,payload,created_at,lead_status,management_payload,follow_up_date::text AS follow_up_date,updated_at FROM port_inquiries ORDER BY created_at DESC LIMIT 100"
+ );
+
+ return r.rows.map(x=>({
+  ...(decryptRecord(x.payload,"inquiry:"+x.id) as object),
+  id:x.id,
+  role:x.role,
+  createdAt:x.created_at,
+  status:x.lead_status,
+  followUpDate:x.follow_up_date,
+  updatedAt:x.updated_at,
+  management:x.management_payload
+   ? decryptRecord(x.management_payload,"management:"+x.id)
+   : {notes:""}
+ }));
 }

@@ -15,7 +15,7 @@ function authorize(secret: string) {
 }
 export async function beginEnrollment(secret: string) {
   authorize(secret);
-  const existing = await pool.query("SELECT 1 FROM port_admin_credentials LIMIT 1");
+  const existing = await pool.query("SELECT 1 FROM port_admin_credentials WHERE revoked_at IS NULL LIMIT 1");
   if (existing.rowCount) throw new Error("Enrollment unavailable");
   const options = await generateRegistrationOptions({
     rpName: "PORT", rpID, userName: "PORT administrator",
@@ -38,7 +38,7 @@ export async function finishEnrollment(secret: string, attempt: string, response
   try {
     await client.query("BEGIN");
     await client.query("LOCK TABLE port_admin_credentials IN EXCLUSIVE MODE");
-    const existing = await client.query("SELECT 1 FROM port_admin_credentials LIMIT 1");
+    const existing = await client.query("SELECT 1 FROM port_admin_credentials WHERE revoked_at IS NULL LIMIT 1");
     if (existing.rowCount) throw new Error("Enrollment unavailable");
     await client.query("INSERT INTO port_admin_credentials (credential_id,public_key,counter) VALUES ($1,$2,$3)", [credential.id, Buffer.from(credential.publicKey), credential.counter]);
     await client.query("COMMIT");

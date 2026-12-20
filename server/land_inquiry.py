@@ -1,14 +1,15 @@
-"""Same-origin landowner inquiry endpoint. Supports encrypted database intake and email notifications."""
+"""Same-origin landowner inquiry endpoint. Encrypted database intake and Gmail notifications."""
 import html
 import json
 import logging
 import os
 import re
-import smtplib
-import ssl
+import base64
+import urllib.request
+import urllib.parse
+from pathlib import Path
 from email.message import EmailMessage
 from urllib.parse import parse_qs
-from urllib.request import Request, urlopen
 
 LOG = logging.getLogger(__name__)
 API_PATH = "/api/land-inquiry"
@@ -22,65 +23,99 @@ UNAVAILABLE = "PORT couldn’t confirm receipt. Please try again shortly."
 
 
 def mail_config():
-    config = {key: os.environ[key] for key in (
-        "PORT_SMTP_HOST", "PORT_SMTP_PORT", "PORT_SMTP_USERNAME",
-        "PORT_SMTP_PASSWORD", "PORT_INQUIRY_FROM", "PORT_INQUIRY_TO",
-    )}
-    port = int(config["PORT_SMTP_PORT"])
-    if port not in {465, 587} or any(not value.strip() for value in config.values()):
-        raise ValueError("Invalid mail configuration")
-    for key in ("PORT_INQUIRY_FROM", "PORT_INQUIRY_TO"):
-        if not EMAIL.fullmatch(config[key]) or len(config[key]) > 254:
-            raise ValueError("Invalid mail address")
-    return config, port
+    path = Path(os.environ["CREDENTIALS_DIRECTORY"]) / "gmail-oauth.json"
+    config = json.loads(path.read_text())
+    for key in ("client_id", "client_secret", "refresh_token"):
+        if not config[key].strip():
+            raise ValueError("Invalid OAuth configuration")
+    return config
+
+
+
+def inquiry_token():
+    path = Path(os.environ["CREDENTIALS_DIRECTORY"]) / "inquiry-token"
+    token = path.read_text().strip()
+    if len(token) < 43:
+        raise ValueError("Invalid storage credential")
+    return token
 
 
 def storage_ready():
-    token = os.environ.get("PORT_INQUIRY_TOKEN")
-    if not token:
-        mail_config()
-        return
-    request = Request("http://127.0.0.1:8788/internal/inquiries/health", headers={"Authorization": token})
-    with urlopen(request, timeout=3) as response:
+    req = urllib.request.Request(
+        "http://127.0.0.1:8788/internal/inquiries/health",
+        headers={"Authorization": inquiry_token()}
+    )
+    with urllib.request.urlopen(req, timeout=3) as response:
         if response.status != 200:
             raise OSError("Storage unavailable")
 
 
 def store_inquiry(fields):
-    token = os.environ["PORT_INQUIRY_TOKEN"]
-    body = json.dumps({k: fields[k] for k in ("role", "name", "email", "property", "details")}).encode("utf-8")
-    request = Request("http://127.0.0.1:8788/internal/inquiries", data=body, headers={"Content-Type": "application/json", "Authorization": token}, method="POST")
-    with urlopen(request, timeout=5) as response:
+    payload = json.dumps({
+        k: fields[k] for k in
+        ("role", "name", "email", "property", "details")
+    }).encode()
+    req = urllib.request.Request(
+        "http://127.0.0.1:8788/internal/inquiries",
+        data=payload,
+        headers={
+            "Authorization": inquiry_token(),
+            "Content-Type": "application/json"
+        },
+        method="POST"
+    )
+    with urllib.request.urlopen(req, timeout=5) as response:
         if response.status != 201:
             raise OSError("Storage failed")
 
 
 def send_inquiry(fields):
-    config, port = mail_config()
+    config = mail_config()
+
+    data = urllib.parse.urlencode({
+        "client_id": config["client_id"],
+        "client_secret": config["client_secret"],
+        "refresh_token": config["refresh_token"],
+        "grant_type": "refresh_token"
+    }).encode()
+
+    with urllib.request.urlopen(
+        "https://oauth2.googleapis.com/token",
+        data=data, timeout=10
+    ) as response:
+        token = json.load(response)["access_token"]
+
     msg = EmailMessage()
-    sender, recipient = config["PORT_INQUIRY_FROM"], config["PORT_INQUIRY_TO"]
-    msg["From"] = sender
-    msg["To"] = recipient
+    msg["From"] = "port.nationwide@gmail.com"
+    msg["To"] = "nationwideport@gmail.com"
     msg["Reply-To"] = fields["email"]
     msg["Subject"] = SUBJECTS[fields["role"]]
+
     msg.set_content(
-        f"Name: {fields['name']}\nEmail: {fields['email']}\n"
-        f"Property or target markets: {fields['property']}\n\n"
-        f"Additional details:\n{fields['details'] or '(none)'}\n"
+        "Name: " + fields["name"] + "\n"
+        "Email: " + fields["email"] + "\n"
+        "Property or target markets: " + fields["property"] + "\n\n"
+        "Additional details:\n" + (fields["details"] or "(none)")
     )
-    context = ssl.create_default_context()
-    host = config["PORT_SMTP_HOST"]
-    smtp = (smtplib.SMTP_SSL(host, port, timeout=6, context=context)
-            if port == 465 else smtplib.SMTP(host, port, timeout=6))
-    try:
-        if port == 587:
-            smtp.starttls(context=context)
-        smtp.login(config["PORT_SMTP_USERNAME"], config["PORT_SMTP_PASSWORD"])
-        rejected = smtp.send_message(msg, from_addr=sender, to_addrs=[recipient])
-        if rejected:
-            raise smtplib.SMTPException("Delivery declined")
-    finally:
-        smtp.close()
+
+    payload = json.dumps({
+        "raw": base64.urlsafe_b64encode(msg.as_bytes()).decode()
+    }).encode()
+
+    req = urllib.request.Request(
+        "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+        data=payload,
+        headers={
+            "Authorization": "Bearer " + token,
+            "Content-Type": "application/json"
+        },
+        method="POST"
+    )
+
+    with urllib.request.urlopen(req, timeout=10) as response:
+        result = json.load(response)
+        if not result.get("id"):
+            raise ValueError("Gmail did not confirm delivery acceptance")
 
 
 def respond(environ, start_response, status, message, ok=False, allow=None):
@@ -118,7 +153,7 @@ def application(environ, start_response):
     if path == "/health" and method == "GET":
         try:
             storage_ready()
-        except (KeyError, ValueError, OSError):
+        except (OSError, KeyError, ValueError):
             return reply("503 Service Unavailable", "Mail is not configured")
         return reply("200 OK", "OK", True)
     if path != API_PATH:
@@ -126,7 +161,7 @@ def application(environ, start_response):
     if method == "GET":
         try:
             storage_ready()
-        except (KeyError, ValueError, OSError):
+        except (OSError, KeyError, ValueError):
             return reply("503 Service Unavailable", "Inquiry service unavailable.")
         return reply("200 OK", "Inquiry service configured.", True)
     if method != "POST":
@@ -162,20 +197,13 @@ def application(environ, start_response):
     if not (fields["role"] in SUBJECTS and fields["name"]
             and fields["property"] and EMAIL.fullmatch(fields["email"])):
         return reply("400 Bad Request", "Choose landowner or builder, then enter your name, email and location.")
-    if os.environ.get("PORT_INQUIRY_TOKEN"):
-        try:
-            store_inquiry(fields)
-        except (OSError, KeyError, ValueError) as error:
-            LOG.warning("Inquiry storage failed: %s", type(error).__name__)
-            return reply("503 Service Unavailable", UNAVAILABLE)
-        try:
-            send_inquiry(fields)
-        except (smtplib.SMTPException, OSError, KeyError, ValueError) as error:
-            LOG.warning("Stored inquiry; email notification failed: %s", type(error).__name__)
-        return reply("200 OK", SUCCESS, True)
+    try:
+        store_inquiry(fields)
+    except (OSError, KeyError, ValueError) as error:
+        LOG.warning("Inquiry storage failed: %s", type(error).__name__)
+        return reply("503 Service Unavailable", UNAVAILABLE)
     try:
         send_inquiry(fields)
-    except (smtplib.SMTPException, OSError, KeyError, ValueError) as error:
-        LOG.warning("Inquiry delivery failed: %s", type(error).__name__)
-        return reply("503 Service Unavailable", UNAVAILABLE)
+    except (OSError, KeyError, ValueError) as error:
+        LOG.warning("Stored inquiry; notification failed: %s", type(error).__name__)
     return reply("200 OK", SUCCESS, True)

@@ -1,7 +1,9 @@
 import io
 import json
 import os
-import smtplib
+import base64
+from email import policy
+from email.parser import BytesParser
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
@@ -20,6 +22,11 @@ FIELDS = {
 
 
 class EndpointTests(unittest.TestCase):
+    def setUp(self):
+        storage = patch.object(api, "store_inquiry")
+        self.store = storage.start()
+        self.addCleanup(storage.stop)
+
     def request(self, raw=None, **environ):
         raw = urlencode(FIELDS).encode() if raw is None else raw
         env = {
@@ -59,6 +66,7 @@ class EndpointTests(unittest.TestCase):
             self.assertTrue(self.request(raw)[0].startswith("400"))
         self.assertTrue(self.request(urlencode(FIELDS | {"website": "bot"}).encode())[0].startswith("200"))
         send.assert_not_called()
+        self.store.assert_not_called()
 
     @patch.object(api, "send_inquiry")
     def test_origin_method_and_size(self, send):
@@ -67,9 +75,11 @@ class EndpointTests(unittest.TestCase):
         self.assertTrue(self.request(CONTENT_TYPE="text/plain")[0].startswith("415"))
         self.assertTrue(self.request(b"x" * (api.MAX_BODY + 1))[0].startswith("413"))
         send.assert_not_called()
+        self.store.assert_not_called()
 
-    @patch.object(api, "send_inquiry", side_effect=smtplib.SMTPException)
+    @patch.object(api, "send_inquiry", side_effect=OSError)
     def test_failure_does_not_claim_success(self, send):
+        self.store.side_effect = OSError
         with self.assertLogs(api.LOG, level="WARNING"):
             status, _, body = self.request()
         self.assertTrue(status.startswith("503"))
@@ -84,31 +94,57 @@ class EndpointTests(unittest.TestCase):
         self.assertIn(b'href="/#contact"', body)
 
     def test_public_readiness(self):
-        with patch.dict(os.environ, {}, clear=True):
+        with patch.object(api, "storage_ready", side_effect=OSError):
             self.assertTrue(self.request(REQUEST_METHOD="GET")[0].startswith("503"))
-        with patch.dict(os.environ, FAKE_SETTINGS, clear=True):
+        with patch.object(api, "storage_ready"):
             self.assertTrue(json.loads(self.request(REQUEST_METHOD="GET")[2])["ok"])
 
     def test_health(self):
-        with patch.dict(os.environ, {}, clear=True):
+        with patch.object(api, "storage_ready", side_effect=OSError):
             self.assertTrue(self.request(PATH_INFO="/health", REQUEST_METHOD="GET")[0].startswith("503"))
-        with patch.dict(os.environ, FAKE_SETTINGS, clear=True):
+        with patch.object(api, "storage_ready"):
             self.assertTrue(self.request(PATH_INFO="/health", REQUEST_METHOD="GET")[0].startswith("200"))
 
-    @patch.dict(os.environ, FAKE_SETTINGS, clear=True)
-    @patch.object(api.smtplib, "SMTP")
-    def test_delivery_envelope_and_reply_to(self, smtp):
-        transport = smtp.return_value
-        transport.send_message.return_value = {}
-        for role, subject in api.SUBJECTS.items():
-            api.send_inquiry(FIELDS | {"role": role})
-            message = transport.send_message.call_args.args[0]
-            self.assertEqual(transport.send_message.call_args.kwargs["to_addrs"], ["intake@example.com"])
-            self.assertEqual(message["Reply-To"], "test@example.com")
-            self.assertEqual(message["Subject"], subject)
-            self.assertIn("Test parcel", message.get_content())
-        self.assertEqual([call[0] for call in transport.method_calls],
-                         ["starttls", "login", "send_message", "close"] * 2)
+    @patch.object(api, "send_inquiry", side_effect=OSError)
+    def test_gmail_failure_preserves_lead(self, send):
+        with self.assertLogs(api.LOG, level="WARNING"):
+            status, _, body = self.request()
+        self.assertTrue(status.startswith("200"))
+        self.assertTrue(json.loads(body)["ok"])
+        self.store.assert_called_once()
+        send.assert_called_once()
+
+    @patch.object(api, "send_inquiry")
+    def test_storage_before_notification(self, send):
+        order = []
+        self.store.side_effect = lambda fields: order.append("store")
+        send.side_effect = lambda fields: order.append("send")
+        self.assertTrue(self.request()[0].startswith("200"))
+        self.assertEqual(order, ["store", "send"])
+
+    @patch.object(api, "mail_config")
+    @patch.object(api.urllib.request, "urlopen")
+    def test_gmail_delivery(self, urlopen, config):
+        config.return_value = {
+            "client_id": "synthetic",
+            "client_secret": "synthetic",
+            "refresh_token": "synthetic"
+        }
+        response = urlopen.return_value.__enter__.return_value
+        response.read.side_effect = [
+            b'{"access_token":"synthetic"}',
+            b'{"id":"test-message"}'
+        ]
+        api.send_inquiry(FIELDS)
+        request = urlopen.call_args.args[0]
+        payload = json.loads(request.data)
+        message = BytesParser(policy=policy.default).parsebytes(
+            base64.urlsafe_b64decode(payload["raw"])
+        )
+        self.assertEqual(message["To"], "nationwideport@gmail.com")
+        self.assertEqual(message["Reply-To"], FIELDS["email"])
+        self.assertEqual(message["Subject"], api.SUBJECTS["landowner"])
+        self.assertIn("Test parcel", message.get_content())
 
 
 if __name__ == "__main__":

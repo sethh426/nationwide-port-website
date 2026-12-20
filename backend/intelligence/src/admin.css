@@ -1,1 +1,75 @@
 *{box-sizing:border-box}body{margin:0;background:#101b26;color:#eef4f5;font:16px system-ui,sans-serif}main{min-height:100vh;padding:clamp(20px,5vw,64px)}section{max-width:1100px;margin:auto}button,input{font:inherit;padding:12px;margin:4px;border:1px solid #78939e;border-radius:6px}button{background:#e2eee9;color:#142d28;cursor:pointer}button:disabled{opacity:.5}button[aria-pressed=true]{background:#a7d5bd}input{max-width:100%}table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:12px;border-bottom:1px solid #43515b;text-align:left;overflow-wrap:anywhere}.overflow-auto{overflow:auto}p{line-height:1.6}h1{font-size:32px}h2{font-size:22px}
+.port-console{font-family:system-ui,sans-serif;color:#edf4f8;width:100%;min-width:0}
+.port-console *{box-sizing:border-box}
+.port-console h2{font-size:28px;margin:8px 0 20px}
+.port-console small,.port-muted{color:#a9bac9;font-size:12px}
+.port-tabs,.port-tools,.port-actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.port-console button,.port-console input,.port-console select,.port-actions a{background:#1b2d3d;color:#edf4f8;border:1px solid #3a4c5c;border-radius:8px;padding:12px;font-size:14px}
+.port-console button[aria-pressed=true]{background:#a6d9c2;color:#10251f;border-color:#a6d9c2}
+.port-tools input{flex:1 1 180px;min-width:0;width:100%}
+.port-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.port-stats>div{background:#1a2b39;padding:14px 10px;border-radius:10px;border:1px solid #314353}
+.port-stats strong{display:block;font-size:26px;margin-top:8px}
+.port-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
+.port-card{min-width:0;background:#1a2b39;border:1px solid #314353;border-radius:14px;padding:18px;overflow-wrap:anywhere}
+.port-card h3{font-size:23px;margin:14px 0}
+.port-card p{margin:6px 0}
+.port-type{font-size:10px;letter-spacing:1px;font-weight:700;padding:6px 9px;border-radius:5px;display:inline-block}
+.port-type.seller{background:#244b40;color:#a6d9c2}
+.port-type.buyer{background:#253f61;color:#a9cbff}
+.port-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0}
+.port-details>div,.port-field{background:#12212d;padding:12px;border-radius:8px;min-width:0}
+.port-details strong,.port-field strong{display:block;margin-top:6px;font-size:14px}
+.port-actions a{text-decoration:none;text-align:center;flex:1;color:#a6d9c2}
+.port-card details{font-size:11px;color:#a9bac9;margin-top:16px}
+.port-card summary{cursor:pointer}
+.port-field{margin-bottom:8px}
+@media(max-width:480px){.port-card{padding:14px}.port-console h2{font-size:24px}.port-stats strong{font-size:22px}}
+
+.port-manager {
+ margin-top:16px;
+ padding:14px;
+ border:1px solid #334155;
+ border-radius:12px;
+}
+.port-manager summary {
+ cursor:pointer;
+ color:#6ee7b7;
+ font-weight:600;
+}
+.port-manager label {
+ display:grid;
+ gap:6px;
+ margin-top:14px;
+ font-size:13px;
+}
+.port-manager input,
+.port-manager select,
+.port-manager textarea {
+ box-sizing:border-box;
+ width:100%;
+ padding:10px;
+ background:#0f172a;
+ color:#f1f5f9;
+ border:1px solid #475569;
+ border-radius:8px;
+ font:inherit;
+}
+.port-manager textarea {resize:vertical;}
+.port-manager button {
+ padding:10px;
+ border-radius:8px;
+ cursor:pointer;
+}
+.port-manager button:disabled {
+ opacity:.5;
+ cursor:wait;
+}
+.port-event {
+ display:grid;
+ gap:6px;
+ padding:12px 0;
+ border-top:1px solid #334155;
+ overflow-wrap:anywhere;
+}
+.port-event p {white-space:pre-wrap;}

@@ -1,3 +1,4 @@
+import { updateLead, listLeadActivity, LeadInputError } from "./lead-management.js";
 import { beginEnrollment, finishEnrollment } from "./enrollment.js";
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { authorizeInquiry, storeInquiry, listInquiries } from "./inquiries.js";
@@ -62,6 +63,36 @@ const server = createServer(async (req, res) => {
       res.setHeader("Set-Cookie", cookie + "=; Max-Age=0; " + cookieAttrs);
       return reply(200, { ok: true });
     }
+
+    if (path === "/api/admin/leads/update" && req.method === "POST") {
+      let raw = "";
+      for await (const chunk of req) {
+        raw += chunk.toString();
+        if (Buffer.byteLength(raw) > 65536)
+          return reply(413,{error:"Request too large"});
+      }
+      try {
+        const result = await updateLead(JSON.parse(raw));
+        return result ? reply(200,result) :
+          reply(404,{error:"Lead not found"});
+      } catch(error) {
+        if(error instanceof LeadInputError || error instanceof SyntaxError)
+          return reply(400,{error:"Invalid lead update"});
+        throw error;
+      }
+    }
+
+    const activity = path?.match(/^[/]api[/]admin[/]leads[/]([a-fA-F0-9-]{36})[/]activity$/);
+    if(activity && req.method === "GET") {
+      try {
+        return reply(200,await listLeadActivity(activity[1]));
+      } catch(error) {
+        if(error instanceof LeadInputError)
+          return reply(400,{error:"Invalid lead ID"});
+        throw error;
+      }
+    }
+
     if(path === "/api/admin/inquiries" && req.method === "GET") return reply(200,await listInquiries());
     const match = path?.match(/^\/api\/admin\/(status|properties|buyers|opportunities|revenue|automations)$/);
     if (match && req.method === "GET") return reply(200, await readOperationalData(match[1]));

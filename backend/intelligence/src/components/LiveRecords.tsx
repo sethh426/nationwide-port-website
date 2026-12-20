@@ -1,3 +1,4 @@
+import { LeadManager } from "./LeadManager";
 import React, { useEffect, useState } from "react";
 
 const sections = ["inquiries", "properties", "buyers", "opportunities", "revenue", "automations"] as const;
@@ -23,5 +24,82 @@ export function LiveRecords({onUnauthorized}:{onUnauthorized:()=>void}) {
    .catch(()=>{if(!controller.signal.aborted)setStatus("Database unavailable. No sample data substituted.");});
   return ()=>controller.abort();
  },[section,refresh,onUnauthorized]);
- return <section className="space-y-4"><h2 className="text-xl font-bold">Operational records</h2><p>Database records are not independently verified by this screen.</p><div className="flex flex-wrap gap-2">{sections.map(s=><button key={s} className="border rounded p-2" aria-pressed={section===s} onClick={()=>setSection(s)}>{s}</button>)}<button onClick={()=>setRefresh(n=>n+1)}>Refresh</button></div><p role="status">{status}</p><div className="overflow-auto"><table className="w-full text-left"><thead><tr>{columns[section].map(c=><th key={c} className="p-2">{c}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={String(r.id??i)}>{columns[section].map(c=><td key={c} className="p-2 border-t">{r[c]==null?"—":String(r[c])}</td>)}</tr>)}</tbody></table></div></section>;
+
+ const [search,setSearch]=useState("");
+ const [filter,setFilter]=useState("all");
+ const visible=rows.filter(r=>
+  (section!=="inquiries"||filter==="all"||r.role===filter)
+  && Object.values(r).some(v=>String(v??"").toLowerCase().includes(search.toLowerCase()))
+ );
+ const labels=["Incoming leads","Properties","Buyers","Opportunities","Revenue","Automations"];
+ return <section className="port-console">
+  <small>PORT / COMMAND CENTER</small>
+  <h2>{labels[sections.indexOf(section)]}</h2>
+  <nav className="port-tabs">
+   {sections.map((s,i)=><button key={s}
+    aria-pressed={section===s}
+    onClick={()=>{setSection(s);setSearch("");setFilter("all");}}>
+    {labels[i]}</button>)}
+  </nav>
+  {section==="inquiries"&&<div className="port-stats">
+   {[
+    ["Loaded leads",rows.length],
+    ["Landowners",rows.filter(r=>r.role==="landowner").length],
+    ["Buyers",rows.filter(r=>r.role==="builder").length]
+   ].map(([label,n])=><div key={label}>
+    <small>{label}</small><strong>{n}</strong>
+   </div>)}
+  </div>}
+  <div className="port-tools">
+   <input aria-label="Search records" placeholder="Search records..."
+    value={search} onChange={e=>setSearch(e.target.value)}/>
+   {section==="inquiries"&&<select aria-label="Lead type"
+    value={filter} onChange={e=>setFilter(e.target.value)}>
+    <option value="all">All leads</option>
+    <option value="landowner">Landowners</option>
+    <option value="builder">Buyers</option>
+   </select>}
+   <button onClick={()=>setRefresh(n=>n+1)}>Refresh</button>
+  </div>
+  <p role="status" className="port-muted">{status} · {visible.length} displayed</p>
+  <div className="port-grid">
+   {visible.map((r,i)=>{
+    const lines=String(r.details??"").split(/\r?\n/).filter(Boolean);
+    const phone=lines.find(x=>/^(owner phone|phone):/i.test(x))
+     ?.split(":").slice(1).join(":").replace(/[^0-9+]/g,"");
+    const email=String(r.email??"");
+    return <article className="port-card" key={String(r.id??i)}>
+     {section==="inquiries"?<>
+      <span className={"port-type "+(r.role==="landowner"?"seller":"buyer")}>
+       {r.role==="landowner"?"LANDOWNER":"BUYER / BUILDER"}
+      </span>
+      <h3>{String(r.property??"Location not provided")}</h3>
+      <strong>{String(r.name??"Unknown contact")}</strong>
+      <p className="port-muted">{email}</p>
+      <div className="port-details">
+       {lines.map((line,j)=>{
+        const k=line.indexOf(":");
+        return <div key={j}>
+         <small>{k>0?line.slice(0,k):"Details"}</small>
+         <strong>{k>0?line.slice(k+1).trim()||"Not provided":line}</strong>
+        </div>;
+       })}
+      </div>
+      <div className="port-actions">
+       {phone&&/^\+?\d{7,15}$/.test(phone)&&<a href={"tel:"+phone}>Call contact</a>}
+       {/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&<a href={"mailto:"+email}>Email contact</a>}
+      </div>
+      <small>{new Date(String(r.createdAt)).toLocaleString()}</small>
+      <LeadManager record={r} onUnauthorized={onUnauthorized}/>
+     </>:columns[section].filter(c=>c!=="id").map(c=>
+      <div className="port-field" key={c}>
+       <small>{c.replace(/([A-Z])/g," $1")}</small>
+       <strong>{String(r[c]??"Not provided")}</strong>
+      </div>)}
+     <details><summary>Record reference</summary>{String(r.id??"")}</details>
+    </article>;
+   })}
+  </div>
+  <p className="port-muted">Stored records are not independently verified.</p>
+ </section>;
 }
