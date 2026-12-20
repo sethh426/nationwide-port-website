@@ -8,6 +8,16 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: port_test
+          POSTGRES_PASSWORD: test-only-password
+          POSTGRES_DB: port_test
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
         working-directory: backend/intelligence
@@ -17,8 +27,18 @@ jobs:
         with:
           node-version: '24'
       - run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Apply test database schema
+        env:
+          PGPASSWORD: test-only-password
+        run: |
+          for migration in netlify/database/migrations/*/migration.sql server/auth.sql server/inquiries.sql; do
+            psql -h localhost -U port_test -d port_test -v ON_ERROR_STOP=1 -f "$migration"
+          done
       - run: npm run build
       - run: npm test
+        env:
+          DATABASE_URL: postgresql://port_test:test-only-password@localhost:5432/port_test
+          PORT_INTEGRATION_TEST: '1'
       - run: npm run typecheck
         if: always()
       - run: python3 -m unittest discover -s tests
