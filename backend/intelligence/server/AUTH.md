@@ -1,0 +1,3 @@
+# Administrator authentication (staging)
+
+Server-side WebAuthn verification requires user verification, fixed HTTPS origin and RP ID, one-use five-minute challenges, and hashed eight-hour session tokens. No public registration. Enrollment is not implemented yet; empty credential storage fails closed. HTTP routes must set a Secure, HttpOnly, SameSite=Strict cookie, enforce origin and rate limits, and never log tokens. Add expired-record cleanup, controlled initial enrollment and recovery, integration tests, and lockfile regeneration before deployment. Face ID is a device-side option, not a server-side biometric store. No encryption-at-rest claim is made.

@@ -4,5 +4,9 @@ dist
 .env.*
 !.env.example
 .DS_Store
+# Generated PORT artifacts
+/backend/intelligence/dist-admin/
 __pycache__/
 *.pyc
+
+/backend/intelligence/src/routeTree.gen.ts

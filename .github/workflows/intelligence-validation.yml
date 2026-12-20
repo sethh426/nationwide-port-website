@@ -1,0 +1,54 @@
+name: PORT intelligence validation
+on:
+  push:
+    branches: [port-intelligence-migration, port-intelligence-production, main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: port_test
+          POSTGRES_PASSWORD: test-only-password
+          POSTGRES_DB: port_test
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend/intelligence
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10.34.10'
+          run_install: false
+      - run: pnpm install --frozen-lockfile
+      - name: Apply test database schema
+        env:
+          PGPASSWORD: test-only-password
+        run: |
+          for migration in netlify/database/migrations/*/migration.sql server/auth.sql server/inquiries.sql server/lead-management.sql; do
+            psql -h localhost -U port_test -d port_test -v ON_ERROR_STOP=1 -f "$migration"
+          done
+      - run: pnpm run build
+      - run: pnpm run build:admin
+      - run: pnpm test
+        env:
+          DATABASE_URL: postgresql://port_test:test-only-password@localhost:5432/port_test
+          PORT_INTEGRATION_TEST: '1'
+          PORT_DATA_KEY: 'abababababababababababababababababababababababababababababababab'
+      - run: pnpm run typecheck
+        if: always()
+      - run: python3 -m unittest discover -s tests
+        working-directory: .
+        if: always()

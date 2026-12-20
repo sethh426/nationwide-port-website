@@ -1,0 +1,18 @@
+[Unit]
+Description=PORT private intelligence API
+After=network.target postgresql.service
+[Service]
+Type=simple
+User=portintelligence
+Group=portintelligence
+WorkingDirectory=/opt/port-intelligence
+EnvironmentFile=/etc/port/intelligence.env
+ExecStart=/usr/bin/env node --import tsx server/http.ts
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+[Install]
+WantedBy=multi-user.target

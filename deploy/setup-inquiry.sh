@@ -20,28 +20,27 @@ for key in ("client_id", "client_secret", "refresh_token"):
         raise SystemExit("Incomplete Gmail OAuth configuration.")
 print("Gmail OAuth configuration verified.")
 CHECK
+test -s /etc/port/inquiry-token || {
+  echo "Storage credential missing."
+  exit 1
+}
+systemctl is-active --quiet port-intelligence || {
+  echo "Intelligence backend unavailable."
+  exit 1
+}
 apt-get install -y gunicorn
 install -d -m 0755 /opt/port-inquiry
 install -m 0644 server/land_inquiry.py /opt/port-inquiry/land_inquiry.py
 install -m 0644 deploy/port-inquiry.service /etc/systemd/system/port-inquiry.service
 install -m 0644 deploy/port-inquiry-nginx-zones.conf /etc/nginx/conf.d/port-inquiry-zones.conf
 install -m 0644 deploy/port-inquiry-nginx-location.conf /etc/nginx/snippets/port-inquiry-location.conf
+install -d -m 0755 /etc/systemd/system/port-inquiry.service.d
+install -m 0644 deploy/port-inquiry-storage.conf /etc/systemd/system/port-inquiry.service.d/storage.conf
 systemctl daemon-reload
 systemctl enable port-inquiry
 systemctl restart port-inquiry
 for i in {1..10}; do if curl -fsS http://127.0.0.1:8712/health; then break; fi; sleep 1; done
 curl -fsS http://127.0.0.1:8712/health
-echo "Sending two clearly labeled setup tests to your PORT inbox."
-for role in landowner builder; do
-  curl -fsS http://127.0.0.1:8712/api/land-inquiry \
-    -H 'Origin: https://nationwideport.com' -H 'Accept: application/json' \
-    --data-urlencode "role=$role" --data-urlencode 'name=PORT setup test' \
-    --data-urlencode 'email=nationwideport@gmail.com' \
-    --data-urlencode 'property=TEST ONLY - not a real lead'
-  echo
-done
-read -r -p "Confirm both setup emails arrived in nationwideport@gmail.com (type YES): " confirmed
-[[ "$confirmed" == YES ]] || { echo "Public endpoint not enabled. Verify inbox and rerun."; exit 1; }
 backup=$(mktemp /root/port-nginx-backup.XXXXXX)
 cp -L "$site" "$backup"
 python3 - "$site" <<'PY'
@@ -59,4 +58,4 @@ if ! nginx -t; then cat "$backup" > "$site"; echo "Nginx configuration restored.
 systemctl reload nginx
 curl -fsS -H 'Accept: application/json' https://nationwideport.com/api/land-inquiry
 echo
-echo "Configuration installed and test delivery confirmed by owner."
+echo "Configuration installed. Storage readiness verified."

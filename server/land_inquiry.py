@@ -1,4 +1,4 @@
-"""Same-origin landowner inquiry endpoint. Personal data is not stored locally."""
+"""Same-origin landowner inquiry endpoint. Encrypted database intake and Gmail notifications."""
 import html
 import json
 import logging
@@ -31,6 +31,44 @@ def mail_config():
     return config
 
 
+
+def inquiry_token():
+    path = Path(os.environ["CREDENTIALS_DIRECTORY"]) / "inquiry-token"
+    token = path.read_text().strip()
+    if len(token) < 43:
+        raise ValueError("Invalid storage credential")
+    return token
+
+
+def storage_ready():
+    req = urllib.request.Request(
+        "http://127.0.0.1:8788/internal/inquiries/health",
+        headers={"Authorization": inquiry_token()}
+    )
+    with urllib.request.urlopen(req, timeout=3) as response:
+        if response.status != 200:
+            raise OSError("Storage unavailable")
+
+
+def store_inquiry(fields):
+    payload = json.dumps({
+        k: fields[k] for k in
+        ("role", "name", "email", "property", "details")
+    }).encode()
+    req = urllib.request.Request(
+        "http://127.0.0.1:8788/internal/inquiries",
+        data=payload,
+        headers={
+            "Authorization": inquiry_token(),
+            "Content-Type": "application/json"
+        },
+        method="POST"
+    )
+    with urllib.request.urlopen(req, timeout=5) as response:
+        if response.status != 201:
+            raise OSError("Storage failed")
+
+
 def send_inquiry(fields):
     config = mail_config()
 
@@ -54,10 +92,10 @@ def send_inquiry(fields):
     msg["Subject"] = SUBJECTS[fields["role"]]
 
     msg.set_content(
-        "Name: " + fields["name"] + "\\n"
-        "Email: " + fields["email"] + "\\n"
-        "Property or target markets: " + fields["property"] + "\\n\\n"
-        "Additional details:\\n" + (fields["details"] or "(none)")
+        "Name: " + fields["name"] + "\n"
+        "Email: " + fields["email"] + "\n"
+        "Property or target markets: " + fields["property"] + "\n\n"
+        "Additional details:\n" + (fields["details"] or "(none)")
     )
 
     payload = json.dumps({
@@ -114,7 +152,7 @@ def application(environ, start_response):
     path, method = environ.get("PATH_INFO"), environ.get("REQUEST_METHOD")
     if path == "/health" and method == "GET":
         try:
-            mail_config()
+            storage_ready()
         except (OSError, KeyError, ValueError):
             return reply("503 Service Unavailable", "Mail is not configured")
         return reply("200 OK", "OK", True)
@@ -122,7 +160,7 @@ def application(environ, start_response):
         return reply("404 Not Found", "Page not found.")
     if method == "GET":
         try:
-            mail_config()
+            storage_ready()
         except (OSError, KeyError, ValueError):
             return reply("503 Service Unavailable", "Inquiry service unavailable.")
         return reply("200 OK", "Inquiry service configured.", True)
@@ -160,8 +198,12 @@ def application(environ, start_response):
             and fields["property"] and EMAIL.fullmatch(fields["email"])):
         return reply("400 Bad Request", "Choose landowner or builder, then enter your name, email and location.")
     try:
+        store_inquiry(fields)
+    except (OSError, KeyError, ValueError) as error:
+        LOG.warning("Inquiry storage failed: %s", type(error).__name__)
+        return reply("503 Service Unavailable", UNAVAILABLE)
+    try:
         send_inquiry(fields)
     except (OSError, KeyError, ValueError) as error:
-        LOG.warning("Inquiry delivery failed: %s", type(error).__name__)
-        return reply("503 Service Unavailable", UNAVAILABLE)
+        LOG.warning("Stored inquiry; notification failed: %s", type(error).__name__)
     return reply("200 OK", SUCCESS, True)
