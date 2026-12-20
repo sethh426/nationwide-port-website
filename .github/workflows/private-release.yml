@@ -1,0 +1,71 @@
+name: PORT private release package
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/intelligence/**'
+      - 'server/land_inquiry.py'
+      - 'deploy/**'
+      - '.github/workflows/private-release.yml'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: port-private-package-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: port_test
+          POSTGRES_PASSWORD: test-only-password
+          POSTGRES_DB: port_test
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10.34.10'
+          run_install: false
+      - name: Validate private application
+        working-directory: backend/intelligence
+        env:
+          PGPASSWORD: test-only-password
+          DATABASE_URL: postgresql://port_test:test-only-password@localhost:5432/port_test
+          PORT_INTEGRATION_TEST: '1'
+          PORT_DATA_KEY: 'abababababababababababababababababababababababababababababababab'
+        run: |
+          pnpm install --frozen-lockfile
+          for migration in netlify/database/migrations/*/migration.sql server/auth.sql server/inquiries.sql server/lead-management.sql; do
+            psql -h localhost -U port_test -d port_test -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          pnpm run build
+          pnpm run build:admin
+          pnpm run typecheck
+          pnpm test
+      - run: python3 -m unittest discover -s tests -v
+      - name: Package explicit release files
+        run: |
+          mkdir -p release/intelligence release/inquiry
+          cp -a backend/intelligence/{package.json,pnpm-lock.yaml,server,db,dist-admin} release/intelligence/
+          cp server/land_inquiry.py release/inquiry/
+          printf '%s\n' "$GITHUB_SHA" > release/COMMIT
+          tar -czf port-private-release.tar.gz -C release .
+          sha256sum port-private-release.tar.gz > port-private-release.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: port-private-${{ github.sha }}
+          path: |
+            port-private-release.tar.gz
+            port-private-release.tar.gz.sha256
+          retention-days: 7
