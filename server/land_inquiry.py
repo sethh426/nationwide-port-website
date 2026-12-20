@@ -1,4 +1,4 @@
-"""Same-origin landowner inquiry endpoint. Personal data is not stored locally."""
+"""Same-origin landowner inquiry endpoint. Supports encrypted database intake and email notifications."""
 import html
 import json
 import logging
@@ -33,6 +33,17 @@ def mail_config():
         if not EMAIL.fullmatch(config[key]) or len(config[key]) > 254:
             raise ValueError("Invalid mail address")
     return config, port
+
+
+def storage_ready():
+    token = os.environ.get("PORT_INQUIRY_TOKEN")
+    if not token:
+        mail_config()
+        return
+    request = Request("http://127.0.0.1:8788/internal/inquiries/health", headers={"Authorization": token})
+    with urlopen(request, timeout=3) as response:
+        if response.status != 200:
+            raise OSError("Storage unavailable")
 
 
 def store_inquiry(fields):
@@ -106,16 +117,16 @@ def application(environ, start_response):
     path, method = environ.get("PATH_INFO"), environ.get("REQUEST_METHOD")
     if path == "/health" and method == "GET":
         try:
-            mail_config()
-        except (KeyError, ValueError):
+            storage_ready()
+        except (KeyError, ValueError, OSError):
             return reply("503 Service Unavailable", "Mail is not configured")
         return reply("200 OK", "OK", True)
     if path != API_PATH:
         return reply("404 Not Found", "Page not found.")
     if method == "GET":
         try:
-            mail_config()
-        except (KeyError, ValueError):
+            storage_ready()
+        except (KeyError, ValueError, OSError):
             return reply("503 Service Unavailable", "Inquiry service unavailable.")
         return reply("200 OK", "Inquiry service configured.", True)
     if method != "POST":

@@ -21,6 +21,11 @@ const server = createServer(async (req, res) => {
   const path = req.url?.split("?")[0];
   const session = (req.headers.cookie || "").split(";").map(x => x.trim()).find(x => x.startsWith(cookie + "="))?.slice(cookie.length + 1) || "";
   try {
+    if (path === "/internal/inquiries/health" && req.method === "GET") {
+      if (!authorizeInquiry(req.headers.authorization || "")) return reply(401,{error:"Unauthorized"});
+      await readOperationalData("status");
+      return reply(200,{ok:true});
+    }
     if (path === "/internal/inquiries" && req.method === "POST") {
       if (!authorizeInquiry(req.headers.authorization || "")) return reply(401,{error:"Unauthorized"});
       let raw=""; for await (const chunk of req) {raw+=chunk.toString();if(Buffer.byteLength(raw)>16384)return reply(413,{error:"Too large"});}
