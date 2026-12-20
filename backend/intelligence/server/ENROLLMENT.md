@@ -1,0 +1,3 @@
+# Initial administrator enrollment
+
+Staging implementation only. Generate a random 32-byte base64url enrollment token on OVH and keep it in a protected environment file; never commit it or transmit it in URLs. Enrollment is disabled unless the token is configured and the credentials table has never contained a credential. Registration verifies the canonical HTTPS origin, RP ID, one-use challenge and user verification. A database lock prevents simultaneous first-admin registration. Remove the token after successful enrollment. No HTTP enrollment route is enabled yet. Recovery must be designed separately; do not delete credential records to bypass the first-admin restriction. Face ID is device-dependent; passkeys may also use a device PIN. Test before deployment.
