@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import { LiveRecords } from "./LiveRecords";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 
@@ -13,6 +13,7 @@ export function AdminAccess() {
   const [busy, setBusy] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const onUnauthorized = useCallback(() => { setAuthenticated(false); setMessage("Session expired. Sign in again."); }, []);
+  useEffect(() => { const c = new AbortController(); fetch('/api/admin/status',{credentials:'same-origin',cache:'no-store',signal:c.signal}).then(r=>{if(r.ok&&!c.signal.aborted)setAuthenticated(true);}).catch(()=>{}); return ()=>c.abort(); }, []);
   async function run(enroll: boolean) {
     setBusy(true); setMessage("");
     try {
