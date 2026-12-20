@@ -8,3 +8,5 @@ dist
 /backend/intelligence/dist-admin/
 __pycache__/
 *.pyc
+
+/backend/intelligence/src/routeTree.gen.ts
