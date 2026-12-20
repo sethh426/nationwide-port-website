@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
+import { LiveRecords } from "./LiveRecords";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 
 async function post(path: string, body: unknown) {
@@ -11,6 +12,7 @@ export function AdminAccess() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
+  const onUnauthorized = useCallback(() => { setAuthenticated(false); setMessage("Session expired. Sign in again."); }, []);
   async function run(enroll: boolean) {
     setBusy(true); setMessage("");
     try {
@@ -20,9 +22,9 @@ export function AdminAccess() {
       await post(prefix + "/verify", { attempt: data.attempt, response, ...(enroll ? { secret } : {}) });
       setSecret("");
       if (enroll) setMessage("Passkey registered. Sign in to continue.");
-      else { setAuthenticated(true); setMessage("Authenticated. Operational dashboard integration is pending."); }
+      else { setAuthenticated(true); setMessage("Authenticated."); }
     } catch { setMessage("Unable to complete the request. Check your passkey or enrollment configuration."); }
     finally { setBusy(false); }
   }
-  return <main className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6"><section className="w-full max-w-md space-y-5"><h1 className="text-3xl font-bold">PORT Intelligence</h1><p>Private administrator access</p>{authenticated ? <button disabled={busy} onClick={async()=>{setBusy(true);try{await post("logout",{});setAuthenticated(false);setMessage("Signed out.");}catch{setMessage("Sign-out failed. Retry.");}finally{setBusy(false);}}}>Sign out</button> : <><button className="w-full rounded bg-emerald-700 p-3" disabled={busy} onClick={()=>run(false)}>Sign in with passkey</button><details><summary>Initial administrator setup</summary><input className="w-full border p-2" type="password" autoComplete="off" value={secret} onChange={e=>setSecret(e.target.value)} placeholder="Enrollment token" aria-label="Enrollment token"/><button disabled={busy || !secret} onClick={()=>run(true)}>Register passkey</button></details></>}<p role="status">{message}</p></section></main>;
+  return <main className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6"><section className="w-full max-w-5xl space-y-5"><h1 className="text-3xl font-bold">PORT Intelligence</h1><p>Private administrator access</p>{authenticated ? <button disabled={busy} onClick={async()=>{setBusy(true);try{await post("logout",{});setAuthenticated(false);setMessage("Signed out.");}catch{setMessage("Sign-out failed. Retry.");}finally{setBusy(false);}}}>Sign out</button> : <><button className="w-full rounded bg-emerald-700 p-3" disabled={busy} onClick={()=>run(false)}>Sign in with passkey</button><details><summary>Initial administrator setup</summary><input className="w-full border p-2" type="password" autoComplete="off" value={secret} onChange={e=>setSecret(e.target.value)} placeholder="Enrollment token" aria-label="Enrollment token"/><button disabled={busy || !secret} onClick={()=>run(true)}>Register passkey</button></details></>}{authenticated && <LiveRecords onUnauthorized={onUnauthorized}/>}<p role="status">{message}</p></section></main>;
 }
