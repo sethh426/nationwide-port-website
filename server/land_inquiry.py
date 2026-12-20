@@ -8,6 +8,7 @@ import smtplib
 import ssl
 from email.message import EmailMessage
 from urllib.parse import parse_qs
+from urllib.request import Request, urlopen
 
 LOG = logging.getLogger(__name__)
 API_PATH = "/api/land-inquiry"
@@ -32,6 +33,15 @@ def mail_config():
         if not EMAIL.fullmatch(config[key]) or len(config[key]) > 254:
             raise ValueError("Invalid mail address")
     return config, port
+
+
+def store_inquiry(fields):
+    token = os.environ["PORT_INQUIRY_TOKEN"]
+    body = json.dumps({k: fields[k] for k in ("role", "name", "email", "property", "details")}).encode("utf-8")
+    request = Request("http://127.0.0.1:8788/internal/inquiries", data=body, headers={"Content-Type": "application/json", "Authorization": token}, method="POST")
+    with urlopen(request, timeout=5) as response:
+        if response.status != 201:
+            raise OSError("Storage failed")
 
 
 def send_inquiry(fields):
@@ -141,6 +151,17 @@ def application(environ, start_response):
     if not (fields["role"] in SUBJECTS and fields["name"]
             and fields["property"] and EMAIL.fullmatch(fields["email"])):
         return reply("400 Bad Request", "Choose landowner or builder, then enter your name, email and location.")
+    if os.environ.get("PORT_INQUIRY_TOKEN"):
+        try:
+            store_inquiry(fields)
+        except (OSError, KeyError, ValueError) as error:
+            LOG.warning("Inquiry storage failed: %s", type(error).__name__)
+            return reply("503 Service Unavailable", UNAVAILABLE)
+        try:
+            send_inquiry(fields)
+        except (smtplib.SMTPException, OSError, KeyError, ValueError) as error:
+            LOG.warning("Stored inquiry; email notification failed: %s", type(error).__name__)
+        return reply("200 OK", SUCCESS, True)
     try:
         send_inquiry(fields)
     except (smtplib.SMTPException, OSError, KeyError, ValueError) as error:

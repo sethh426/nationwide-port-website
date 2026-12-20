@@ -1,5 +1,6 @@
 import { beginEnrollment, finishEnrollment } from "./enrollment.js";
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
+import { authorizeInquiry, storeInquiry, listInquiries } from "./inquiries.js";
 import { createServer } from "node:http";
 import { beginLogin, finishLogin, requireSession, revokeSession } from "./auth.js";
 import { readOperationalData } from "./read-model.js";
@@ -20,6 +21,11 @@ const server = createServer(async (req, res) => {
   const path = req.url?.split("?")[0];
   const session = (req.headers.cookie || "").split(";").map(x => x.trim()).find(x => x.startsWith(cookie + "="))?.slice(cookie.length + 1) || "";
   try {
+    if (path === "/internal/inquiries" && req.method === "POST") {
+      if (!authorizeInquiry(req.headers.authorization || "")) return reply(401,{error:"Unauthorized"});
+      let raw=""; for await (const chunk of req) {raw+=chunk.toString();if(Buffer.byteLength(raw)>16384)return reply(413,{error:"Too large"});}
+      return reply(201,await storeInquiry(JSON.parse(raw)));
+    }
     if (req.method === "POST") {
       if (req.headers.origin !== origin || req.headers["content-type"]?.split(";")[0] !== "application/json") return reply(403, { error: "Forbidden" });
     }
@@ -51,6 +57,7 @@ const server = createServer(async (req, res) => {
       res.setHeader("Set-Cookie", cookie + "=; Max-Age=0; " + cookieAttrs);
       return reply(200, { ok: true });
     }
+    if(path === "/api/admin/inquiries" && req.method === "GET") return reply(200,await listInquiries());
     const match = path?.match(/^\/api\/admin\/(status|properties|buyers|opportunities|revenue|automations)$/);
     if (match && req.method === "GET") return reply(200, await readOperationalData(match[1]));
     return reply(404, { error: "Not found" });
