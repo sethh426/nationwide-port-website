@@ -4,16 +4,19 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: port-website-production
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('port-website-pr-{0}', github.event.pull_request.number) || 'port-website-production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build-and-deploy:
+  verify:
+    name: Verify build and tests
     runs-on: ubuntu-24.04
     steps:
       - name: Check out source
@@ -43,6 +46,27 @@ jobs:
               path = url.text.removeprefix("https://nationwideport.com/").strip("/")
               assert (root / path / "index.html").is_file(), url.text
           PY
+
+  deploy:
+    name: Deploy verified main to OVH
+    needs: verify
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    environment: production
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build production site
+        run: npm run build
 
       - name: Configure SSH
         env:
