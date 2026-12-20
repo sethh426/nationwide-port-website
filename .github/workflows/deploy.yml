@@ -4,17 +4,55 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: port-website-production
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'pull_request' && format('port-website-pr-{0}', github.event.pull_request.number) || 'port-website-production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build-and-deploy:
-    runs-on: ubuntu-latest
+  verify:
+    name: Verify build and tests
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build production site
+        run: npm run build
+
+      - name: Verify generated resource pages
+        run: |
+          node --check public/resources.js
+          python3 -m unittest discover -s tests -v
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          root = pathlib.Path("dist")
+          urls = ET.parse(root / "sitemap.xml").findall(".//{*}loc")
+          assert len(urls) >= 18
+          for url in urls:
+              path = url.text.removeprefix("https://nationwideport.com/").strip("/")
+              assert (root / path / "index.html").is_file(), url.text
+          PY
+
+  deploy:
+    name: Deploy verified main to OVH
+    needs: verify
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    environment: production
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -58,6 +96,9 @@ jobs:
 
       - name: Notify IndexNow participating search engines
         run: |
-          curl --fail --silent --show-error -X POST "https://api.indexnow.org/indexnow" \
-            -H "Content-Type: application/json; charset=utf-8" \
-            --data '{"host":"nationwideport.com","key":"3a01492e858f527782d7b784fe32f3a8","keyLocation":"https://nationwideport.com/3a01492e858f527782d7b784fe32f3a8.txt","urlList":["https://nationwideport.com/","https://nationwideport.com/landowners/","https://nationwideport.com/how-it-works/","https://nationwideport.com/property-research/","https://nationwideport.com/about/"]}' || true
+          python3 - <<'PY' > /tmp/port-indexnow.json
+          import json, xml.etree.ElementTree as ET
+          urls = [x.text for x in ET.parse("dist/sitemap.xml").findall(".//{*}loc")]
+          print(json.dumps({"host":"nationwideport.com","key":"3a01492e858f527782d7b784fe32f3a8","keyLocation":"https://nationwideport.com/3a01492e858f527782d7b784fe32f3a8.txt","urlList":urls}))
+          PY
+          curl --fail --silent --show-error -X POST "https://api.indexnow.org/indexnow" -H "Content-Type: application/json; charset=utf-8" --data-binary @/tmp/port-indexnow.json || true
