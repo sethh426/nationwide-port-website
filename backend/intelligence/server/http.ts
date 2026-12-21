@@ -1,4 +1,4 @@
-import {saveMassachusettsCandidate,listParcelCandidates,CandidateInputError} from "./parcel-candidates.js";
+import {saveMassachusettsCandidate,listParcelCandidates,researchCandidateOwner,CandidateInputError} from "./parcel-candidates.js";
 import { getMunicipalities } from "./massachusetts-crosswalk.js";
 import { queryMassachusetts } from "./massachusetts-query.js";
 import { NATIONAL_COVERAGE } from "./national-coverage.js";
@@ -119,6 +119,11 @@ const server = createServer(async (req, res) => {
       let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>4096)return reply(413,{error:"Request too large"});}
       try{return reply(200,await saveMassachusettsCandidate(JSON.parse(raw)));}
       catch(error){if(error instanceof CandidateInputError||error instanceof SyntaxError)return reply(400,{error:"Invalid or unavailable parcel"});throw error;}
+    }
+    const ownerMatch=path?.match(/^\/api\/admin\/parcel-candidates\/([a-fA-F0-9-]{36})\/owner$/);
+    if(ownerMatch&&req.method==="GET"){
+      const key="owner-research";let limit=attempts.get(key);if(!limit||limit.until<Date.now()){limit={count:0,until:Date.now()+60000};attempts.set(key,limit);}if(++limit.count>6)return reply(429,{error:"Try again later"});
+      const evidence=await researchCandidateOwner(ownerMatch[1]);return evidence?reply(200,evidence):reply(404,{error:"Assessment unavailable"});
     }
     if(path === "/api/admin/coverage" && req.method === "GET") return reply(200, {states:NATIONAL_COVERAGE});
     if(path === "/api/admin/inquiries" && req.method === "GET") return reply(200,await listInquiries());

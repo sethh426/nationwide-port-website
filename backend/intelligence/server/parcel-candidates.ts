@@ -20,3 +20,13 @@ export async function listParcelCandidates(){
  const result=await pool.query("SELECT id,state,jurisdiction_id,assessment_id,evidence,status,created_at FROM port_parcel_candidates ORDER BY created_at DESC LIMIT 100");
  return result.rows;
 }
+
+export async function researchCandidateOwner(id:string){
+ if(!/^[a-f0-9-]{36}$/i.test(id))throw new CandidateInputError("Invalid candidate");
+ if(process.env.PORT_ENABLE_MA_DISCOVERY!=="true")throw Error("Source disabled");
+ const result=await pool.query("SELECT state,jurisdiction_id,assessment_id FROM port_parcel_candidates WHERE id=$1",[id]);
+ const candidate=result.rows[0];if(!candidate||candidate.state!=="MA")return null;
+ const records=await queryMassachusetts(Number(candidate.jurisdiction_id),fetch,candidate.assessment_id,true);
+ const record=records[0];if(!record)return null;
+ return {owner:record.assessorOwner,assessmentYear:record.assessmentFiscalYear,deedBook:record.deedBook,deedPage:record.deedPage,registeredLandId:record.registeredLandId,ownershipVerified:false};
+}
