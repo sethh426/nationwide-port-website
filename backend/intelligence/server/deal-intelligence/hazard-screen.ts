@@ -38,3 +38,14 @@ export async function screenHazard(source:HazardSource,g:Geometry,enabled:Readon
 }
 // Count is intersecting mapped features, not overlap area or hazard severity.
 // Parcel rings must be validated and normalized by the trusted geometry adapter.
+
+/** Separate classification; a zero count is never regulatory clearance. */
+export async function screenSpecialFloodHazard(g:Geometry,enabled:ReadonlySet<HazardSource>,fetcher:typeof fetch=fetch){
+ const result=await screenHazard("flood",g,enabled,async (url,init)=>{
+  if(!(init?.body instanceof URLSearchParams))throw Error("Unexpected query body");
+  const body=new URLSearchParams(init.body);
+  body.set("where","SFHA_TF = 'T'");
+  return fetcher(url,{...init,body});
+ });
+ return {...result,classification:"special_flood_hazard_area" as const,coverageVerified:false as const};
+}
