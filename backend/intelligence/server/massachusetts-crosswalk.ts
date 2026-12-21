@@ -18,8 +18,11 @@ export async function retrieveMunicipalities(fetcher:typeof fetch=fetch){
 type Municipalities=Awaited<ReturnType<typeof retrieveMunicipalities>>;
 let cached:{rows:Municipalities;expires:number}|undefined;
 let pending:Promise<Municipalities>|undefined;
+let retryAfter=0;
+const maxStale=7*86400000;
 export async function getMunicipalities():Promise<Municipalities>{
  if(cached&&cached.expires>Date.now())return cached.rows;
- if(!pending)pending=retrieveMunicipalities().then(rows=>{cached={rows,expires:Date.now()+86400000};return rows;}).finally(()=>{pending=undefined;});
+ if(cached&&Date.now()<retryAfter&&Date.now()<cached.expires+maxStale)return cached.rows;
+ if(!pending)pending=retrieveMunicipalities().then(rows=>{cached={rows,expires:Date.now()+86400000};retryAfter=0;return rows;}).catch(error=>{retryAfter=Date.now()+60000;if(cached&&Date.now()<cached.expires+maxStale)return cached.rows;throw error;}).finally(()=>{pending=undefined;});
  return pending;
 }
