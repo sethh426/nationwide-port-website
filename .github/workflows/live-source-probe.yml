@@ -24,7 +24,7 @@ jobs:
           async function query(layer,params){
             const url=new URL(base+layer+'/FeatureServer/0/query');
             url.search=new URLSearchParams({f:'json',returnGeometry:'false',...params});
-            const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(20000)});
+            const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(45000)});
             if(!r.ok||!r.body)throw Error('Upstream HTTP '+r.status);
             const reader=r.body.getReader();let size=0;const chunks=[];
             try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>1000000)throw Error('Response too large');chunks.push(value);}}finally{await reader.cancel();}
@@ -41,6 +41,8 @@ jobs:
           const schema=await meta.json();
           if(!Array.isArray(schema.fields))throw Error('Missing parcel schema');
           console.log('Parcel schema: '+JSON.stringify(schema.fields.map(f=>({name:f.name,type:f.type,alias:f.alias}))));
+          const sample=await query('Massachusetts_Property_Tax_Parcels',{where:'TOWN_ID = 1',outFields:'TOWN_ID,POLY_TYPE,USE_CODE,TOWNID_UC',resultRecordCount:'25'});
+          console.log('Town sample: '+JSON.stringify(sample.map(x=>[x.TOWN_ID,x.POLY_TYPE,x.USE_CODE,x.TOWNID_UC])));
           const rows=await query('Massachusetts_Property_Tax_Parcels',{where:"TOWN_ID = 1 AND PROP_ID IS NOT NULL AND POLY_TYPE IN ('FEE','TAX') AND USE_CODE IN ('130','131')",outFields:'OBJECTID,PROP_ID,TOWN_ID,POLY_TYPE,USE_CODE',orderByFields:'OBJECTID',resultRecordCount:'25'});
           console.log('Filtered row count: '+rows.length);
           console.log('Validation counts: '+JSON.stringify({wrongTown:rows.filter(x=>x.TOWN_ID!==1).length,missingId:rows.filter(x=>!x.PROP_ID).length,polygonTypes:[...new Set(rows.map(x=>x.POLY_TYPE))],useCodes:[...new Set(rows.map(x=>x.USE_CODE))]}));
