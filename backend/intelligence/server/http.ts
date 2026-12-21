@@ -1,3 +1,5 @@
+import { queryMassachusetts } from "./massachusetts-query.js";
+import { NATIONAL_COVERAGE } from "./national-coverage.js";
 import { updateLead, listLeadActivity, LeadInputError } from "./lead-management.js";
 import { beginEnrollment, finishEnrollment } from "./enrollment.js";
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
@@ -93,6 +95,17 @@ const server = createServer(async (req, res) => {
       }
     }
 
+    if(path === "/api/admin/discovery/ma" && req.method === "GET") {
+      if(process.env.PORT_ENABLE_MA_DISCOVERY !== "true") return reply(503,{error:"Source awaiting activation"});
+      const town = new URL(req.url || "/",origin).searchParams.get("town");
+      if(!town || !/^[0-9]{1,3}$/.test(town) || Number(town)<1 || Number(town)>351) return reply(400,{error:"Invalid town ID"});
+      const key="ma-discovery";
+      let limit=attempts.get(key);
+      if(!limit || limit.until<Date.now()){limit={count:0,until:Date.now()+60000};attempts.set(key,limit);}
+      if(++limit.count>6)return reply(429,{error:"Try again later"});
+      return reply(200,{state:"MA",records:await queryMassachusetts(Number(town)),buildabilityVerified:false});
+    }
+    if(path === "/api/admin/coverage" && req.method === "GET") return reply(200, {states:NATIONAL_COVERAGE});
     if(path === "/api/admin/inquiries" && req.method === "GET") return reply(200,await listInquiries());
     const match = path?.match(/^\/api\/admin\/(status|properties|buyers|opportunities|revenue|automations)$/);
     if (match && req.method === "GET") return reply(200, await readOperationalData(match[1]));
