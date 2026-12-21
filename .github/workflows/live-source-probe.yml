@@ -1,0 +1,41 @@
+name: Live source probe
+on:
+  pull_request:
+    paths:
+      - 'backend/intelligence/server/massachusetts-*.ts'
+      - '.github/workflows/live-source-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  massgis:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: Verify real upstream responses
+        working-directory: backend/intelligence
+        run: |
+          node --experimental-strip-types --experimental-specifier-resolution=node --input-type=module <<'JS'
+          const base='https://services1.arcgis.com/hGdibHYSPO59RG1h/ArcGIS/rest/services/';
+          async function query(layer,params){
+            const url=new URL(base+layer+'/FeatureServer/0/query');
+            url.search=new URLSearchParams({f:'json',returnGeometry:'false',...params});
+            const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(20000)});
+            if(!r.ok||!r.body)throw Error('Upstream HTTP '+r.status);
+            const reader=r.body.getReader();let size=0;const chunks=[];
+            try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>1000000)throw Error('Response too large');chunks.push(value);}}finally{await reader.cancel();}
+            const d=JSON.parse(Buffer.concat(chunks).toString());
+            if(d.error||!Array.isArray(d.features))throw Error('Invalid upstream response');
+            return d.features.map(x=>x.attributes);
+          }
+          const towns=await query('Massachusetts_Municipalities_Hosted',{where:'1=1',outFields:'TOWN_ID,TOWN,COUNTY,FIPS_STCO',resultRecordCount:'351'});
+          if(towns.length!==351||new Set(towns.map(x=>x.TOWN_ID)).size!==351||towns.some(x=>!Number.isInteger(x.TOWN_ID)||!x.TOWN||!x.COUNTY||!/^25(001|003|005|007|009|011|013|015|017|019|021|023|025|027)$/.test(String(x.FIPS_STCO))))throw Error('Invalid crosswalk');
+          console.log('Crosswalk passed: '+towns.length+' municipalities');
+          const rows=await query('Massachusetts_Property_Tax_Parcels',{where:"TOWN_ID = 1 AND MA_PROP_ID IS NOT NULL AND POLY_TYPE IN ('FEE','TAX') AND USE_CODE IN ('130','131')",outFields:'OBJECTID,MA_PROP_ID,TOWN_ID,POLY_TYPE,USE_CODE',orderByFields:'OBJECTID',resultRecordCount:'25'});
+          if(!rows.length||rows.length>25||rows.some(x=>x.TOWN_ID!==1||!x.MA_PROP_ID||!['FEE','TAX'].includes(x.POLY_TYPE)||!['130','131'].includes(x.USE_CODE)))throw Error('Parcel validation failed');
+          console.log('Parcel probe passed: '+rows.length+' records');
+          JS
