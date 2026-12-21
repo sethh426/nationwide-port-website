@@ -101,9 +101,9 @@ const server = createServer(async (req, res) => {
       if(result)return reply(result.status,result.body);
     }
     // Agent 2: authenticated buyer reconfirmation; existing origin/session gates apply.
-    if(path==="/api/admin/buyer-intelligence/reconfirm"&&req.method==="POST"){
+    if((path==="/api/admin/buyer-intelligence/reconfirm"||path==="/api/admin/buyer-intelligence/criteria")&&req.method==="POST"){
       let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>4096)return reply(413,{error:"Too large"});}
-      try{const result=await reconfirmBuyer(JSON.parse(raw));return result?reply(200,result):reply(404,{error:"Buyer not found"});}catch(e){if(e instanceof BuyerInputError||e instanceof SyntaxError)return reply(400,{error:"Invalid or restricted buyer reconfirmation"});throw e;}
+      try{const result=await reconfirmBuyer(JSON.parse(raw),path.endsWith("/criteria"));return result?reply(200,result):reply(404,{error:"Buyer not found"});}catch(e){if(e instanceof BuyerInputError||e instanceof SyntaxError)return reply(400,{error:"Invalid or restricted buyer reconfirmation"});throw e;}
     }
     if(path==="/api/admin/buyer-intelligence"&&req.method==="GET")return reply(200,await listBuyerIntelligence());
     if(path==="/api/admin/buyer-intelligence"&&req.method==="POST"){
