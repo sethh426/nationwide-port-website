@@ -1,0 +1,23 @@
+name: PORT Agent 2 source probe
+on:
+  push:
+    branches: [port-agent2-buyer-network]
+    paths:
+      - '.github/workflows/agent2-source-probe.yml'
+      - 'backend/intelligence/scripts/probe-buyer-source.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/port-agent2-buyer-network'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node backend/intelligence/scripts/probe-buyer-source.mjs
