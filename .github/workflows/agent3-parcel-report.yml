@@ -23,7 +23,7 @@ jobs:
       - working-directory: backend/intelligence
         run: |
           node --import tsx --input-type=module <<'JS'
-          import {reportProperty} from "./server/deal-intelligence/property-data-adapter.ts";
+          import {unifiedReview} from "./server/deal-intelligence/unified-review.ts";
           const url=new URL("https://gisdata.in.gov/server/rest/services/Hosted/Parcel_Boundaries_of_Indiana_2025/FeatureServer/0/query");
           url.search=new URLSearchParams({f:"json",where:"county_fips = '18097' AND state_parcel_id IS NOT NULL AND dlgf_prop_class_code IN ('500','501','502','503','504','505')",outFields:"objectid,state_parcel_id,county_fips,dlgf_prop_class_code",returnGeometry:"true",outSR:"4326",orderByFields:"objectid",resultRecordCount:"5"}).toString();
           const response=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(20000)});
@@ -36,8 +36,8 @@ jobs:
             ids.add(a.state_parcel_id);
             const p={version:1,candidateId:"diagnostic:"+a.state_parcel_id,state:"IN",jurisdictionId:"18097",jurisdictionCodeSystem:"US_COUNTY_FIPS",assessmentId:a.state_parcel_id,address:u,municipality:u,acreage:u,useCode:{status:"reported",value:String(a.dlgf_prop_class_code),sourceUrl:url.href,retrievedAt:now},assessedLandValue:u,reportedTotalJustValue:u,ownershipVerified:false,buildabilityVerified:false,availabilityVerified:false};
             const shape=Array.isArray(geometry?.rings)?{parcelId:p.candidateId,geometry:{kind:"parcel",rings:geometry.rings}}:null;
-            const report=await reportProperty(p,now,shape,new Set(["flood","wetlands"]));
-            if(report.valuation.range!==null||report.maximumAcquisitionOfferCents!==null||report.qualification.status!=="on_hold")throw Error("Unsafe report");
-            console.log(JSON.stringify(report));
+            const report=await unifiedReview(p,now,{qualification:null,geometry:shape,site:{parcelId:p.candidateId,asOf:now,proposedUse:"residential"},subject:null,sales:[],scenario:null,criteria:null,offerResolved:false},{enabled:new Set(["flood","wetlands"]),downsideBps:1000,extraCostCents:0});
+            if(report.valuation!==null||report.maximumAcquisitionOfferCents!==null||report.hazards.qualification.status!=="on_hold"||report.transactionAuthorized!==false)throw Error("Unsafe report");
+            console.log(JSON.stringify({assessmentId:p.assessmentId,sourceUrl:url.href,retrievedAt:now,...report}));
           }
           JS
