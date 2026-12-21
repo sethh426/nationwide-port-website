@@ -94,3 +94,5 @@
 .port-discovery article p{font-size:14px;margin:6px 0}
 .port-discovery a{color:#a6d9c2}
 .port-shell button:focus-visible,.port-shell select:focus-visible,.port-shell input:focus-visible{outline:2px solid #a6d9c2;outline-offset:3px}
+
+.port-coverage-legend{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.port-coverage-legend>div,.port-coverage-grid>div{padding:10px;border-radius:8px;border:1px solid}.port-coverage-grid>div span{display:block;font-size:11px;overflow-wrap:anywhere}.coverage-live{background:#103b2e!important;color:#a7f3d0;border-color:#35976d!important}.coverage-working{background:#392b12!important;color:#fde3a2;border-color:#a87b28!important}.coverage-pending{background:#202936!important;color:#c0c8d4;border-color:#536071!important}.port-coverage-steps{padding-left:24px;line-height:1.8}.port-discovery label{display:block;margin:12px 0}.port-danger{color:#fecaca!important;border:1px solid #a44!important;background:#401e24!important}
