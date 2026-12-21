@@ -2,7 +2,7 @@ import {saveMassachusettsCandidate,listParcelCandidates,researchCandidateOwner,c
 import { getMunicipalities } from "./massachusetts-crosswalk.js";
 import { queryMassachusetts } from "./massachusetts-query.js";
 import { NATIONAL_COVERAGE } from "./national-coverage.js";
-import { updateLead, listLeadActivity, LeadInputError } from "./lead-management.js";
+import { updateLead, listLeadActivity, updateSellerContact, LeadInputError } from "./lead-management.js";
 import { beginEnrollment, finishEnrollment } from "./enrollment.js";
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { authorizeInquiry, storeInquiry, listInquiries } from "./inquiries.js";
@@ -68,6 +68,10 @@ const server = createServer(async (req, res) => {
       return reply(200, { ok: true });
     }
 
+    if(path==="/api/admin/leads/contact"&&req.method==="POST"){
+      let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>8192)return reply(413,{error:"Too large"});}
+      try{const result=await updateSellerContact(JSON.parse(raw));return result?reply(200,result):reply(404,{error:"Seller not found"});}catch(e){if(e instanceof LeadInputError||e instanceof SyntaxError)return reply(400,{error:"Invalid contact"});throw e;}
+    }
     if (path === "/api/admin/leads/update" && req.method === "POST") {
       let raw = "";
       for await (const chunk of req) {
