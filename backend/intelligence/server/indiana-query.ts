@@ -10,7 +10,8 @@ export async function queryIndiana(countyFips:string,offset=0,fetcher:typeof fet
  const data=JSON.parse(Buffer.concat(chunks).toString("utf8"));
  if(data.error||!Array.isArray(data.features)||data.features.length>25)throw Error("Invalid Indiana response");
  const retrievedAt=new Date().toISOString();
- const records=data.features.map((f:any)=>{const a=f.attributes;if(String(a?.county_fips)!==countyFips||typeof a.state_parcel_id!=="string"||!a.state_parcel_id.trim()||!Number.isSafeInteger(a.objectid))throw Error("Invalid parcel identity");return {state:"IN",countyFips,assessmentId:a.state_parcel_id,objectId:a.objectid,classification:a.dlgf_prop_class_code??null,sourceUrl:url.href,retrievedAt,buildabilityVerified:false,availabilityVerified:false};});
+ const records=data.features.map((f:any)=>{const a=Object.fromEntries(Object.entries(f.attributes??{}).map(([k,v])=>[k.toLowerCase(),v])) as Record<string,any>;if(String(a.county_fips)!==countyFips||typeof a.state_parcel_id!=="string"||!a.state_parcel_id.trim()||!Number.isSafeInteger(a.objectid))throw Error("Invalid parcel identity: "+JSON.stringify({fields:Object.keys(a),countyMatches:String(a.county_fips)===countyFips,parcelType:typeof a.state_parcel_id,parcelPresent:!!a.state_parcel_id,objectIdType:typeof a.objectid}));return {state:"IN",countyFips,assessmentId:a.state_parcel_id,objectId:a.objectid,classification:a.dlgf_prop_class_code??null,sourceUrl:url.href,retrievedAt,buildabilityVerified:false,availabilityVerified:false};});
+ if(data.exceededTransferLimit===true&&!records.length)throw Error("Empty truncated page");
  if(new Set(records.map((r:any)=>r.objectId)).size!==records.length)throw Error("Duplicate feature identity");
  return {records,nextOffset:data.exceededTransferLimit===true||records.length===25?offset+records.length:null};
 }
