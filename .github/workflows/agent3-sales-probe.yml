@@ -1,8 +1,6 @@
 name: Agent 3 Indiana sales archive diagnostic
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/agent3-sales-probe.yml'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
