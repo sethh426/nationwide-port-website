@@ -14,3 +14,12 @@ export async function retrieveMunicipalities(fetcher:typeof fetch=fetch){
  if(new Set(rows.map((r:ReturnType<typeof normalizeMunicipality>)=>r.townId)).size!==351)throw Error("Duplicate municipality ID");
  return rows as ReturnType<typeof normalizeMunicipality>[];
 }
+
+type Municipalities=Awaited<ReturnType<typeof retrieveMunicipalities>>;
+let cached:{rows:Municipalities;expires:number}|undefined;
+let pending:Promise<Municipalities>|undefined;
+export async function getMunicipalities():Promise<Municipalities>{
+ if(cached&&cached.expires>Date.now())return cached.rows;
+ if(!pending)pending=retrieveMunicipalities().then(rows=>{cached={rows,expires:Date.now()+86400000};return rows;}).finally(()=>{pending=undefined;});
+ return pending;
+}
