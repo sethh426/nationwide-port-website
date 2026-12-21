@@ -1,8 +1,8 @@
 import {PARCEL_SOURCE_REGISTRY} from "./parcel-registry.js";
-export async function queryIndiana(countyFips:string,offset=0,fetcher:typeof fetch=fetch,assessmentId?:string,vacantOnly=false){
+export async function queryIndiana(countyFips:string,offset=0,fetcher:typeof fetch=fetch,assessmentId?:string,vacantOnly=false,archive2025=false){
  if(assessmentId!==undefined&&(typeof assessmentId!=="string"||!assessmentId.trim()||assessmentId.length>300))throw Error("Invalid assessment ID");
  if(!/^18\d{3}$/.test(countyFips)||Number(countyFips.slice(2))<1||Number(countyFips.slice(2))>183||Number(countyFips.slice(2))%2!==1||!Number.isSafeInteger(offset)||offset<0)throw Error("Invalid Indiana jurisdiction or offset");
- const url=new URL(PARCEL_SOURCE_REGISTRY["IN-001"].endpoint+"/query");
+ const url=new URL((archive2025?"https://gisdata.in.gov/server/rest/services/Hosted/Parcel_Boundaries_of_Indiana_2025/FeatureServer/0":PARCEL_SOURCE_REGISTRY["IN-001"].endpoint)+"/query");
  url.search=new URLSearchParams({f:"json",where:"county_fips = '"+countyFips+"' AND state_parcel_id IS NOT NULL AND state_parcel_id <> ''"+(assessmentId===undefined?"":" AND state_parcel_id = '"+assessmentId.replace(/'/g,"''")+"'")+(vacantOnly?" AND dlgf_prop_class_code IN ('500','501','502','503','504','505')":""),outFields:"objectid,state_parcel_id,county_fips,dlgf_prop_class_code,dlgf_prop_address,dlgf_prop_address_city,dlgf_prop_address_zip",returnGeometry:"false",orderByFields:"objectid",resultOffset:String(offset),resultRecordCount:"25"}).toString();
  const response=await fetcher(url,{redirect:"error",signal:AbortSignal.timeout(10000)});
  if(!response.ok||!response.body)throw Error("Indiana source unavailable");
