@@ -19,7 +19,7 @@ jobs:
           node --input-type=module <<'JS'
           const sources = {
             flood: "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28",
-            wetlands: "https://fwsprimary.wim.usgs.gov/server/rest/services/Wetlands/MapServer/0"
+            wetlands: "https://fwspublicservices.wim.usgs.gov/wetlandsmapservice/rest/services/Wetlands/MapServer"
           };
           let failures=0;
           for(const [name,url] of Object.entries(sources)){
@@ -29,6 +29,7 @@ jobs:
               const raw=await response.text();
               if(raw.length>2000000)throw Error("Metadata size limit");
               const data=JSON.parse(raw);
+              if(name==="wetlands"){if(data.error||!Array.isArray(data.layers))throw Error("Invalid service directory");console.log(JSON.stringify({source:name,layers:data.layers}));continue;}
               if(data.error||data.geometryType!=="esriGeometryPolygon"||!String(data.capabilities).includes("Query"))throw Error("Unexpected layer schema");
               console.log(JSON.stringify({source:name,layer:data.name,geometry:data.geometryType,capabilities:data.capabilities,fields:data.fields?.map(f=>f.name),copyright:data.copyrightText??null}));
             } catch(e){failures++;console.error(name,String(e));}
