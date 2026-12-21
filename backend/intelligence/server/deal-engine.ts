@@ -24,6 +24,7 @@ export async function saveDeal(input:unknown){
  if(m.contact?.doNotContact||b.buyer?.doNotContact)throw new DealInputError();
  const deals=Array.isArray(m.deals)?m.deals:[];
  const previous=deals.find((x:any)=>x.buyerId===d.buyerId);
+ if(previous?.stage==="closed")throw new DealInputError();
  const next={...previous,...d,updatedAt:new Date().toISOString(),potentialNet:calculateSpread(d),stage:previous?.stage??"research"};
  await client.query("UPDATE port_inquiries SET management_payload=$2,updated_at=now() WHERE id=$1",[d.sellerId,encryptRecord({...m,deals:[...deals.filter((x:any)=>x.buyerId!==d.buyerId),next]},"management:"+d.sellerId)]);
  const id=randomUUID();await client.query("INSERT INTO port_lead_activity(id,inquiry_id,action,payload) VALUES($1,$2,$3,$4)",[id,d.sellerId,"deal_updated",encryptRecord(next,"activity:"+id)]);
