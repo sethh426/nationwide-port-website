@@ -1,3 +1,4 @@
+import {SavedParcels} from "./SavedParcels";
 import { LeadManager } from "./LeadManager";
 import React, { useEffect, useState } from "react";
 
@@ -17,6 +18,7 @@ export function LiveRecords({onUnauthorized}:{onUnauthorized:()=>void}) {
  const [status,setStatus]=useState("Loading");
  const [refresh,setRefresh]=useState(0);
  useEffect(()=>{
+  if(section==="properties"){setRows([]);return;}
   const controller=new AbortController();
   setRows([]);setStatus("Loading");
   fetch("/api/admin/"+section,{credentials:"same-origin",cache:"no-store",signal:controller.signal})
@@ -43,6 +45,7 @@ export function LiveRecords({onUnauthorized}:{onUnauthorized:()=>void}) {
     onClick={()=>{setSection(s);setSearch("");setFilter("all");}}>
     {labels[i]}</button>)}
   </nav>
+  {section==="properties"?<SavedParcels onUnauthorized={onUnauthorized}/>:<>
   {section==="inquiries"&&<div className="port-stats">
    {[
     ["Loaded leads",rows.length],
@@ -102,6 +105,6 @@ export function LiveRecords({onUnauthorized}:{onUnauthorized:()=>void}) {
     </article>;
    })}
   </div>
-  <p className="port-muted">Stored records are not independently verified.</p>
+  <p className="port-muted">Stored records are not independently verified.</p></>}
  </section>;
 }
