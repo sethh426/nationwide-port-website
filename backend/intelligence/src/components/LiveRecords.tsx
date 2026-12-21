@@ -1,3 +1,4 @@
+import {SellerContact} from "./SellerContact";
 import {SavedParcels} from "./SavedParcels";
 import { LeadManager } from "./LeadManager";
 import React, { useEffect, useState } from "react";
@@ -92,11 +93,11 @@ export function LiveRecords({onUnauthorized,initialSection="inquiries"}:{onUnaut
        })}
       </div>
       <div className="port-actions">
-       {phone&&/^\+?\d{7,15}$/.test(phone)&&<a href={"tel:"+phone}>Call contact</a>}
-       {/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&<a href={"mailto:"+email}>Email contact</a>}
+       {r.role!=="landowner"&&phone&&/^\+?\d{7,15}$/.test(phone)&&<a href={"tel:"+phone}>Call contact</a>}
+       {r.role!=="landowner"&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&<a href={"mailto:"+email}>Email contact</a>}
       </div>
       <small>{new Date(String(r.createdAt)).toLocaleString()}</small>
-      <LeadManager record={r} onUnauthorized={onUnauthorized} onSaved={()=>setRefresh(n=>n+1)}/>{!archived&&r.status!=="converted"&&<button className="port-danger" disabled={!!deleting} onClick={()=>void removeLead(r)}>Delete from pipeline</button>}
+      {r.role==="landowner"&&<SellerContact record={r} onUnauthorized={onUnauthorized} onSaved={()=>setRefresh(n=>n+1)}/>}<LeadManager record={r} onUnauthorized={onUnauthorized} onSaved={()=>setRefresh(n=>n+1)}/>{!archived&&r.status!=="converted"&&<button className="port-danger" disabled={!!deleting} onClick={()=>void removeLead(r)}>Delete from pipeline</button>}
      </>:columns[section].filter(c=>c!=="id").map(c=>
       <div className="port-field" key={c}>
        <small>{c.replace(/([A-Z])/g," $1")}</small>
