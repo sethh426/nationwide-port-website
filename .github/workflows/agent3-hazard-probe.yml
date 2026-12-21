@@ -53,6 +53,14 @@ jobs:
                 const result=await q.json();
                 if(result.error||!Number.isSafeInteger(result.count)||result.count<0)throw Error("Invalid query result");
                 console.log(JSON.stringify({source:name,geometryType,count:result.count,fixture:"synthetic-not-parcel"}));
+                if(name==="flood"){
+                  body.set("where","SFHA_TF = 'T'");
+                  const special=await request(url+"/query",{method:"POST",body});
+                  if(!special.ok)throw Error("SFHA HTTP "+special.status);
+                  const sfha=await special.json();
+                  if(sfha.error||!Number.isSafeInteger(sfha.count)||sfha.count<0||sfha.count>result.count)throw Error("Invalid SFHA count");
+                  console.log(JSON.stringify({source:name,geometryType,specialFloodHazardCount:sfha.count,fixture:"synthetic-not-parcel"}));
+                }
               }
             } catch(e){failures++;console.error(name,String(e));}
           }
