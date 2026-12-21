@@ -1,0 +1,26 @@
+name: Indiana live source probe
+on:
+  pull_request:
+    paths:
+      - 'backend/intelligence/server/indiana-query.ts'
+      - '.github/workflows/indiana-live-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10.34.10'
+      - run: pnpm install --frozen-lockfile
+        working-directory: backend/intelligence
+      - run: |
+          node --import tsx --input-type=module -e 'import {queryIndiana} from "./server/indiana-query.ts"; for(const county of ["18003","18097"]){const a=await queryIndiana(county);if(!a.records.length||a.nextOffset===null)throw Error("Missing first page");const b=await queryIndiana(county,a.nextOffset);if(!b.records.length||b.records.some(x=>a.records.some(y=>y.objectId===x.objectId)))throw Error("Pagination failed");console.log(county,"verified pages",a.records.length,b.records.length);}'
+        working-directory: backend/intelligence
