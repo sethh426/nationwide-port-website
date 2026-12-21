@@ -1,3 +1,5 @@
+import {queryIndiana} from "./indiana-query.js";
+import {saveIndianaCandidate} from "./indiana-candidates.js";
 import {recordOutreach,OutreachInputError} from "./outreach-history.js";
 import {revenueSummary} from "./revenue-summary.js";
 import {saveDeal,updateTransaction,DealInputError} from "./deal-engine.js";
@@ -123,6 +125,26 @@ const server = createServer(async (req, res) => {
       }
     }
 
+    if(path === "/api/admin/discovery/in" && req.method === "GET"){
+      if(process.env.PORT_ENABLE_IN_DISCOVERY!=="true")return reply(503,{error:"Source awaiting activation"});
+      const params=new URL(req.url||"/",origin).searchParams;
+      const county=params.get("county")||"", offset=params.get("offset")||"0";
+      if(!/^18\\d{3}$/.test(county)||Number(county.slice(2))<1||Number(county.slice(2))>183||Number(county.slice(2))%2!==1||!/^\\d{1,6}$/.test(offset))return reply(400,{error:"Invalid county or offset"});
+      const key="in-discovery";let limit=attempts.get(key);
+      if(!limit||limit.until<Date.now()){limit={count:0,until:Date.now()+60000};attempts.set(key,limit);}
+      if(++limit.count>6)return reply(429,{error:"Try again later"});
+      return reply(200,{state:"IN",datasetYear:2025,...await queryIndiana(county,Number(offset),fetch,undefined,true,true)});
+    }
+    if(path === "/api/admin/discovery/in/save" && req.method === "POST"){
+      if(process.env.PORT_ENABLE_IN_DISCOVERY!=="true")return reply(503,{error:"Source awaiting activation"});
+      const key="parcel-save";let limit=attempts.get(key);
+      if(!limit||limit.until<Date.now()){limit={count:0,until:Date.now()+60000};attempts.set(key,limit);}
+      if(++limit.count>6)return reply(429,{error:"Try again later"});
+      let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>4096)return reply(413,{error:"Request too large"});}
+      let d;try{d=JSON.parse(raw);}catch{return reply(400,{error:"Invalid JSON"});}
+      if(!d||typeof d.countyFips!=="string"||!/^18\\d{3}$/.test(d.countyFips)||Number(d.countyFips.slice(2))<1||Number(d.countyFips.slice(2))>183||Number(d.countyFips.slice(2))%2!==1||typeof d.assessmentId!=="string"||!d.assessmentId.trim()||d.assessmentId.length>300)return reply(400,{error:"Invalid parcel identity"});
+      return reply(200,await saveIndianaCandidate(d.countyFips,d.assessmentId));
+    }
     if(path === "/api/admin/discovery/ma/municipalities" && req.method === "GET") return reply(200,{municipalities:await getMunicipalities()});
     if(path === "/api/admin/discovery/ma" && req.method === "GET") {
       if(process.env.PORT_ENABLE_MA_DISCOVERY !== "true") return reply(503,{error:"Source awaiting activation"});
