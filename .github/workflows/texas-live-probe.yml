@@ -1,0 +1,16 @@
+name: Texas source metadata verification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  texas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: |
+          node --experimental-strip-types --input-type=module -e 'import {TEXAS_SOURCE} from "./backend/intelligence/server/texas-source.ts";const url=new URL(TEXAS_SOURCE.endpoint);url.searchParams.set("f","json");const r=await fetch(url,{signal:AbortSignal.timeout(15000),redirect:"error"});if(!r.ok)throw Error("Metadata HTTP "+r.status);const d=await r.json();if(d.error||!Array.isArray(d.fields))throw Error("Layer metadata unavailable");console.log(JSON.stringify({name:d.name,capabilities:d.capabilities,fields:d.fields.map(f=>({name:f.name,type:f.type,alias:f.alias})),pagination:d.advancedQueryCapabilities?.supportsPagination}));const q=new URL(TEXAS_SOURCE.endpoint+"/query");q.search=new URLSearchParams({f:"json",where:"fips = "+String.fromCharCode(39)+"48453"+String.fromCharCode(39),outFields:"objectid,prop_id,fips,stat_land_use,loc_land_use,imp_value,legal_area,lgl_area_unit,tax_year",returnGeometry:"false",resultRecordCount:"5",orderByFields:"objectid"});const d2=await fetch(q,{signal:AbortSignal.timeout(15000)}).then(r=>r.json());if(d2.error||!Array.isArray(d2.features)||!d2.features.length)throw Error(JSON.stringify(d2.error??"No county records"));console.log("Texas sample",JSON.stringify(d2.features.map(f=>f.attributes)));'

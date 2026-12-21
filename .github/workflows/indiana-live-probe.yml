@@ -1,0 +1,30 @@
+name: Indiana live source probe
+on:
+  pull_request:
+    paths:
+      - 'backend/intelligence/server/indiana-query.ts'
+      - 'backend/intelligence/server/florida-query.ts'
+      - '.github/workflows/indiana-live-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10.34.10'
+      - run: pnpm install --frozen-lockfile
+        working-directory: backend/intelligence
+      - run: |
+          node --import tsx --input-type=module -e 'import {queryIndiana} from "./server/indiana-query.ts"; for(const county of ["18003","18097"]){const raw=await queryIndiana(county,0,fetch,undefined,false,true);console.log("Classification formats",county,raw.records.map(x=>({type:typeof x.classification,value:x.classification})));const a=await queryIndiana(county,0,fetch,undefined,true,true);console.log("Vacant page",county,a.records.length,a.nextOffset);if(!a.records.length||a.nextOffset===null)throw Error("Missing first page");const b=await queryIndiana(county,a.nextOffset,fetch,undefined,true,true);if(!b.records.length||b.records.some(x=>a.records.some(y=>y.objectId===x.objectId)))throw Error("Pagination failed");const exact=await queryIndiana(county,0,fetch,a.records[0].assessmentId,true,true);if(!exact.records.some(x=>x.assessmentId===a.records[0].assessmentId))throw Error("Exact lookup failed");console.log(county,"verified pages",a.records.length,b.records.length);}'
+        working-directory: backend/intelligence
+      - run: |
+          node --import tsx --input-type=module -e 'import {probeFlorida} from "./server/florida-query.ts"; const a=await probeFlorida();const b=await probeFlorida(fetch,5);if(b.records.some(x=>a.records.some(y=>x.objectId===y.objectId)))throw Error("Florida pagination overlap");console.log("Florida verified pages",a.count,b.count,a.fields);'
+        working-directory: backend/intelligence
