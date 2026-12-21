@@ -17,9 +17,14 @@ export function validateBuyer(input:unknown){
 }
 export async function saveBuyer(input:unknown){
  const buyer=validateBuyer(input),id=randomUUID();
+ const client=await pool.connect();
+ try{await client.query("BEGIN");await client.query("SELECT pg_advisory_xact_lock(7721901)");
+ const existing=(await client.query("SELECT id,payload FROM port_inquiries WHERE role=\'builder\'")).rows;
+ for(const row of existing){const p=decryptRecord(row.payload,"inquiry:"+row.id) as any;if(buyer.email&&String(p.email??"").toLowerCase()===buyer.email.toLowerCase()||p.buyer&&String(p.name??"").toLowerCase()===buyer.name.toLowerCase()&&p.buyer.state===buyer.state&&String(p.buyer.town??"").toLowerCase()===buyer.town.toLowerCase()){await client.query("ROLLBACK");return {id:row.id,duplicate:true};}}
  const payload={name:buyer.name,email:buyer.email,property:[buyer.town,buyer.state].filter(Boolean).join(", "),details:buyer.notes,origin:"buyer_research",buyer};
- await pool.query("INSERT INTO port_inquiries(id,role,payload) VALUES($1,'builder',$2)",[id,encryptRecord(payload,"inquiry:"+id)]);
- return {id};
+ await client.query("INSERT INTO port_inquiries(id,role,payload) VALUES($1,'builder',$2)",[id,encryptRecord(payload,"inquiry:"+id)]);
+ await client.query("COMMIT");return {id,duplicate:false};
+ }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
 }
 export function screenBuyer(b:ReturnType<typeof validateBuyer>,p:any){
  if(b.doNotContact||p.state!==b.state||["archived","rejected"].includes(p.status))return null;
