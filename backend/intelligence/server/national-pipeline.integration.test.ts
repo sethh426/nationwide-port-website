@@ -20,6 +20,10 @@ test.skipIf(process.env.PORT_LIVE_PIPELINE_TEST!=="1")("live Indiana and Florida
  const rows=await listParcelCandidates();
  const inRow=rows.find(r=>r.state==="IN"&&r.assessment_id===i);
  const flRow=rows.find(r=>r.state==="FL"&&r.assessment_id===f);
+ expect(inRow?.propertyData.assessmentId).toBe(i);
+ expect(inRow?.propertyData.jurisdictionCodeSystem).toBe("US_COUNTY_FIPS");
+ expect(flRow?.propertyData.assessmentId).toBe(f);
+ expect(flRow?.propertyData.jurisdictionCodeSystem).toBe("FL_DOR");
  expect(inRow?.evidence.record.assessorPropertyId.value).toBe(i);
  expect(flRow?.evidence.record.assessorPropertyId.value).toBe(f);
  expect(inRow?.evidence.record.assessorPropertyId.sourceUrl).toMatch(/^https:/);
