@@ -1,0 +1,74 @@
+name: Live source probe
+on:
+  pull_request:
+    paths:
+      - 'backend/intelligence/server/massachusetts-*.ts'
+      - '.github/workflows/live-source-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  massgis:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: Verify real upstream responses
+        working-directory: backend/intelligence
+        run: |
+          node --experimental-strip-types --experimental-specifier-resolution=node --input-type=module <<'JS'
+          const base='https://services1.arcgis.com/hGdibHYSPO59RG1h/ArcGIS/rest/services/';
+          async function query(layer,params){
+            const url=new URL(base+layer+'/FeatureServer/0/query');
+            url.search=new URLSearchParams({f:'json',returnGeometry:'false',...params});
+            const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(45000)});
+            if(!r.ok||!r.body)throw Error('Upstream HTTP '+r.status);
+            const reader=r.body.getReader();let size=0;const chunks=[];
+            try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>1000000)throw Error('Response too large');chunks.push(value);}}finally{await reader.cancel();}
+            const d=JSON.parse(Buffer.concat(chunks).toString());
+            if(d.error)throw Error(layer+' ArcGIS error '+JSON.stringify({code:d.error.code,message:d.error.message,details:d.error.details}).slice(0,1500));
+            if(!Array.isArray(d.features))throw Error(layer+' missing features');
+            return d.features.map(x=>x.attributes);
+          }
+          const towns=await query('Massachusetts_Municipalities_Hosted',{where:'1=1',outFields:'TOWN_ID,TOWN,COUNTY,FIPS_STCO',resultRecordCount:'351'});
+          if(towns.length!==351||new Set(towns.map(x=>x.TOWN_ID)).size!==351||towns.some(x=>!Number.isInteger(x.TOWN_ID)||!x.TOWN||!x.COUNTY||!/^25(001|003|005|007|009|011|013|015|017|019|021|023|025|027)$/.test(String(x.FIPS_STCO))))throw Error('Invalid crosswalk');
+          console.log('Crosswalk passed: '+towns.length+' municipalities');
+          const meta=await fetch(base+'Massachusetts_Property_Tax_Parcels/FeatureServer/0?f=json',{redirect:'error',signal:AbortSignal.timeout(10000)});
+          if(!meta.ok)throw Error('Metadata HTTP '+meta.status);
+          const schema=await meta.json();
+          if(!Array.isArray(schema.fields))throw Error('Missing parcel schema');
+          console.log('Parcel schema: '+JSON.stringify(schema.fields.map(f=>({name:f.name,type:f.type,alias:f.alias}))));
+          const sample=await query('Massachusetts_Property_Tax_Parcels',{where:'TOWN_ID = 1',outFields:'TOWN_ID,POLY_TYPE,USE_CODE,TOWNID_UC',resultRecordCount:'25'});
+          console.log('Town sample: '+JSON.stringify(sample.map(x=>[x.TOWN_ID,x.POLY_TYPE,x.USE_CODE,x.TOWNID_UC])));
+          const rows=await query('Massachusetts_Property_Tax_Parcels',{where:"TOWNID_UC IN ('1_1300','1_1310','1_131V') AND TOWN_ID = 1 AND PROP_ID IS NOT NULL AND POLY_TYPE IN ('FEE','TAX')",outFields:'OBJECTID,PROP_ID,TOWN_ID,POLY_TYPE,USE_CODE,USE_DESC',orderByFields:'OBJECTID',resultRecordCount:'25'});
+          console.log('Filtered row count: '+rows.length);
+          console.log('Validation counts: '+JSON.stringify({wrongTown:rows.filter(x=>x.TOWN_ID!==1).length,missingId:rows.filter(x=>!x.PROP_ID).length,polygonTypes:[...new Set(rows.map(x=>x.POLY_TYPE))],useCodes:[...new Set(rows.map(x=>x.USE_CODE))],descriptions:[...new Set(rows.map(x=>x.USE_DESC))]}));
+          if(!rows.length){
+            const sample=await query('Massachusetts_Property_Tax_Parcels',{where:'TOWN_ID = 1',outFields:'TOWN_ID,POLY_TYPE,USE_CODE',resultRecordCount:'100',orderByFields:'OBJECTID'});
+            console.log('Unfiltered sample classification counts: '+JSON.stringify(sample.reduce((a,x)=>{const k=JSON.stringify([x.POLY_TYPE,x.USE_CODE]);a[k]=(a[k]||0)+1;return a;},{})));
+          }
+          if(!rows.length||rows.length>25||rows.some(x=>x.TOWN_ID!==1||!x.PROP_ID||!['FEE','TAX'].includes(x.POLY_TYPE)||!['1300','1310','131V'].includes(x.USE_CODE)))throw Error('Parcel validation failed');
+          console.log('Parcel probe passed: '+rows.length+' records');
+          JS
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10.34.10'
+      - name: Install locked backend dependencies
+        working-directory: backend/intelligence
+        run: pnpm install --frozen-lockfile
+      - name: Verify actual production retrieval adapters
+        working-directory: backend/intelligence
+        run: |
+          node --import tsx --input-type=module <<'JS'
+          import {retrieveMunicipalities} from './server/massachusetts-crosswalk.ts';
+          import {queryMassachusetts} from './server/massachusetts-query.ts';
+          const towns=await retrieveMunicipalities();
+          if(towns.length!==351)throw Error('Incomplete production crosswalk');
+          const rows=await queryMassachusetts(1);
+          if(!rows.length||rows.length>25)throw Error('No usable production records');
+          if(rows.some(r=>r.assessorPropertyId.status!=='reported'||r.townId.value!==1||r.useCode.status!=='reported'||!['1300','1310','131V'].includes(r.useCode.value)))throw Error('Production record validation failed');
+          console.log('Production adapters passed: '+towns.length+' municipalities; '+rows.length+' distinct assessment records');
+          JS

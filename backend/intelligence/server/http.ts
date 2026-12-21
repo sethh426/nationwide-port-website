@@ -1,3 +1,4 @@
+import { getMunicipalities } from "./massachusetts-crosswalk.js";
 import { queryMassachusetts } from "./massachusetts-query.js";
 import { NATIONAL_COVERAGE } from "./national-coverage.js";
 import { updateLead, listLeadActivity, LeadInputError } from "./lead-management.js";
@@ -95,6 +96,7 @@ const server = createServer(async (req, res) => {
       }
     }
 
+    if(path === "/api/admin/discovery/ma/municipalities" && req.method === "GET") return reply(200,{municipalities:await getMunicipalities()});
     if(path === "/api/admin/discovery/ma" && req.method === "GET") {
       if(process.env.PORT_ENABLE_MA_DISCOVERY !== "true") return reply(503,{error:"Source awaiting activation"});
       const town = new URL(req.url || "/",origin).searchParams.get("town");
@@ -103,7 +105,10 @@ const server = createServer(async (req, res) => {
       let limit=attempts.get(key);
       if(!limit || limit.until<Date.now()){limit={count:0,until:Date.now()+60000};attempts.set(key,limit);}
       if(++limit.count>6)return reply(429,{error:"Try again later"});
-      return reply(200,{state:"MA",records:await queryMassachusetts(Number(town)),buildabilityVerified:false});
+      const jurisdictions=await getMunicipalities();
+      const jurisdiction=jurisdictions.find(x=>x.townId===Number(town));
+      if(!jurisdiction)return reply(503,{error:"Jurisdiction unavailable"});
+      return reply(200,{state:"MA",jurisdiction,records:await queryMassachusetts(Number(town)),buildabilityVerified:false});
     }
     if(path === "/api/admin/coverage" && req.method === "GET") return reply(200, {states:NATIONAL_COVERAGE});
     if(path === "/api/admin/inquiries" && req.method === "GET") return reply(200,await listInquiries());
