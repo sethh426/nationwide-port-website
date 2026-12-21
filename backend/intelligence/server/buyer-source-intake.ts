@@ -13,7 +13,7 @@ export function normalizeAuthorizedCandidates(input:unknown, authorization:{appr
   if(!row||typeof row!=="object") throw new Error("Invalid record");
   const field=(key:string,max:number)=>{const v=row[key];if(typeof v!=="string"||!v.trim()||v.length>max)throw new Error("Invalid "+key);return v.trim();};
   const company=field("company",150),state=field("state",2).toUpperCase(),recordId=field("recordId",150),retrievedAt=field("retrievedAt",40);
-  if(!"AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VA WA WV WI WY".split(" ").includes(state))throw new Error("Invalid state");
+  if(!"AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split(" ").includes(state))throw new Error("Invalid state");
   const time=Date.parse(retrievedAt);if(!Number.isFinite(time)||time>now)throw new Error("Invalid timestamp");
   const key=JSON.stringify([recordId,company.toLowerCase().replace(/\s+/g," "),state]);
   if(!unique.has(key))unique.set(key,{company,state,recordId,retrievedAt:new Date(time).toISOString(),sourceUrl:url.href,stage:"discovered",demandConfirmed:false});
