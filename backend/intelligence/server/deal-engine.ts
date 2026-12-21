@@ -23,9 +23,38 @@ export async function saveDeal(input:unknown){
  const b=decryptRecord(buyer.payload,"inquiry:"+d.buyerId) as any;
  if(m.contact?.doNotContact||b.buyer?.doNotContact)throw new DealInputError();
  const deals=Array.isArray(m.deals)?m.deals:[];
- const next={...d,updatedAt:new Date().toISOString(),potentialNet:calculateSpread(d),stage:"research"};
+ const previous=deals.find((x:any)=>x.buyerId===d.buyerId);
+ const next={...previous,...d,updatedAt:new Date().toISOString(),potentialNet:calculateSpread(d),stage:previous?.stage??"research"};
  await client.query("UPDATE port_inquiries SET management_payload=$2,updated_at=now() WHERE id=$1",[d.sellerId,encryptRecord({...m,deals:[...deals.filter((x:any)=>x.buyerId!==d.buyerId),next]},"management:"+d.sellerId)]);
  const id=randomUUID();await client.query("INSERT INTO port_lead_activity(id,inquiry_id,action,payload) VALUES($1,$2,$3,$4)",[id,d.sellerId,"deal_updated",encryptRecord(next,"activity:"+id)]);
+ await client.query("COMMIT");return {ok:true};
+ }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
+}
+
+export const transactionStages=["research","offer_discussion","contract_review","under_contract","title_review","closing_scheduled","closed","cancelled"] as const;
+export function validateTransaction(input:unknown){
+ if(!input||typeof input!=="object")throw new DealInputError();
+ const v=input as Record<string,unknown>;
+ const ids=validateDeal({...v,sellerPrice:null,buyerOffer:null,costs:null,evidence:v.evidence});
+ if(!transactionStages.some(s=>s===v.stage)||typeof v.titleCompany!=="string"||v.titleCompany.length>200||typeof v.closingDate!=="string"||v.closingDate&&!/^\d{4}-\d{2}-\d{2}$/.test(v.closingDate))throw new DealInputError();
+ if(v.closingDate){const date=new Date(v.closingDate+"T00:00:00Z");if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==v.closingDate)throw new DealInputError();}
+ if(["closing_scheduled","closed"].includes(String(v.stage))&&(!v.titleCompany.trim()||!v.closingDate))throw new DealInputError();
+ if(v.receivedCents!==null&&(typeof v.receivedCents!=="number"||!Number.isSafeInteger(v.receivedCents)||v.receivedCents<0||v.receivedCents>100000000000))throw new DealInputError();
+ if(v.stage==="closed"&&v.receivedCents===null||v.stage!=="closed"&&v.receivedCents!==null)throw new DealInputError();
+ return {sellerId:ids.sellerId,buyerId:ids.buyerId,stage:String(v.stage),titleCompany:v.titleCompany.trim(),closingDate:v.closingDate,transactionEvidence:ids.evidence,receivedCents:v.receivedCents};
+}
+export async function updateTransaction(input:unknown){
+ const t=validateTransaction(input),client=await pool.connect();
+ try{await client.query("BEGIN");
+ const row=(await client.query("SELECT management_payload FROM port_inquiries WHERE id=$1 AND role='landowner' FOR UPDATE",[t.sellerId])).rows[0];
+ if(!row?.management_payload)throw new DealInputError();
+ const m=decryptRecord(row.management_payload,"management:"+t.sellerId) as any;
+ const deals=Array.isArray(m.deals)?m.deals:[];
+ const old=deals.find((x:any)=>x.buyerId===t.buyerId);
+ if(!old||old.stage==="closed")throw new DealInputError();
+ const next={...old,...t,updatedAt:new Date().toISOString()};
+ await client.query("UPDATE port_inquiries SET management_payload=$2,updated_at=now() WHERE id=$1",[t.sellerId,encryptRecord({...m,deals:deals.map((x:any)=>x.buyerId===t.buyerId?next:x)},"management:"+t.sellerId)]);
+ const id=randomUUID();await client.query("INSERT INTO port_lead_activity(id,inquiry_id,action,payload) VALUES($1,$2,$3,$4)",[id,t.sellerId,"transaction_updated",encryptRecord(next,"activity:"+id)]);
  await client.query("COMMIT");return {ok:true};
  }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
 }
