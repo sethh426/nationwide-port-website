@@ -1,0 +1,16 @@
+import {PARCEL_SOURCE_REGISTRY} from "./parcel-registry.js";
+export async function queryIndiana(countyFips:string,offset=0,fetcher:typeof fetch=fetch){
+ if(!/^18\d{3}$/.test(countyFips)||Number(countyFips.slice(2))<1||Number(countyFips.slice(2))>183||Number(countyFips.slice(2))%2!==1||!Number.isSafeInteger(offset)||offset<0)throw Error("Invalid Indiana jurisdiction or offset");
+ const url=new URL(PARCEL_SOURCE_REGISTRY["IN-001"].endpoint+"/query");
+ url.search=new URLSearchParams({f:"json",where:"county_fips = '"+countyFips+"'",outFields:"objectid,state_parcel_id,county_fips,dlgf_prop_class_code",returnGeometry:"false",orderByFields:"objectid",resultOffset:String(offset),resultRecordCount:"25"}).toString();
+ const response=await fetcher(url,{redirect:"error",signal:AbortSignal.timeout(10000)});
+ if(!response.ok||!response.body)throw Error("Indiana source unavailable");
+ const reader=response.body.getReader();const chunks:Uint8Array[]=[];let size=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>1000000)throw Error("Response too large");chunks.push(value);}}finally{await reader.cancel();}
+ const data=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+ if(data.error||!Array.isArray(data.features)||data.features.length>25)throw Error("Invalid Indiana response");
+ const retrievedAt=new Date().toISOString();
+ const records=data.features.map((f:any)=>{const a=f.attributes;if(String(a?.county_fips)!==countyFips||typeof a.state_parcel_id!=="string"||!a.state_parcel_id.trim()||!Number.isSafeInteger(a.objectid))throw Error("Invalid parcel identity");return {state:"IN",countyFips,assessmentId:a.state_parcel_id,objectId:a.objectid,classification:a.dlgf_prop_class_code??null,sourceUrl:url.href,retrievedAt,buildabilityVerified:false,availabilityVerified:false};});
+ if(new Set(records.map((r:any)=>r.objectId)).size!==records.length)throw Error("Duplicate feature identity");
+ return {records,nextOffset:data.exceededTransferLimit===true||records.length===25?offset+records.length:null};
+}
