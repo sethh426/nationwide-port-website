@@ -1,7 +1,7 @@
 // Disabled until operator source review and live validation.
 const sources = {
  flood: "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28",
- wetlands: "https://fwsprimary.wim.usgs.gov/server/rest/services/Wetlands/MapServer/0",
+ wetlands: "https://fwspublicservices.wim.usgs.gov/wetlandsmapservice/rest/services/Wetlands/MapServer/0",
 } as const;
 export type HazardSource = keyof typeof sources;
 type Position = [number, number];
