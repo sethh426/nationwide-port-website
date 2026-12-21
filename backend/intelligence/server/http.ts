@@ -1,3 +1,4 @@
+import {revenueSummary} from "./revenue-summary.js";
 import {saveDeal,updateTransaction,DealInputError} from "./deal-engine.js";
 import {saveBuyer,listBuyerIntelligence,BuyerInputError} from "./buyer-intelligence.js";
 import {saveMassachusettsCandidate,listParcelCandidates,researchCandidateOwner,createSellerProspect,CandidateInputError} from "./parcel-candidates.js";
@@ -70,6 +71,7 @@ const server = createServer(async (req, res) => {
       return reply(200, { ok: true });
     }
 
+    if(path==="/api/admin/revenue-summary"&&req.method==="GET")return reply(200,await revenueSummary());
     if(path==="/api/admin/transactions"&&req.method==="POST"){
       let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>8192)return reply(413,{error:"Too large"});}
       try{return reply(200,await updateTransaction(JSON.parse(raw)));}catch(e){if(e instanceof DealInputError||e instanceof SyntaxError)return reply(400,{error:"Invalid transaction update"});throw e;}
