@@ -35,6 +35,7 @@ export function LiveRecords({onUnauthorized}:{onUnauthorized:()=>void}) {
   (section!=="inquiries"||((r.status==="archived")===archived&&(filter==="all"||r.role===filter)))
   && Object.values(r).some(v=>String(v??"").toLowerCase().includes(search.toLowerCase()))
  );
+ const activeRows=rows.filter(r=>r.status!=="archived");
  const labels=["Incoming leads","Properties","Buyers","Opportunities","Revenue","Automations"];
  return <section className="port-console">
   <small>PORT / COMMAND CENTER</small>
@@ -48,9 +49,9 @@ export function LiveRecords({onUnauthorized}:{onUnauthorized:()=>void}) {
   {section==="properties"?<SavedParcels onUnauthorized={onUnauthorized}/>:<>
   {section==="inquiries"&&<div className="port-stats">
    {[
-    ["Loaded leads",rows.length],
-    ["Landowners",rows.filter(r=>r.role==="landowner").length],
-    ["Buyers",rows.filter(r=>r.role==="builder").length]
+    ["Active leads (loaded)",activeRows.length],
+    ["Landowners",activeRows.filter(r=>r.role==="landowner").length],
+    ["Buyers",activeRows.filter(r=>r.role==="builder").length]
    ].map(([label,n])=><div key={label}>
     <small>{label}</small><strong>{n}</strong>
    </div>)}
