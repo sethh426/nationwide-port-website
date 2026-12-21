@@ -70,5 +70,10 @@ jobs:
           const rows=await queryMassachusetts(1);
           if(!rows.length||rows.length>25)throw Error('No usable production records');
           if(rows.some(r=>r.assessorPropertyId.status!=='reported'||r.townId.value!==1||r.useCode.status!=='reported'||!['1300','1310','131V'].includes(r.useCode.value)))throw Error('Production record validation failed');
+          const id=rows[0].assessorPropertyId.value;
+          const exact=await queryMassachusetts(1,fetch,id,true);
+          if(exact.length!==1||exact[0].assessorPropertyId.value!==id)throw Error('Exact owner lookup identity failed');
+          if(exact[0].assessorOwner.status!=='reported'||typeof exact[0].assessorOwner.value!=='string'||!exact[0].assessorOwner.value.trim())throw Error('Owner evidence unavailable');
+          console.log('Exact ownership lookup passed (personal values omitted)');
           console.log('Production adapters passed: '+towns.length+' municipalities; '+rows.length+' distinct assessment records');
           JS
