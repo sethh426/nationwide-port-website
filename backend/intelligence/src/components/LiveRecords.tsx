@@ -1,3 +1,4 @@
+import {BuyerIntelligence} from "./BuyerIntelligence";
 import {SellerContact} from "./SellerContact";
 import {SavedParcels} from "./SavedParcels";
 import { LeadManager } from "./LeadManager";
@@ -19,7 +20,7 @@ export function LiveRecords({onUnauthorized,initialSection="inquiries"}:{onUnaut
  const [status,setStatus]=useState("Loading");
  const [refresh,setRefresh]=useState(0);
  useEffect(()=>{
-  if(section==="properties"){setRows([]);return;}
+  if(section==="properties"||section==="buyers"){setRows([]);return;}
   const controller=new AbortController();
   setRows([]);setStatus("Loading");
   fetch("/api/admin/"+section,{credentials:"same-origin",cache:"no-store",signal:controller.signal})
@@ -47,7 +48,7 @@ export function LiveRecords({onUnauthorized,initialSection="inquiries"}:{onUnaut
     onClick={()=>{setSection(s);setSearch("");setFilter("all");}}>
     {labels[i]}</button>)}
   </nav>
-  {section==="properties"?<SavedParcels onUnauthorized={onUnauthorized}/>:<>
+  {section==="properties"?<SavedParcels onUnauthorized={onUnauthorized}/>:section==="buyers"?<BuyerIntelligence onUnauthorized={onUnauthorized}/>:<>
   {section==="inquiries"&&<div className="port-stats">
    {[
     ["Active leads (loaded)",activeRows.length],
