@@ -10,7 +10,7 @@ export async function saveMassachusettsCandidate(input:unknown){
  if(process.env.PORT_ENABLE_MA_DISCOVERY!=="true")throw Error("Source disabled");
  const jurisdiction=(await getMunicipalities()).find(x=>x.townId===townId);
  if(!jurisdiction)throw Error("Jurisdiction unavailable");
- const record=(await queryMassachusetts(townId)).find(x=>x.assessorPropertyId.status==="reported"&&x.assessorPropertyId.value===assessmentId);
+ const record=(await queryMassachusetts(townId)).find((x:ReturnType<typeof import("./massachusetts-record.js").normalizeMassachusettsRecord>)=>x.assessorPropertyId.status==="reported"&&x.assessorPropertyId.value===assessmentId);
  if(!record)throw new CandidateInputError("Parcel no longer present in verified results");
  const evidence={jurisdiction,record,buildabilityVerified:false,ownershipVerified:false,availabilityVerified:false};
  const result=await pool.query("INSERT INTO port_parcel_candidates(id,state,jurisdiction_id,assessment_id,evidence) VALUES($1,'MA',$2,$3,$4::jsonb) ON CONFLICT(state,jurisdiction_id,assessment_id) DO NOTHING RETURNING id",[randomUUID(),String(townId),assessmentId,JSON.stringify(evidence)]);
