@@ -12,8 +12,8 @@ const columns: Record<Section,string[]> = {
  revenue: ["id","status","amount"],
  automations: ["id","name","status","frequency"]
 };
-export function LiveRecords({onUnauthorized}:{onUnauthorized:()=>void}) {
- const [section,setSection]=useState<Section>("inquiries");
+export function LiveRecords({onUnauthorized,initialSection="inquiries"}:{onUnauthorized:()=>void;initialSection?:Section}) {
+ const [section,setSection]=useState<Section>(initialSection);
  const [rows,setRows]=useState<Record<string,unknown>[]>([]);
  const [status,setStatus]=useState("Loading");
  const [refresh,setRefresh]=useState(0);
@@ -35,6 +35,7 @@ export function LiveRecords({onUnauthorized}:{onUnauthorized:()=>void}) {
   (section!=="inquiries"||((r.status==="archived")===archived&&(filter==="all"||r.role===filter)))
   && Object.values(r).some(v=>String(v??"").toLowerCase().includes(search.toLowerCase()))
  );
+ const activeRows=rows.filter(r=>r.status!=="archived");
  const labels=["Incoming leads","Properties","Buyers","Opportunities","Revenue","Automations"];
  return <section className="port-console">
   <small>PORT / COMMAND CENTER</small>
@@ -48,9 +49,9 @@ export function LiveRecords({onUnauthorized}:{onUnauthorized:()=>void}) {
   {section==="properties"?<SavedParcels onUnauthorized={onUnauthorized}/>:<>
   {section==="inquiries"&&<div className="port-stats">
    {[
-    ["Loaded leads",rows.length],
-    ["Landowners",rows.filter(r=>r.role==="landowner").length],
-    ["Buyers",rows.filter(r=>r.role==="builder").length]
+    ["Active leads (loaded)",activeRows.length],
+    ["Landowners",activeRows.filter(r=>r.role==="landowner").length],
+    ["Buyers",activeRows.filter(r=>r.role==="builder").length]
    ].map(([label,n])=><div key={label}>
     <small>{label}</small><strong>{n}</strong>
    </div>)}
@@ -95,7 +96,7 @@ export function LiveRecords({onUnauthorized}:{onUnauthorized:()=>void}) {
        {/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&<a href={"mailto:"+email}>Email contact</a>}
       </div>
       <small>{new Date(String(r.createdAt)).toLocaleString()}</small>
-      <LeadManager record={r} onUnauthorized={onUnauthorized}/>{!archived&&r.status!=="converted"&&<button className="port-danger" disabled={!!deleting} onClick={()=>void removeLead(r)}>Delete from pipeline</button>}
+      <LeadManager record={r} onUnauthorized={onUnauthorized} onSaved={()=>setRefresh(n=>n+1)}/>{!archived&&r.status!=="converted"&&<button className="port-danger" disabled={!!deleting} onClick={()=>void removeLead(r)}>Delete from pipeline</button>}
      </>:columns[section].filter(c=>c!=="id").map(c=>
       <div className="port-field" key={c}>
        <small>{c.replace(/([A-Z])/g," $1")}</small>
