@@ -96,6 +96,7 @@ const server = createServer(async (req, res) => {
       }
     }
 
+    if(path === "/api/admin/discovery/ma/municipalities" && req.method === "GET") return reply(200,{municipalities:await getMunicipalities()});
     if(path === "/api/admin/discovery/ma" && req.method === "GET") {
       if(process.env.PORT_ENABLE_MA_DISCOVERY !== "true") return reply(503,{error:"Source awaiting activation"});
       const town = new URL(req.url || "/",origin).searchParams.get("town");
