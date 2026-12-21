@@ -111,7 +111,7 @@ const server = createServer(async (req, res) => {
       if(!jurisdiction)return reply(503,{error:"Jurisdiction unavailable"});
       return reply(200,{state:"MA",jurisdiction,records:await queryMassachusetts(Number(town)),buildabilityVerified:false});
     }
-    if(path === "/api/admin/parcel-candidates" && req.method === "GET") return reply(200,await listParcelCandidates());
+    if((path === "/api/admin/parcel-candidates" || path === "/api/admin/properties") && req.method === "GET") return reply(200,await listParcelCandidates());
     if(path === "/api/admin/parcel-candidates" && req.method === "POST"){
       const key="parcel-save";let limit=attempts.get(key);
       if(!limit||limit.until<Date.now()){limit={count:0,until:Date.now()+60000};attempts.set(key,limit);}
