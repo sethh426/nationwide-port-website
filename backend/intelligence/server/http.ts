@@ -1,3 +1,4 @@
+import {createBuyerDiscoveryHandler} from "./buyer-discovery-handler.js";
 import {recordOutreach,OutreachInputError} from "./outreach-history.js";
 import {revenueSummary} from "./revenue-summary.js";
 import {saveDeal,updateTransaction,DealInputError} from "./deal-engine.js";
@@ -21,6 +22,8 @@ const cookieAttrs = "Path=/; Secure; HttpOnly; SameSite=Strict";
 const attempts = new Map<string, { count: number; until: number }>();
 const cleanup = setInterval(() => { for (const [key, value] of attempts) if (value.until < Date.now()) attempts.delete(key); }, 60000);
 cleanup.unref();
+
+const buyerDiscovery = createBuyerDiscoveryHandler({authorize: requireSession});
 
 const server = createServer(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -84,6 +87,17 @@ const server = createServer(async (req, res) => {
     if(path==="/api/admin/deals"&&req.method==="POST"){
       let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>8192)return reply(413,{error:"Too large"});}
       try{return reply(200,await saveDeal(JSON.parse(raw)));}catch(e){if(e instanceof DealInputError||e instanceof SyntaxError)return reply(400,{error:"Invalid deal or unavailable parties"});throw e;}
+    }
+    // Agent 2 integration: see docs/agent2-integration-handoff.md.
+    if(path==="/api/admin/buyer-discovery/chicago" || path==="/api/admin/buyer-discovery/chicago/review"){
+      let body:unknown;
+      if(req.method==="POST"){
+        let raw="";
+        for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>4096)return reply(413,{error:"Request too large"});}
+        try{body=JSON.parse(raw);}catch{return reply(400,{error:"Invalid JSON"});}
+      }
+      const result=await buyerDiscovery({session,method:req.method??"",path,body,origin:req.headers.origin,contentType:req.headers["content-type"]});
+      if(result)return reply(result.status,result.body);
     }
     if(path==="/api/admin/buyer-intelligence"&&req.method==="GET")return reply(200,await listBuyerIntelligence());
     if(path==="/api/admin/buyer-intelligence"&&req.method==="POST"){
