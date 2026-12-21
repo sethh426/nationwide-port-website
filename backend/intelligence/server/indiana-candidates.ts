@@ -4,7 +4,7 @@ import {queryIndiana} from "./indiana-query.js";
 export async function saveIndianaCandidate(countyFips:string,assessmentId:string){
  if(process.env.PORT_ENABLE_IN_DISCOVERY!=="true")throw Error("Indiana discovery disabled");
  const result=await queryIndiana(countyFips,0,fetch,assessmentId,true,true);
- if(!result.records.length)throw Error("Parcel could not be reverified");
+ if(result.records.length!==1)throw Error("Parcel identity missing or ambiguous");
  const r=result.records[0];
  const reported=(value:string|number|null)=>value===null?{status:"unknown"}:{status:"reported",value,sourceUrl:r.sourceUrl,retrievedAt:r.retrievedAt};
  const evidence={jurisdiction:{countyFips},record:{assessorPropertyId:reported(r.assessmentId),siteAddress:reported(r.siteAddress),municipality:reported(r.city),useCode:reported(String(r.classification)),acreage:{status:"unknown"}},datasetYear:2025,ownershipVerified:false,buildabilityVerified:false,availabilityVerified:false};
