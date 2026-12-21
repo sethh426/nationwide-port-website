@@ -42,6 +42,12 @@ jobs:
           if(!Array.isArray(schema.fields))throw Error('Missing parcel schema');
           console.log('Parcel schema: '+JSON.stringify(schema.fields.map(f=>({name:f.name,type:f.type,alias:f.alias}))));
           const rows=await query('Massachusetts_Property_Tax_Parcels',{where:"TOWN_ID = 1 AND PROP_ID IS NOT NULL AND POLY_TYPE IN ('FEE','TAX') AND USE_CODE IN ('130','131')",outFields:'OBJECTID,PROP_ID,TOWN_ID,POLY_TYPE,USE_CODE',orderByFields:'OBJECTID',resultRecordCount:'25'});
+          console.log('Filtered row count: '+rows.length);
+          console.log('Validation counts: '+JSON.stringify({wrongTown:rows.filter(x=>x.TOWN_ID!==1).length,missingId:rows.filter(x=>!x.PROP_ID).length,polygonTypes:[...new Set(rows.map(x=>x.POLY_TYPE))],useCodes:[...new Set(rows.map(x=>x.USE_CODE))]}));
+          if(!rows.length){
+            const sample=await query('Massachusetts_Property_Tax_Parcels',{where:'TOWN_ID = 1',outFields:'TOWN_ID,POLY_TYPE,USE_CODE',resultRecordCount:'100',orderByFields:'OBJECTID'});
+            console.log('Unfiltered sample classification counts: '+JSON.stringify(sample.reduce((a,x)=>{const k=JSON.stringify([x.POLY_TYPE,x.USE_CODE]);a[k]=(a[k]||0)+1;return a;},{})));
+          }
           if(!rows.length||rows.length>25||rows.some(x=>x.TOWN_ID!==1||!x.PROP_ID||!['FEE','TAX'].includes(x.POLY_TYPE)||!['130','131'].includes(x.USE_CODE)))throw Error('Parcel validation failed');
           console.log('Parcel probe passed: '+rows.length+' records');
           JS
