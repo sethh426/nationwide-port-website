@@ -21,7 +21,7 @@ export function NationalCoverage({onUnauthorized}:{onUnauthorized:()=>void}) {
     <h2 className="text-xl font-semibold">National intelligence coverage</h2>
     <p role="status">{status}</p>
     {states.length>0&&<><p>{states.length} states registered · {states.filter(s=>s.productionEnabled&&s.stage==="production_verified").length} production verified</p>
-    <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">{states.map(s=><div key={s.state} className="rounded border border-slate-600 p-2 text-center" title={s.stage.replaceAll("_"," ")}><strong>{s.state}</strong><span className="block text-xs break-words">{s.stage==="metadata_reviewed"?"Mapped":s.stage==="candidate_identified"?"Candidate":s.stage==="production_verified"&&s.productionEnabled?"Live":"Pending"}</span></div>)}</div>
+    <div className="port-coverage-grid">{states.map(s=><div key={s.state} className="rounded border border-slate-600 p-2 text-center" title={s.stage.replaceAll("_"," ")}><strong>{s.state}</strong><span className="block text-xs break-words">{s.stage==="metadata_reviewed"?"Mapped":s.stage==="candidate_identified"?"Candidate":s.stage==="production_verified"&&s.productionEnabled?"Live":"Pending"}</span></div>)}</div>
     <p className="text-sm text-slate-300">Registered states are coverage targets, not evidence of live parcel availability.</p></>}
   </section>;
 }
