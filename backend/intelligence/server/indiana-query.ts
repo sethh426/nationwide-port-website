@@ -2,7 +2,7 @@ import {PARCEL_SOURCE_REGISTRY} from "./parcel-registry.js";
 export async function queryIndiana(countyFips:string,offset=0,fetcher:typeof fetch=fetch){
  if(!/^18\d{3}$/.test(countyFips)||Number(countyFips.slice(2))<1||Number(countyFips.slice(2))>183||Number(countyFips.slice(2))%2!==1||!Number.isSafeInteger(offset)||offset<0)throw Error("Invalid Indiana jurisdiction or offset");
  const url=new URL(PARCEL_SOURCE_REGISTRY["IN-001"].endpoint+"/query");
- url.search=new URLSearchParams({f:"json",where:"county_fips = '"+countyFips+"'",outFields:"objectid,state_parcel_id,county_fips,dlgf_prop_class_code",returnGeometry:"false",orderByFields:"objectid",resultOffset:String(offset),resultRecordCount:"25"}).toString();
+ url.search=new URLSearchParams({f:"json",where:"county_fips = '"+countyFips+"' AND state_parcel_id IS NOT NULL AND state_parcel_id <> ''",outFields:"objectid,state_parcel_id,county_fips,dlgf_prop_class_code",returnGeometry:"false",orderByFields:"objectid",resultOffset:String(offset),resultRecordCount:"25"}).toString();
  const response=await fetcher(url,{redirect:"error",signal:AbortSignal.timeout(10000)});
  if(!response.ok||!response.body)throw Error("Indiana source unavailable");
  const reader=response.body.getReader();const chunks:Uint8Array[]=[];let size=0;
