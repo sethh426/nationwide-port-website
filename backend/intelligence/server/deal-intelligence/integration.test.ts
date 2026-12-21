@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {evaluateResolved,type TrustedResolvers,type ResolvedOffer} from "./integration.js";
+import {evaluateResolved,evaluateAcquisitions,type AcquisitionResolvers,type TrustedResolvers,type ResolvedOffer} from "./integration.js";
 import type {ParcelEvidence} from "../parcel-evidence.js";
 const key={id:"fixture",parcelId:"p",buyerId:"b"},asOf="2026-12-21";
 const unknown={status:"unknown"} as const;
@@ -18,4 +18,13 @@ describe("trusted integration boundary",()=>{
  it("isolates resolver failures",async()=>{const a=adapters();a.sales=async()=>{throw Error("fixture failure");};const r=await evaluateResolved([key],asOf,a);expect(r.ranked).toHaveLength(0);expect(r.unavailable).toHaveLength(1);});
  it("rejects duplicate request identity",async()=>{await expect(evaluateResolved([key,key],asOf,adapters())).rejects.toThrow();});
  it("rejects oversized batches",async()=>{await expect(evaluateResolved(Array.from({length:101},(_,i)=>({...key,id:String(i)})),asOf,adapters())).rejects.toThrow();});
+});
+
+const policy={enabled:new Set<never>(),downsideBps:1000,extraCostCents:0};
+function acquisitionAdapters(o:ResolvedOffer|null=offer):AcquisitionResolvers{return {...adapters(o),geometry:async()=>null,criteria:async()=>({buyerId:"b",parcelId:"p",evidenceId:"fixture-criteria",status:"criteria_match"})};}
+describe("unified acquisition resolver",()=>{
+ it("calculates resolved offer economics but blocks incomplete property and comps",async()=>{const x=await evaluateAcquisitions([key],asOf,acquisitionAdapters(),policy);expect(x.reviews[0].review).toMatchObject({status:"research_required",recommendedOfferCents:null,financial:{base:{grossSpreadCents:2000000}},valuation:{range:null}});});
+ it("strips unsupported written prices",async()=>{const x=await evaluateAcquisitions([key],asOf,acquisitionAdapters(null),policy);expect(x.reviews[0].review.financial.base.grossSpreadCents).toBeNull();});
+ it("rejects cross buyer criteria",async()=>{const a=acquisitionAdapters();a.criteria=async()=>({buyerId:"other",parcelId:"p",evidenceId:"x",status:"criteria_match"});const x=await evaluateAcquisitions([key],asOf,a,policy);expect(x.reviews[0].review.reasons).toContain("Buyer criteria not established");});
+ it("isolates missing canonical records",async()=>{const a=acquisitionAdapters();a.qualification=async()=>null;const x=await evaluateAcquisitions([key],asOf,a,policy);expect(x.reviews).toHaveLength(0);expect(x.unavailable).toHaveLength(1);});
 });
