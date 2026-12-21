@@ -1,0 +1,4 @@
+# Buyer review HTTP integration proposal
+Existing server/http.ts already uses requireSession before admin buyer routes. Shared file intentionally unchanged pending coordination.
+Proposed endpoints: GET /api/admin/buyer-discovery/chicago (bounded review only), POST /api/admin/buyer-discovery/chicago/review (explicit selected recordId and company).
+Require existing session and existing origin/CSRF protections; add rate limiting and audit event before activation. Source flags must come from trusted server configuration, default false. Never accept source URL, approval flag or evidence from browser. Review service re-fetches bounded source results and fails closed if candidate disappears. This pilot only reviews the first bounded page; pagination and durable review tokens remain future work. No automatic outreach. No production enablement until permission, schema and authenticated integration tests pass.
