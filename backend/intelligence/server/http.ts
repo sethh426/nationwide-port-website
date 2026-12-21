@@ -1,3 +1,4 @@
+import {reconfirmBuyer} from "./buyer-reconfirmation.js";
 import {createBuyerDiscoveryHandler} from "./buyer-discovery-handler.js";
 import {recordOutreach,OutreachInputError} from "./outreach-history.js";
 import {revenueSummary} from "./revenue-summary.js";
@@ -98,6 +99,11 @@ const server = createServer(async (req, res) => {
       }
       const result=await buyerDiscovery({session,method:req.method??"",path,body,origin:req.headers.origin,contentType:req.headers["content-type"]});
       if(result)return reply(result.status,result.body);
+    }
+    // Agent 2: authenticated buyer reconfirmation; existing origin/session gates apply.
+    if(path==="/api/admin/buyer-intelligence/reconfirm"&&req.method==="POST"){
+      let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>4096)return reply(413,{error:"Too large"});}
+      try{const result=await reconfirmBuyer(JSON.parse(raw));return result?reply(200,result):reply(404,{error:"Buyer not found"});}catch(e){if(e instanceof BuyerInputError||e instanceof SyntaxError)return reply(400,{error:"Invalid or restricted buyer reconfirmation"});throw e;}
     }
     if(path==="/api/admin/buyer-intelligence"&&req.method==="GET")return reply(200,await listBuyerIntelligence());
     if(path==="/api/admin/buyer-intelligence"&&req.method==="POST"){
