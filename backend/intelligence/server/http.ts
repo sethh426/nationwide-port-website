@@ -1,3 +1,4 @@
+import { retrieveMunicipalities } from "./massachusetts-crosswalk.js";
 import { queryMassachusetts } from "./massachusetts-query.js";
 import { NATIONAL_COVERAGE } from "./national-coverage.js";
 import { updateLead, listLeadActivity, LeadInputError } from "./lead-management.js";
@@ -103,7 +104,10 @@ const server = createServer(async (req, res) => {
       let limit=attempts.get(key);
       if(!limit || limit.until<Date.now()){limit={count:0,until:Date.now()+60000};attempts.set(key,limit);}
       if(++limit.count>6)return reply(429,{error:"Try again later"});
-      return reply(200,{state:"MA",records:await queryMassachusetts(Number(town)),buildabilityVerified:false});
+      const jurisdictions=await retrieveMunicipalities();
+      const jurisdiction=jurisdictions.find(x=>x.townId===Number(town));
+      if(!jurisdiction)return reply(503,{error:"Jurisdiction unavailable"});
+      return reply(200,{state:"MA",jurisdiction,records:await queryMassachusetts(Number(town)),buildabilityVerified:false});
     }
     if(path === "/api/admin/coverage" && req.method === "GET") return reply(200, {states:NATIONAL_COVERAGE});
     if(path === "/api/admin/inquiries" && req.method === "GET") return reply(200,await listInquiries());
