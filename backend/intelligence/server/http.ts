@@ -1,4 +1,4 @@
-import {queueDraft,EmailQueueError} from "./email-queue.js";
+import {queueDraft,listDrafts,cancelDraft,EmailQueueError} from "./email-queue.js";
 import {recordOutreach,OutreachInputError} from "./outreach-history.js";
 import {revenueSummary} from "./revenue-summary.js";
 import {saveDeal,updateTransaction,DealInputError} from "./deal-engine.js";
@@ -73,6 +73,11 @@ const server = createServer(async (req, res) => {
       return reply(200, { ok: true });
     }
 
+    if(path==="/api/admin/email-queue"&&req.method==="GET")return reply(200,await listDrafts());
+    if(path==="/api/admin/email-queue/cancel"&&req.method==="POST"){
+      let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>4096)return reply(413,{error:"Too large"});}
+      try{return reply(200,await cancelDraft(JSON.parse(raw)));}catch(e){if(e instanceof EmailQueueError||e instanceof SyntaxError)return reply(400,{error:"Invalid draft"});throw e;}
+    }
     if(path==="/api/admin/email-queue"&&req.method==="POST"){
       let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>16384)return reply(413,{error:"Too large"});}
       try{return reply(201,await queueDraft(JSON.parse(raw)));}catch(e){if(e instanceof EmailQueueError||e instanceof SyntaxError)return reply(400,{error:"Invalid draft, duplicate or restricted recipient"});throw e;}
