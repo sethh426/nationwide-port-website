@@ -11,5 +11,6 @@ export async function queryMassachusetts(townId:number,fetcher:typeof fetch=fetc
  const data=JSON.parse(Buffer.concat(chunks).toString("utf8"));
  if(data.error||!Array.isArray(data.features)||data.features.length>25)throw Error("Invalid MassGIS response");
  const retrievedAt=new Date().toISOString();
- return data.features.map((f:{attributes:Record<string,unknown>})=>{if(f.attributes?.TOWN_ID!==townId||typeof f.attributes.MA_PROP_ID!=="string"||!f.attributes.MA_PROP_ID.trim())throw Error("Invalid assessment identity");return normalizeMassachusettsRecord(f.attributes,url.href,retrievedAt);});
+ const seen=new Set<string>();
+ return data.features.flatMap((f:{attributes:Record<string,unknown>})=>{if(f.attributes?.TOWN_ID!==townId||typeof f.attributes.MA_PROP_ID!=="string"||!f.attributes.MA_PROP_ID.trim())throw Error("Invalid assessment identity");const id=f.attributes.MA_PROP_ID.trim();if(seen.has(id))return [];seen.add(id);return [normalizeMassachusettsRecord(f.attributes,url.href,retrievedAt)];});
 }
