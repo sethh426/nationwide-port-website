@@ -12,7 +12,7 @@ export function ParcelDiscovery({onUnauthorized}:{onUnauthorized:()=>void}){
  const assessmentId=r.assessorPropertyId?.value;if(typeof assessmentId!=="string")return;
  setSaving(true);setSaveMessage("Verifying and saving...");
  try{const response=await fetch("/api/admin/parcel-candidates",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({townId:Number(town),assessmentId})});
- if(response.status===401){onUnauthorized();return;}if(!response.ok)throw Error();const result=await response.json();setSaveMessage(result.duplicate?"Already saved: "+assessmentId:"Saved to pipeline: "+assessmentId);
+ if(response.status===401){onUnauthorized();return;}if(!response.ok){setSaveMessage("Save failed (HTTP "+response.status+"). "+(response.status===400?"Parcel identity could not be reverified.":response.status===429?"Wait one minute before retrying.":response.status===403?"Request rejected.": "Storage or source unavailable."));return;}const result=await response.json();setSaveMessage(result.duplicate?"Already saved: "+assessmentId:"Saved to pipeline: "+assessmentId);
  }catch{setSaveMessage("Unable to save parcel. Retry later.");}finally{setSaving(false);}
  }
  async function search(){
