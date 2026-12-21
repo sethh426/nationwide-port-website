@@ -28,11 +28,14 @@ export async function saveBuyer(input:unknown){
 }
 export function screenBuyer(b:ReturnType<typeof validateBuyer>,p:any){
  if(b.doNotContact||p.state!==b.state||["archived","rejected"].includes(p.status))return null;
- const town=p.evidence?.jurisdiction?.town?.value;
+ const townRaw=p.evidence?.jurisdiction?.town?.value;
+ const town=typeof townRaw==="string"?townRaw:undefined;
  if(b.town&&(!town||town.toLowerCase()!==b.town.toLowerCase()))return null;
- const acres=p.evidence?.record?.acreage?.value;
+ const acreage=p.evidence?.record?.acreage;
+ const raw=acreage?.value;
+ const acres=typeof raw==="number"&&Number.isFinite(raw)&&raw>0&&(!acreage.status||acreage.status==="reported")?raw:undefined;
  if(typeof acres==="number"&&((b.minAcres!==null&&acres<b.minAcres)||(b.maxAcres!==null&&acres>b.maxAcres)))return null;
- return {parcelId:p.id,property:[p.evidence?.record?.siteAddress?.value,town,p.state].filter(Boolean).join(", "),acres:typeof acres==="number"?acres:null,acreageChecked:typeof acres==="number",budgetChecked:false,buildabilityVerified:false,demandConfirmed:b.demandConfirmed};
+ return {parcelId:p.id,property:[p.evidence?.record?.siteAddress?.value,town,p.state].filter(Boolean).join(", "),acres:typeof acres==="number"?acres:null,acreageChecked:typeof acres==="number"&&(b.minAcres!==null||b.maxAcres!==null),matchStatus:"research_only",missingEvidence:["verified buyer criteria","current buyer demand","asking price","buildability",...(typeof acres==="number"?[]:["parcel acreage"]),...(b.minAcres===null&&b.maxAcres===null?["buyer acreage criteria"]:[])],budgetChecked:false,buildabilityVerified:false,demandConfirmed:b.demandConfirmed};
 }
 export async function listBuyerIntelligence(){
  const rows=(await pool.query("SELECT id,payload,management_payload,lead_status FROM port_inquiries WHERE role='builder' AND lead_status NOT IN ('archived','disqualified','converted') ORDER BY created_at DESC LIMIT 100")).rows;
