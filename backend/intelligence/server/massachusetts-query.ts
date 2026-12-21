@@ -3,7 +3,7 @@ import {normalizeMassachusettsRecord} from "./massachusetts-record.js";
 export async function queryMassachusetts(townId:number,fetcher:typeof fetch=fetch){
  if(!Number.isInteger(townId)||townId<1||townId>351)throw Error("Invalid town ID");
  const url=new URL(MASSACHUSETTS_SOURCE.endpoint+"/query");
- url.search=new URLSearchParams({f:"json",where:`TOWN_ID = ${townId} AND MA_PROP_ID IS NOT NULL AND POLY_TYPE IN ('FEE','TAX') AND USE_CODE IN ('130','131')`,outFields:"POLY_TYPE,OBJECTID,MA_PROP_ID,TOWN_ID,LOC_ID,PROP_ID,MAP_PAR_ID,CITY,SITE_ADDR,USE_CODE,ZONING,LAND_VAL,BLDG_VAL,OTHER_VAL,FY,LOT_SIZE,LOT_UNITS,LS_PRICE,LS_DATE",returnGeometry:"false",orderByFields:"OBJECTID",resultRecordCount:"25"}).toString();
+ url.search=new URLSearchParams({f:"json",where:`TOWN_ID = ${townId} AND PROP_ID IS NOT NULL AND POLY_TYPE IN ('FEE','TAX') AND USE_CODE IN ('130','131')`,outFields:"POLY_TYPE,OBJECTID,PROP_ID,TOWN_ID,LOC_ID,MAP_PAR_ID,CITY,SITE_ADDR,USE_CODE,ZONING,LAND_VAL,BLDG_VAL,OTHER_VAL,FY,LOT_SIZE,LOT_UNITS,LS_PRICE,LS_DATE",returnGeometry:"false",orderByFields:"OBJECTID",resultRecordCount:"25"}).toString();
  const response=await fetcher(url,{redirect:"error",signal:AbortSignal.timeout(10000)});
  if(!response.ok||!response.body)throw Error("MassGIS unavailable");
  const reader=response.body.getReader();const chunks:Uint8Array[]=[];let size=0;
@@ -12,5 +12,5 @@ export async function queryMassachusetts(townId:number,fetcher:typeof fetch=fetc
  if(data.error||!Array.isArray(data.features)||data.features.length>25)throw Error("Invalid MassGIS response");
  const retrievedAt=new Date().toISOString();
  const seen=new Set<string>();
- return data.features.flatMap((f:{attributes:Record<string,unknown>})=>{if(f.attributes?.TOWN_ID!==townId||typeof f.attributes.MA_PROP_ID!=="string"||!f.attributes.MA_PROP_ID.trim())throw Error("Invalid assessment identity");if(f.attributes.POLY_TYPE!=="FEE"&&f.attributes.POLY_TYPE!=="TAX")return [];if(f.attributes.USE_CODE!=="130"&&f.attributes.USE_CODE!=="131")return [];const id=f.attributes.MA_PROP_ID.trim();if(seen.has(id))return [];seen.add(id);return [normalizeMassachusettsRecord(f.attributes,url.href,retrievedAt)];});
+ return data.features.flatMap((f:{attributes:Record<string,unknown>})=>{if(f.attributes?.TOWN_ID!==townId||typeof f.attributes.PROP_ID!=="string"||!f.attributes.PROP_ID.trim())throw Error("Invalid assessment identity");if(f.attributes.POLY_TYPE!=="FEE"&&f.attributes.POLY_TYPE!=="TAX")return [];if(f.attributes.USE_CODE!=="130"&&f.attributes.USE_CODE!=="131")return [];const id=f.attributes.PROP_ID.trim();if(seen.has(id))return [];seen.add(id);return [normalizeMassachusettsRecord(f.attributes,url.href,retrievedAt)];});
 }
