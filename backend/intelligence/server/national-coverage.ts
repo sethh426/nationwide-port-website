@@ -4,6 +4,6 @@ export type USState = typeof US_STATES[number];
 export type CoverageStage = "unresearched" | "candidate_identified" | "metadata_reviewed" | "live_tested" | "production_verified";
 export const NATIONAL_COVERAGE = US_STATES.map(state => ({
   state,
-  stage: (["IN","FL"].includes(state) ? "metadata_reviewed" : ["MA","TX"].includes(state) ? "candidate_identified" : "unresearched") as CoverageStage,
+  stage: (["IN","FL"].includes(state) ? "metadata_reviewed" : state==="MA" ? "live_tested" : state==="TX" ? "candidate_identified" : "unresearched") as CoverageStage,
   productionEnabled: false,
 }));
