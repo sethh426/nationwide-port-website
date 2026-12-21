@@ -21,10 +21,23 @@ jobs:
             flood: "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28",
             wetlands: "https://fwspublicservices.wim.usgs.gov/wetlandsmapservice/rest/services/Wetlands/MapServer/0"
           };
+          async function request(url,options={}){
+            for(let attempt=0;attempt<3;attempt++){
+              try{
+                const response=await fetch(url,{...options,signal:AbortSignal.timeout(10000),redirect:"error"});
+                if([429,502,503,504].includes(response.status)&&attempt<2){await response.body?.cancel();throw Error("Transient HTTP "+response.status);}
+                return response;
+              }catch(e){
+                console.error("Attempt",attempt+1,String(e),e.cause?.code??"");
+                if(attempt===2)throw e;
+                await new Promise(resolve=>setTimeout(resolve,1000*(attempt+1)));
+              }
+            }
+          }
           let failures=0;
           for(const [name,url] of Object.entries(sources)){
             try {
-              const response=await fetch(url+"?f=json",{signal:AbortSignal.timeout(15000),redirect:"error"});
+              const response=await request(url+"?f=json");
               if(!response.ok)throw Error("HTTP "+response.status);
               const raw=await response.text();
               if(raw.length>2000000)throw Error("Metadata size limit");
@@ -35,7 +48,7 @@ jobs:
               const rings=[[[-86.17,39.76],[-86.17,39.77],[-86.16,39.77],[-86.16,39.76],[-86.17,39.76]]];
               for(const [geometryType,geometry] of [["esriGeometryPoint",{x:-86.165,y:39.765}],["esriGeometryPolygon",{rings}]]){
                 const body=new URLSearchParams({f:"json",where:"1=1",geometry:JSON.stringify({...geometry,spatialReference:{wkid:4326}}),geometryType,inSR:"4326",spatialRel:"esriSpatialRelIntersects",returnCountOnly:"true"});
-                const q=await fetch(url+"/query",{method:"POST",body,signal:AbortSignal.timeout(15000),redirect:"error"});
+                const q=await request(url+"/query",{method:"POST",body});
                 if(!q.ok)throw Error("Query HTTP "+q.status);
                 const result=await q.json();
                 if(result.error||!Number.isSafeInteger(result.count)||result.count<0)throw Error("Invalid query result");
