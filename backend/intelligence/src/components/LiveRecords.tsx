@@ -10,14 +10,6 @@ import React, { useEffect, useState } from "react";
 
 const sections = ["inquiries", "properties", "buyers", "opportunities", "revenue", "automations"] as const;
 type Section = typeof sections[number];
-const columns: Record<Section,string[]> = {
- inquiries: ["id","role","name","email","property","details","createdAt"],
- properties: ["id","apn","county","state","status","source"],
- buyers: ["id","companyName","businessLocation","category","status"],
- opportunities: ["id","propertyId","priorityTier","estimatedNetProfit"],
- revenue: ["id","status","amount"],
- automations: ["id","name","status","frequency"]
-};
 export function LiveRecords({onUnauthorized,initialSection="inquiries"}:{onUnauthorized:()=>void;initialSection?:Section}) {
  const [section,setSection]=useState<Section>(initialSection);
  const [rows,setRows]=useState<Record<string,unknown>[]>([]);
@@ -103,11 +95,7 @@ export function LiveRecords({onUnauthorized,initialSection="inquiries"}:{onUnaut
       </div>
       <small>{new Date(String(r.createdAt)).toLocaleString()}</small>
       {r.role==="landowner"&&<SellerContact record={r} onUnauthorized={onUnauthorized} onSaved={()=>setRefresh(n=>n+1)}/>}<OutreachLog record={r} onUnauthorized={onUnauthorized} onSaved={()=>setRefresh(n=>n+1)}/><LeadManager record={r} onUnauthorized={onUnauthorized} onSaved={()=>setRefresh(n=>n+1)}/>{!archived&&r.status!=="converted"&&<button className="port-danger" disabled={!!deleting} onClick={()=>void removeLead(r)}>Delete from pipeline</button>}
-     </>:columns[section].filter(c=>c!=="id").map(c=>
-      <div className="port-field" key={c}>
-       <small>{c.replace(/([A-Z])/g," $1")}</small>
-       <strong>{String(r[c]??"Not provided")}</strong>
-      </div>)}
+     </>:null}
      <details><summary>Record reference</summary>{String(r.id??"")}</details>
     </article>;
    })}
