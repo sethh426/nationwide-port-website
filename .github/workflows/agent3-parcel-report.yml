@@ -1,0 +1,42 @@
+name: Agent 3 genuine parcel reports
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/agent3-parcel-report.yml'
+      - 'backend/intelligence/server/deal-intelligence/property-data-adapter.ts'
+permissions:
+  contents: read
+jobs:
+  reports:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10.34.10'
+      - run: pnpm install --frozen-lockfile
+        working-directory: backend/intelligence
+      - working-directory: backend/intelligence
+        run: |
+          node --import tsx --input-type=module <<'JS'
+          import {reportProperty} from "./server/deal-intelligence/property-data-adapter.ts";
+          const url=new URL("https://gisdata.in.gov/server/rest/services/Hosted/Parcel_Boundaries_of_Indiana_2025/FeatureServer/0/query");
+          url.search=new URLSearchParams({f:"json",where:"county_fips = '18097' AND state_parcel_id IS NOT NULL AND dlgf_prop_class_code IN ('500','501','502','503','504','505')",outFields:"objectid,state_parcel_id,county_fips,dlgf_prop_class_code",returnGeometry:"false",orderByFields:"objectid",resultRecordCount:"5"}).toString();
+          const response=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(20000)});
+          if(!response.ok)throw Error("Official parcel source unavailable");
+          const data=await response.json();
+          if(data.error||data.features?.length!==5)throw Error("Five records required");
+          const ids=new Set(),u={status:"unknown"},now=new Date().toISOString();
+          for(const {attributes:a} of data.features){
+            if(String(a.county_fips)!=="18097"||typeof a.state_parcel_id!=="string"||!a.state_parcel_id.trim()||ids.has(a.state_parcel_id)||!/^50[0-5]$/.test(String(a.dlgf_prop_class_code)))throw Error("Invalid source record");
+            ids.add(a.state_parcel_id);
+            const p={version:1,candidateId:"diagnostic:"+a.state_parcel_id,state:"IN",jurisdictionId:"18097",jurisdictionCodeSystem:"US_COUNTY_FIPS",assessmentId:a.state_parcel_id,address:u,municipality:u,acreage:u,useCode:{status:"reported",value:String(a.dlgf_prop_class_code),sourceUrl:url.href,retrievedAt:now},assessedLandValue:u,reportedTotalJustValue:u,ownershipVerified:false,buildabilityVerified:false,availabilityVerified:false};
+            const report=await reportProperty(p,now,null,new Set());
+            if(report.valuation.range!==null||report.maximumAcquisitionOfferCents!==null||report.qualification.status!=="on_hold")throw Error("Unsafe report");
+            console.log(JSON.stringify(report));
+          }
+          JS
