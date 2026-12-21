@@ -3,7 +3,7 @@ import {normalizeMassachusettsRecord} from "./massachusetts-record.js";
 export async function queryMassachusetts(townId:number,fetcher:typeof fetch=fetch){
  if(!Number.isInteger(townId)||townId<1||townId>351)throw Error("Invalid town ID");
  const url=new URL(MASSACHUSETTS_SOURCE.endpoint+"/query");
- url.search=new URLSearchParams({f:"json",where:`TOWNID_UC IN ('${townId}_1300','${townId}_1310','${townId}_131V') AND TOWN_ID = ${townId} AND PROP_ID IS NOT NULL AND POLY_TYPE IN ('FEE','TAX')`,outFields:"POLY_TYPE,OBJECTID,PROP_ID,TOWN_ID,LOC_ID,MAP_PAR_ID,CITY,SITE_ADDR,USE_CODE,ZONING,LAND_VAL,BLDG_VAL,OTHER_VAL,FY,LOT_SIZE,LOT_UNITS,LS_PRICE,LS_DATE",returnGeometry:"false",orderByFields:"OBJECTID",resultRecordCount:"25"}).toString();
+ url.search=new URLSearchParams({f:"json",where:`TOWNID_UC IN ('${townId}_1300','${townId}_1310','${townId}_131V') AND TOWN_ID = ${townId} AND PROP_ID IS NOT NULL AND POLY_TYPE IN ('FEE','TAX')`,outFields:"POLY_TYPE,OBJECTID,PROP_ID,TOWN_ID,LOC_ID,MAP_PAR_ID,CITY,SITE_ADDR,USE_CODE,USE_DESC,ZONING,LAND_VAL,BLDG_VAL,OTHER_VAL,FY,LOT_SIZE,LOT_UNITS,LS_PRICE,LS_DATE",returnGeometry:"false",orderByFields:"OBJECTID",resultRecordCount:"25"}).toString();
  const response=await fetcher(url,{redirect:"error",signal:AbortSignal.timeout(10000)});
  if(!response.ok||!response.body)throw Error("MassGIS unavailable");
  const reader=response.body.getReader();const chunks:Uint8Array[]=[];let size=0;
