@@ -73,3 +73,24 @@
  overflow-wrap:anywhere;
 }
 .port-event p {white-space:pre-wrap;}
+
+/* Private build uses standalone CSS, not Tailwind utilities. */
+.port-shell{padding:clamp(16px,4vw,48px);min-height:100dvh}
+.port-workspace{width:100%;max-width:1120px;margin:auto}
+.port-brand{border-bottom:1px solid #314353;padding:12px 0 20px;margin-bottom:16px}
+.port-brand small{letter-spacing:.14em;color:#a6d9c2;font-size:11px;font-weight:700}
+.port-brand h1{font-size:clamp(26px,5vw,38px);margin:8px 0 0;letter-spacing:-.035em}
+.port-primary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:20px 0 28px}
+.port-primary button{margin:0;min-height:48px;background:#1b2d3d;color:#eef4f5;border-color:#3a4c5c;font-size:14px;font-weight:600}
+.port-primary button[aria-pressed=true]{background:#a6d9c2;color:#10251f;border-color:#a6d9c2}
+.port-coverage-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:8px}
+.port-coverage-grid>div{padding:12px 6px;background:#1a2b39;border:1px solid #314353;border-radius:8px;text-align:center}
+.port-coverage-grid span{display:block;font-size:11px;color:#a9bac9;margin-top:4px}
+.port-discovery{background:#152532;border:1px solid #314353;border-radius:14px;padding:clamp(16px,3vw,28px)}
+.port-discovery label{display:block;font-size:14px;font-weight:600}
+.port-discovery select{display:block;width:100%;margin:8px 0 16px;padding:14px;background:#101b26;color:#eef4f5;border:1px solid #526875;border-radius:8px;font:inherit}
+.port-discovery button{width:100%;margin:0;min-height:48px;background:#a6d9c2}
+.port-discovery article{background:#101b26;border:1px solid #314353;border-radius:10px;padding:16px;margin:12px 0;overflow-wrap:anywhere}
+.port-discovery article p{font-size:14px;margin:6px 0}
+.port-discovery a{color:#a6d9c2}
+.port-shell button:focus-visible,.port-shell select:focus-visible,.port-shell input:focus-visible{outline:2px solid #a6d9c2;outline-offset:3px}
