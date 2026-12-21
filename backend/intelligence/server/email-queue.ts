@@ -26,3 +26,19 @@ export async function queueDraft(input:unknown){
  await client.query("COMMIT");return {ok:true,draftId:draft.draftId};
  }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
 }
+
+export async function listDrafts(){
+ const rows=(await pool.query("SELECT id,management_payload FROM port_inquiries WHERE management_payload IS NOT NULL")).rows;
+ return rows.flatMap(r=>{const m=decryptRecord(r.management_payload,"management:"+r.id) as any;return m.emailDraft?[m.emailDraft]:[];}).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+}
+export async function cancelDraft(input:unknown){
+ const v=input as {id?:string;draftId?:string};
+ if(!v||typeof v.id!=="string"||typeof v.draftId!=="string"||![v.id,v.draftId].every(x=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(x)))throw new EmailQueueError();
+ const client=await pool.connect();
+ try{await client.query("BEGIN");const r=(await client.query("SELECT management_payload FROM port_inquiries WHERE id=$1 FOR UPDATE",[v.id])).rows[0];if(!r?.management_payload)throw new EmailQueueError();
+ const m=decryptRecord(r.management_payload,"management:"+v.id) as any;
+ if(m.emailDraft?.draftId!==v.draftId||m.emailDraft.status!=="pending_review")throw new EmailQueueError();
+ await client.query("UPDATE port_inquiries SET management_payload=$2,updated_at=now() WHERE id=$1",[v.id,encryptRecord({...m,emailDraft:{...m.emailDraft,status:"cancelled",cancelledAt:new Date().toISOString()}},"management:"+v.id)]);
+ await client.query("COMMIT");return {ok:true};
+ }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
+}
