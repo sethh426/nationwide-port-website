@@ -5,9 +5,10 @@ const statuses = [
  "negotiating","disqualified","archived"
 ];
 
-export function LeadManager({record,onUnauthorized}:{
+export function LeadManager({record,onUnauthorized,onSaved}:{
  record:Record<string,unknown>;
  onUnauthorized:()=>void;
+ onSaved?:()=>void;
 }) {
  const management = record.management as
   {notes?:string} | undefined;
@@ -36,6 +37,7 @@ export function LeadManager({record,onUnauthorized}:{
    if(!r.ok)throw Error();
    setMessage("Changes saved.");
    setHistory([]);
+   onSaved?.();
   } catch {
    setMessage("Save failed. Please retry.");
   } finally {setBusy(false);}
