@@ -32,7 +32,7 @@ export function valueLand(subject:Subject,sales:readonly LandSale[]){
  const comps=[...byParcel.values()];
  const values=comps.map(s=>s.priceCents/s.acres*subject.acres).sort((a,b)=>a-b);
  const q=(p:number)=>{const i=(values.length-1)*p;const l=Math.floor(i);return Math.round(values[l]+(values[Math.ceil(i)]-values[l])*(i-l));};
- const sufficient=values.length>=5&&values.every(Number.isSafeInteger)===false?values.length>=5&&values.every(v=>Number.isFinite(v)&&v<=Number.MAX_SAFE_INTEGER):values.length>=5;
+ const sufficient=values.length>=5&&values.every(v=>Number.isFinite(v)&&v>0&&v<=Number.MAX_SAFE_INTEGER);
  return {parcelId:subject.parcelId,status:sufficient?"preliminary":"unavailable",range:sufficient?{lowCents:q(.25),medianCents:q(.5),highCents:q(.75)}:null,comps,rejected,method:"unadjusted acreage-scaled empirical quartiles",appraisal:false as const};
 }
 // Thresholds are provisional screening policy, not a validated valuation model.
