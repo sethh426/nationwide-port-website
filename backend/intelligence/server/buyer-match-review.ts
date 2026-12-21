@@ -12,10 +12,15 @@ export function reviewBuyerMatch(criteria:Partial<Criteria>,parcel:ParcelFacts,n
  };
  const numeric=(f:Fact<number>|undefined)=>f&&Number.isFinite(f.value)&&f.value>=0?f:undefined;
  const min=numeric(criteria.minAcres),max=numeric(criteria.maxAcres),acres=numeric(parcel.acres);
- check("state",[criteria.states,parcel.state],()=>criteria.states!.value.includes(parcel.state!.value));
- check("acreage",[min,max,acres],()=>min!.value<=acres!.value&&acres!.value<=max!.value);
+ const strings=(f:Fact<string[]>|undefined)=>f&&Array.isArray(f.value)&&f.value.every(v=>typeof v==="string"&&!!v.trim())?f:undefined;
+ const string=(f:Fact<string>|undefined)=>f&&typeof f.value==="string"&&!!f.value.trim()?f:undefined;
+ const stateList=strings(criteria.states);
+ const states=stateList?.value.length?stateList:undefined;
+ const contradictory=!!min&&!!max&&min.value>max.value;
+ check("state",[states,string(parcel.state)],()=>criteria.states!.value.includes(parcel.state!.value));
+ check("acreage",[contradictory?undefined:min,max,acres],()=>min!.value<=acres!.value&&acres!.value<=max!.value);
  check("price",[numeric(criteria.maxPrice),numeric(parcel.askingPrice)],()=>parcel.askingPrice!.value<=criteria.maxPrice!.value);
- if(criteria.zoning)check("zoning",[criteria.zoning,parcel.zoning],()=>criteria.zoning!.value.includes(parcel.zoning!.value));
- if(criteria.utilities)check("utilities",[criteria.utilities,parcel.utilities],()=>criteria.utilities!.value.every(u=>parcel.utilities!.value.includes(u)));
+ if(criteria.zoning)check("zoning",[strings(criteria.zoning),string(parcel.zoning)],()=>criteria.zoning!.value.includes(parcel.zoning!.value));
+ if(criteria.utilities)check("utilities",[strings(criteria.utilities),strings(parcel.utilities)],()=>criteria.utilities!.value.every(u=>parcel.utilities!.value.includes(u)));
  return {checks,status:checks.some(c=>c.status==="fail")?"incompatible":checks.some(c=>c.status==="unknown")?"needs_evidence":"criteria_match",offerConfirmed:false,buildabilityConfirmed:false} as const;
 }
