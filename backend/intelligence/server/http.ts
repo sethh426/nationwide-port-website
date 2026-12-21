@@ -1,3 +1,5 @@
+import {probeFlorida} from "./florida-query.js";
+import {saveFloridaCandidate} from "./florida-candidates.js";
 import {queryIndiana} from "./indiana-query.js";
 import {saveIndianaCandidate} from "./indiana-candidates.js";
 import {recordOutreach,OutreachInputError} from "./outreach-history.js";
@@ -144,6 +146,26 @@ const server = createServer(async (req, res) => {
       let d;try{d=JSON.parse(raw);}catch{return reply(400,{error:"Invalid JSON"});}
       if(!d||typeof d.countyFips!=="string"||!/^18\\d{3}$/.test(d.countyFips)||Number(d.countyFips.slice(2))<1||Number(d.countyFips.slice(2))>183||Number(d.countyFips.slice(2))%2!==1||typeof d.assessmentId!=="string"||!d.assessmentId.trim()||d.assessmentId.length>300)return reply(400,{error:"Invalid parcel identity"});
       return reply(200,await saveIndianaCandidate(d.countyFips,d.assessmentId));
+    }
+    if(path === "/api/admin/discovery/fl" && req.method === "GET"){
+      if(process.env.PORT_ENABLE_FL_DISCOVERY!=="true")return reply(503,{error:"Source awaiting activation"});
+      const params=new URL(req.url||"/",origin).searchParams;
+      const county=params.get("county")||"",offset=params.get("offset")||"0";
+      if(!/^\d{2}$/.test(county)||Number(county)<11||Number(county)>77||!/^\d{1,6}$/.test(offset))return reply(400,{error:"Invalid county or offset"});
+      const key="fl-discovery";let limit=attempts.get(key);
+      if(!limit||limit.until<Date.now()){limit={count:0,until:Date.now()+60000};attempts.set(key,limit);}
+      if(++limit.count>6)return reply(429,{error:"Try again later"});
+      return reply(200,{state:"FL",...await probeFlorida(fetch,Number(offset),Number(county))});
+    }
+    if(path === "/api/admin/discovery/fl/save" && req.method === "POST"){
+      if(process.env.PORT_ENABLE_FL_DISCOVERY!=="true")return reply(503,{error:"Source awaiting activation"});
+      const key="parcel-save";let limit=attempts.get(key);
+      if(!limit||limit.until<Date.now()){limit={count:0,until:Date.now()+60000};attempts.set(key,limit);}
+      if(++limit.count>6)return reply(429,{error:"Try again later"});
+      let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>4096)return reply(413,{error:"Request too large"});}
+      let d;try{d=JSON.parse(raw);}catch{return reply(400,{error:"Invalid JSON"});}
+      if(!d||!Number.isInteger(d.county)||d.county<11||d.county>77||typeof d.parcelId!=="string"||!d.parcelId.trim()||d.parcelId.length>300)return reply(400,{error:"Invalid parcel identity"});
+      return reply(200,await saveFloridaCandidate(d.county,d.parcelId));
     }
     if(path === "/api/admin/discovery/ma/municipalities" && req.method === "GET") return reply(200,{municipalities:await getMunicipalities()});
     if(path === "/api/admin/discovery/ma" && req.method === "GET") {
