@@ -1,4 +1,4 @@
-import {test} from "node:test";
+import {test} from "vitest";
 import assert from "node:assert/strict";
 import {probeFlorida} from "./florida-query.js";
 const row={OBJECTID:1,PARCEL_ID:"abc",CO_NO:41,DOR_UC:"000",ASMNT_YR:2025,JV:12345};
