@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'backend/intelligence/server/indiana-query.ts'
+      - 'backend/intelligence/server/florida-query.ts'
       - '.github/workflows/indiana-live-probe.yml'
   workflow_dispatch:
 permissions:
@@ -23,4 +24,7 @@ jobs:
         working-directory: backend/intelligence
       - run: |
           node --import tsx --input-type=module -e 'import {queryIndiana} from "./server/indiana-query.ts"; for(const county of ["18003","18097"]){const a=await queryIndiana(county);if(!a.records.length||a.nextOffset===null)throw Error("Missing first page");const b=await queryIndiana(county,a.nextOffset);if(!b.records.length||b.records.some(x=>a.records.some(y=>y.objectId===x.objectId)))throw Error("Pagination failed");console.log(county,"verified pages",a.records.length,b.records.length);}'
+        working-directory: backend/intelligence
+      - run: |
+          node --import tsx --input-type=module -e 'import {probeFlorida} from "./server/florida-query.ts"; console.log(await probeFlorida());'
         working-directory: backend/intelligence
