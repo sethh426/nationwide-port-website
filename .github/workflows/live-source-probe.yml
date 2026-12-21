@@ -53,3 +53,22 @@ jobs:
           if(!rows.length||rows.length>25||rows.some(x=>x.TOWN_ID!==1||!x.PROP_ID||!['FEE','TAX'].includes(x.POLY_TYPE)||!['1300','1310','131V'].includes(x.USE_CODE)))throw Error('Parcel validation failed');
           console.log('Parcel probe passed: '+rows.length+' records');
           JS
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10.34.10'
+      - name: Install locked backend dependencies
+        working-directory: backend/intelligence
+        run: pnpm install --frozen-lockfile
+      - name: Verify actual production retrieval adapters
+        working-directory: backend/intelligence
+        run: |
+          node --import tsx --input-type=module <<'JS'
+          import {retrieveMunicipalities} from './server/massachusetts-crosswalk.ts';
+          import {queryMassachusetts} from './server/massachusetts-query.ts';
+          const towns=await retrieveMunicipalities();
+          if(towns.length!==351)throw Error('Incomplete production crosswalk');
+          const rows=await queryMassachusetts(1);
+          if(!rows.length||rows.length>25)throw Error('No usable production records');
+          if(rows.some(r=>r.assessorPropertyId.status!=='reported'||r.townId.value!==1||r.useCode.status!=='reported'||!['1300','1310','131V'].includes(r.useCode.value)))throw Error('Production record validation failed');
+          console.log('Production adapters passed: '+towns.length+' municipalities; '+rows.length+' distinct assessment records');
+          JS
