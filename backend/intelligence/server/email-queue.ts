@@ -16,10 +16,10 @@ export async function queueDraft(input:unknown){
  const p=decryptRecord(r.payload,"inquiry:"+v.id) as any;
  const m=r.management_payload?decryptRecord(r.management_payload,"management:"+v.id) as any:{notes:""};
  const email=String(r.role==="landowner"?m.contact?.email??p.email??"":p.email??"").trim().toLowerCase();
- if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||m.contact?.doNotContact||p.buyer?.doNotContact||m.lastOutreach?.outcome==="bounced")throw new EmailQueueError();
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||m.contact?.doNotContact||p.buyer?.doNotContact||m.bouncedEmails?.includes(email)||m.lastOutreach?.outcome==="bounced")throw new EmailQueueError();
  if(r.role==="landowner"&&!m.contact?.verified)throw new EmailQueueError();
  const others=(await client.query("SELECT id,payload,management_payload,role FROM port_inquiries WHERE id<>$1",[v.id])).rows;
- for(const o of others){const op=decryptRecord(o.payload,"inquiry:"+o.id) as any;const om=o.management_payload?decryptRecord(o.management_payload,"management:"+o.id) as any:{};const oe=String(o.role==="landowner"?om.contact?.email??op.email??"":op.email??"").trim().toLowerCase();if(oe===email&&(om.contact?.doNotContact||op.buyer?.doNotContact||om.lastOutreach?.outcome==="bounced"||om.emailDraft?.status==="pending_review"))throw new EmailQueueError();}
+ for(const o of others){const op=decryptRecord(o.payload,"inquiry:"+o.id) as any;const om=o.management_payload?decryptRecord(o.management_payload,"management:"+o.id) as any:{};const oe=String(o.role==="landowner"?om.contact?.email??op.email??"":op.email??"").trim().toLowerCase();if(om.bouncedEmails?.includes(email)||oe===email&&(om.contact?.doNotContact||op.buyer?.doNotContact||om.lastOutreach?.outcome==="bounced"||om.emailDraft?.status==="pending_review"))throw new EmailQueueError();}
  const draft={...v,draftId:randomUUID(),recipient:email,sender:"nationwideport@gmail.com",status:"pending_review",createdAt:new Date().toISOString()};
  if(m.emailDraft?.status==="pending_review")throw new EmailQueueError();
  await client.query("UPDATE port_inquiries SET management_payload=$2,updated_at=now() WHERE id=$1",[v.id,encryptRecord({...m,emailDraft:draft},"management:"+v.id)]);
