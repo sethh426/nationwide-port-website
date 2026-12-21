@@ -11,14 +11,16 @@ export function validateOutreach(input:unknown){
 export async function recordOutreach(input:unknown){
  const v=validateOutreach(input),client=await pool.connect();
  try{await client.query("BEGIN");
- const r=(await client.query("SELECT payload,management_payload,lead_status FROM port_inquiries WHERE id=$1 FOR UPDATE",[v.id])).rows[0];
+ const r=(await client.query("SELECT payload,management_payload,lead_status,role FROM port_inquiries WHERE id=$1 FOR UPDATE",[v.id])).rows[0];
  if(!r)throw new OutreachInputError();
  const m=r.management_payload?decryptRecord(r.management_payload,"management:"+v.id) as any:{notes:""};
  const p=decryptRecord(r.payload,"inquiry:"+v.id) as any;
  if(["attempted","sent","connected","no_answer"].includes(v.outcome)&&(m.contact?.doNotContact||p.buyer?.doNotContact||["archived","converted","disqualified"].includes(r.lead_status)))throw new OutreachInputError();
  const id=randomUUID(),entry={...v,eventId:id,recordedAt:new Date().toISOString(),operatorRecorded:true};
+ const bouncedEmail=v.channel==="email"&&v.outcome==="bounced"?String(r.role==="landowner"?m.contact?.email??p.email??"":p.email??"").trim().toLowerCase():"";
+ const bouncedEmails=[...new Set([...(Array.isArray(m.bouncedEmails)?m.bouncedEmails:[]),...(bouncedEmail?[bouncedEmail]:[])])];
  const contact={...m.contact,...(v.outcome==="opted_out"?{doNotContact:true}:{})};
- await client.query("UPDATE port_inquiries SET management_payload=$2,updated_at=now() WHERE id=$1",[v.id,encryptRecord({...m,contact,lastOutreach:entry},"management:"+v.id)]);
+ await client.query("UPDATE port_inquiries SET management_payload=$2,updated_at=now() WHERE id=$1",[v.id,encryptRecord({...m,contact,bouncedEmails,lastOutreach:entry},"management:"+v.id)]);
  await client.query("INSERT INTO port_lead_activity(id,inquiry_id,action,payload) VALUES($1,$2,$3,$4)",[id,v.id,"outreach_recorded",encryptRecord(entry,"activity:"+id)]);
  await client.query("COMMIT");return {ok:true};
  }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
