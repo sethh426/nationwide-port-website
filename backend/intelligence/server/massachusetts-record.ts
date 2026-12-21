@@ -2,5 +2,8 @@ import {reported} from "./parcel-evidence.js";
 export function normalizeMassachusettsRecord(a:Record<string,unknown>,sourceUrl:string,retrievedAt:string){
  const stringField=(key:string)=>typeof a[key]==="string"&&(a[key] as string).trim()?reported((a[key] as string).trim(),sourceUrl,retrievedAt):{status:"unknown"} as const;
  const numberField=(key:string)=>typeof a[key]==="number"&&Number.isFinite(a[key])&&(a[key] as number)>=0?reported(a[key] as number,sourceUrl,retrievedAt):{status:"unknown"} as const;
- return {locationId:stringField("LOC_ID"),assessorPropertyId:stringField("PROP_ID"),mapParcelId:stringField("MAP_PAR_ID"),municipality:stringField("CITY"),useCode:stringField("USE_CODE"),zoning:stringField("ZONING"),assessedLandValue:numberField("LAND_VAL"),lastSalePrice:numberField("LS_PRICE"),lastSaleDate:stringField("LS_DATE"),acreage:{status:"unknown"} as const,marketValue:{status:"unknown"} as const};
+ const size=a.LOT_SIZE;
+ const units=a.LOT_UNITS;
+ const acreage=typeof size==="number"&&Number.isFinite(size)&&size>0&&(units==="A"||units==="S")?reported(units==="S"?size/43560:size,sourceUrl,retrievedAt):{status:"unknown"} as const;
+ return {assessmentFiscalYear:numberField("FY"),lotSize:numberField("LOT_SIZE"),lotUnits:stringField("LOT_UNITS"),locationId:stringField("LOC_ID"),assessorPropertyId:stringField("PROP_ID"),mapParcelId:stringField("MAP_PAR_ID"),municipality:stringField("CITY"),useCode:stringField("USE_CODE"),zoning:stringField("ZONING"),assessedLandValue:numberField("LAND_VAL"),lastSalePrice:numberField("LS_PRICE"),lastSaleDate:stringField("LS_DATE"),acreage,marketValue:{status:"unknown"} as const};
 }
