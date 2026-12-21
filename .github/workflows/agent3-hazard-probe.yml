@@ -19,7 +19,7 @@ jobs:
           node --input-type=module <<'JS'
           const sources = {
             flood: "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28",
-            wetlands: "https://fwspublicservices.wim.usgs.gov/wetlandsmapservice/rest/services/Wetlands/MapServer"
+            wetlands: "https://fwspublicservices.wim.usgs.gov/wetlandsmapservice/rest/services/Wetlands/MapServer/0"
           };
           let failures=0;
           for(const [name,url] of Object.entries(sources)){
@@ -29,9 +29,18 @@ jobs:
               const raw=await response.text();
               if(raw.length>2000000)throw Error("Metadata size limit");
               const data=JSON.parse(raw);
-              if(name==="wetlands"){if(data.error||!Array.isArray(data.layers))throw Error("Invalid service directory");console.log(JSON.stringify({source:name,layers:data.layers}));continue;}
               if(data.error||data.geometryType!=="esriGeometryPolygon"||!String(data.capabilities).includes("Query"))throw Error("Unexpected layer schema");
               console.log(JSON.stringify({source:name,layer:data.name,geometry:data.geometryType,capabilities:data.capabilities,fields:data.fields?.map(f=>f.name),copyright:data.copyrightText??null}));
+              // Synthetic public geographic test geometry, not a cadastral parcel.
+              const rings=[[[-86.17,39.76],[-86.17,39.77],[-86.16,39.77],[-86.16,39.76],[-86.17,39.76]]];
+              for(const [geometryType,geometry] of [["esriGeometryPoint",{x:-86.165,y:39.765}],["esriGeometryPolygon",{rings}]]){
+                const body=new URLSearchParams({f:"json",where:"1=1",geometry:JSON.stringify({...geometry,spatialReference:{wkid:4326}}),geometryType,inSR:"4326",spatialRel:"esriSpatialRelIntersects",returnCountOnly:"true"});
+                const q=await fetch(url+"/query",{method:"POST",body,signal:AbortSignal.timeout(15000),redirect:"error"});
+                if(!q.ok)throw Error("Query HTTP "+q.status);
+                const result=await q.json();
+                if(result.error||!Number.isSafeInteger(result.count)||result.count<0)throw Error("Invalid query result");
+                console.log(JSON.stringify({source:name,geometryType,count:result.count,fixture:"synthetic-not-parcel"}));
+              }
             } catch(e){failures++;console.error(name,String(e));}
           }
           if(failures)process.exitCode=1;
