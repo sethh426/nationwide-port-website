@@ -1,0 +1,27 @@
+name: Florida live source verification
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'backend/intelligence/server/florida-*.ts'
+      - '.github/workflows/florida-live-probe.yml'
+permissions:
+  contents: read
+jobs:
+  florida:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: backend/intelligence
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          node --import tsx --input-type=module -e 'import {probeFlorida} from "./server/florida-query.ts"; for(const county of [41,47]){const a=await probeFlorida(fetch,0,county);if(a.count!==5||a.nextOffset===null)throw Error("Missing vacant parcels");const b=await probeFlorida(fetch,a.nextOffset,county);if(b.count!==5||b.records.some(x=>a.records.some(y=>x.objectId===y.objectId)))throw Error("Pagination failed");const exact=await probeFlorida(fetch,0,county,a.records[0].parcelId);if(!exact.count)throw Error("Exact lookup failed");console.log("Verified county",county,a.count,b.count,exact.count);}'
