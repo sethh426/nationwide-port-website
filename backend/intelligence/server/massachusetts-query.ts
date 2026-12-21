@@ -1,0 +1,15 @@
+import {MASSACHUSETTS_SOURCE} from "./massachusetts-source.js";
+import {normalizeMassachusettsRecord} from "./massachusetts-record.js";
+export async function queryMassachusetts(townId:number,fetcher:typeof fetch=fetch){
+ if(!Number.isInteger(townId)||townId<1||townId>351)throw Error("Invalid town ID");
+ const url=new URL(MASSACHUSETTS_SOURCE.endpoint+"/query");
+ url.search=new URLSearchParams({f:"json",where:`TOWN_ID = ${townId} AND MA_PROP_ID IS NOT NULL`,outFields:"OBJECTID,MA_PROP_ID,TOWN_ID,LOC_ID,PROP_ID,MAP_PAR_ID,CITY,SITE_ADDR,USE_CODE,ZONING,LAND_VAL,BLDG_VAL,OTHER_VAL,FY,LOT_SIZE,LOT_UNITS,LS_PRICE,LS_DATE",returnGeometry:"false",orderByFields:"OBJECTID",resultRecordCount:"25"}).toString();
+ const response=await fetcher(url,{redirect:"error",signal:AbortSignal.timeout(10000)});
+ if(!response.ok||!response.body)throw Error("MassGIS unavailable");
+ const reader=response.body.getReader();const chunks:Uint8Array[]=[];let size=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>1000000)throw Error("Response too large");chunks.push(value);}}finally{await reader.cancel();}
+ const data=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+ if(data.error||!Array.isArray(data.features)||data.features.length>25)throw Error("Invalid MassGIS response");
+ const retrievedAt=new Date().toISOString();
+ return data.features.map((f:{attributes:Record<string,unknown>})=>{if(f.attributes?.TOWN_ID!==townId||typeof f.attributes.MA_PROP_ID!=="string"||!f.attributes.MA_PROP_ID.trim())throw Error("Invalid assessment identity");return normalizeMassachusettsRecord(f.attributes,url.href,retrievedAt);});
+}
