@@ -65,7 +65,7 @@ export async function updateLead(input: unknown) {
    throw new LeadInputError("Converted lead is locked");
 
   const payload = encryptRecord(
-   {notes:v.notes},"management:"+v.id
+   {...(old.rows[0].management_payload?decryptRecord(old.rows[0].management_payload,"management:"+v.id) as object:{}),notes:v.notes},"management:"+v.id
   );
 
   await client.query(
@@ -114,4 +114,29 @@ export async function listLeadActivity(id:string) {
   createdAt:r.created_at,
   data:decryptRecord(r.payload,"activity:"+r.id)
  }));
+}
+
+export function validateSellerContact(input:unknown){
+ if(!input||typeof input!=="object")throw new LeadInputError("Invalid contact");
+ const v=input as Record<string,unknown>;
+ if(typeof v.id!=="string"||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v.id))throw new LeadInputError("Invalid lead");
+ if(typeof v.phone!=="string"||v.phone.length>32||typeof v.email!=="string"||v.email.length>254||typeof v.source!=="string"||v.source.length>1000||typeof v.verified!=="boolean"||typeof v.doNotContact!=="boolean")throw new LeadInputError("Invalid contact");
+ const phone=v.phone.replace(/[ ()-]/g,""),email=v.email.trim(),source=v.source.trim();
+ if(phone&&!/^\+?\d{7,15}$/.test(phone)||email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||v.verified&&(!source||(!phone&&!email)))throw new LeadInputError("Invalid contact evidence");
+ return {id:v.id,phone,email,source,verified:v.verified,doNotContact:v.doNotContact};
+}
+export async function updateSellerContact(input:unknown){
+ const {id,...contact}=validateSellerContact(input);
+ const client=await pool.connect();
+ try{
+ await client.query("BEGIN");
+ const old=(await client.query("SELECT management_payload,lead_status FROM port_inquiries WHERE id=$1 AND role='landowner' FOR UPDATE",[id])).rows[0];
+ if(!old){await client.query("ROLLBACK");return null;}
+ if(old.lead_status==="converted")throw new LeadInputError("Converted lead locked");
+ const management=old.management_payload?decryptRecord(old.management_payload,"management:"+id) as object:{notes:""};
+ await client.query("UPDATE port_inquiries SET management_payload=$2,updated_at=now() WHERE id=$1",[id,encryptRecord({...management,contact},"management:"+id)]);
+ const activityId=randomUUID();
+ await client.query("INSERT INTO port_lead_activity(id,inquiry_id,action,payload) VALUES($1,$2,$3,$4)",[activityId,id,"contact_updated",encryptRecord({contact},"activity:"+activityId)]);
+ await client.query("COMMIT");return {ok:true};
+ }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
 }
