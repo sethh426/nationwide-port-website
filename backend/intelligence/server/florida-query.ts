@@ -13,6 +13,7 @@ export async function probeFlorida(fetcher:typeof fetch=fetch,offset=0,county?:n
  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>1000000)throw Error("Response too large");chunks.push(value);}}finally{await reader.cancel();}
  const d=JSON.parse(Buffer.concat(chunks).toString("utf8"));
  if(d.error||!Array.isArray(d.features)||d.features.length>5)throw Error("Invalid Florida response");
+ if(d.exceededTransferLimit&&!d.features.length)throw Error("Empty truncated Florida page");
  const records=d.features.map((f:any)=>{const a=f.attributes;if(!Number.isSafeInteger(a?.OBJECTID)||typeof a.PARCEL_ID!=="string"||!a.PARCEL_ID.trim()||a.CO_NO==null)throw Error("Invalid Florida parcel identity");if(county!==undefined&&(Number(a.CO_NO)!==county||String(a.DOR_UC)!=="000"))throw Error("Florida filter mismatch");if(parcelId!==undefined&&a.PARCEL_ID!==parcelId)throw Error("Florida exact lookup mismatch");return {objectId:a.OBJECTID,parcelId:a.PARCEL_ID,countyCode:String(a.CO_NO),classification:a.DOR_UC??null,assessmentYear:a.ASMNT_YR??null,justValue:a.JV??null};});
  if(new Set(records.map((r:any)=>r.objectId)).size!==records.length)throw Error("Duplicate Florida feature");
  return {count:records.length,records,fields:Object.keys(d.features[0]?.attributes??{}),sourceUrl:url.href,retrievedAt:new Date().toISOString(),nextOffset:d.exceededTransferLimit||records.length===5?offset+records.length:null};
