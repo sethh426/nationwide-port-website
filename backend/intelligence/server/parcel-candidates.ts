@@ -1,3 +1,4 @@
+import {encryptRecord} from "./encryption.js";
 import {randomUUID} from "node:crypto";
 import {pool} from "../db/index.js";
 import {queryMassachusetts} from "./massachusetts-query.js";
@@ -29,4 +30,18 @@ export async function researchCandidateOwner(id:string){
  const records=await queryMassachusetts(Number(candidate.jurisdiction_id),fetch,candidate.assessment_id,true);
  const record=records[0];if(!record)return null;
  return {owner:record.assessorOwner,assessmentYear:record.assessmentFiscalYear,deedBook:record.deedBook,deedPage:record.deedPage,registeredLandId:record.registeredLandId,ownershipVerified:false};
+}
+
+export async function createSellerProspect(id:string){
+ if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))throw new CandidateInputError("Invalid candidate");
+ const candidate=(await pool.query("SELECT id,evidence FROM port_parcel_candidates WHERE id=$1 AND state='MA' AND status NOT IN ('archived','rejected')",[id])).rows[0];
+ if(!candidate)return null;
+ const existing=await pool.query("SELECT id FROM port_inquiries WHERE id=$1",[id]);
+ if(existing.rowCount)return {id,duplicate:true};
+ const evidence=await researchCandidateOwner(id);
+ if(!evidence||evidence.owner.status!=="reported")throw new CandidateInputError("Owner evidence unavailable");
+ const property=[candidate.evidence.record.siteAddress?.value,candidate.evidence.jurisdiction.town?.value,"MA"].filter(Boolean).join(", ");
+ const payload={name:evidence.owner.value,email:"",property,details:"Origin: Assessor research (not an inbound inquiry)\nContact: Not verified\nSeller interest: Unknown\nNext action: Verify current title and lawful contact channel",origin:"parcel_research",parcelCandidateId:id,ownershipEvidence:evidence};
+ const result=await pool.query("INSERT INTO port_inquiries(id,role,payload) VALUES($1,'landowner',$2) ON CONFLICT(id) DO NOTHING RETURNING id",[id,encryptRecord(payload,"inquiry:"+id)]);
+ return {id,duplicate:!result.rowCount};
 }

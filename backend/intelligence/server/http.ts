@@ -1,4 +1,4 @@
-import {saveMassachusettsCandidate,listParcelCandidates,researchCandidateOwner,CandidateInputError} from "./parcel-candidates.js";
+import {saveMassachusettsCandidate,listParcelCandidates,researchCandidateOwner,createSellerProspect,CandidateInputError} from "./parcel-candidates.js";
 import { getMunicipalities } from "./massachusetts-crosswalk.js";
 import { queryMassachusetts } from "./massachusetts-query.js";
 import { NATIONAL_COVERAGE } from "./national-coverage.js";
@@ -119,6 +119,12 @@ const server = createServer(async (req, res) => {
       let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>4096)return reply(413,{error:"Request too large"});}
       try{return reply(200,await saveMassachusettsCandidate(JSON.parse(raw)));}
       catch(error){if(error instanceof CandidateInputError||error instanceof SyntaxError)return reply(400,{error:"Invalid or unavailable parcel"});throw error;}
+    }
+    const sellerMatch=path?.match(/^[/]api[/]admin[/]parcel-candidates[/]([a-fA-F0-9-]{36})[/]seller$/);
+    if(sellerMatch&&req.method==="POST"){
+      const key="seller-create";let limit=attempts.get(key);if(!limit||limit.until<Date.now()){limit={count:0,until:Date.now()+60000};attempts.set(key,limit);}if(++limit.count>6)return reply(429,{error:"Try again later"});
+      try{const result=await createSellerProspect(sellerMatch[1]);return result?reply(200,result):reply(404,{error:"Candidate unavailable"});}
+      catch(error){if(error instanceof CandidateInputError)return reply(400,{error:"Owner evidence unavailable"});throw error;}
     }
     const ownerMatch=path?.match(/^\/api\/admin\/parcel-candidates\/([a-fA-F0-9-]{36})\/owner$/);
     if(ownerMatch&&req.method==="GET"){
