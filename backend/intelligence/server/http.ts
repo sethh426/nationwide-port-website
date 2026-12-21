@@ -1,3 +1,4 @@
+import {saveDeal,DealInputError} from "./deal-engine.js";
 import {saveBuyer,listBuyerIntelligence,BuyerInputError} from "./buyer-intelligence.js";
 import {saveMassachusettsCandidate,listParcelCandidates,researchCandidateOwner,createSellerProspect,CandidateInputError} from "./parcel-candidates.js";
 import { getMunicipalities } from "./massachusetts-crosswalk.js";
@@ -69,6 +70,10 @@ const server = createServer(async (req, res) => {
       return reply(200, { ok: true });
     }
 
+    if(path==="/api/admin/deals"&&req.method==="POST"){
+      let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>8192)return reply(413,{error:"Too large"});}
+      try{return reply(200,await saveDeal(JSON.parse(raw)));}catch(e){if(e instanceof DealInputError||e instanceof SyntaxError)return reply(400,{error:"Invalid deal or unavailable parties"});throw e;}
+    }
     if(path==="/api/admin/buyer-intelligence"&&req.method==="GET")return reply(200,await listBuyerIntelligence());
     if(path==="/api/admin/buyer-intelligence"&&req.method==="POST"){
       let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>8192)return reply(413,{error:"Too large"});}
