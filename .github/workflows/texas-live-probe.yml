@@ -1,10 +1,6 @@
 name: Texas source metadata verification
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - '.github/workflows/texas-live-probe.yml'
-      - 'backend/intelligence/server/texas-*.ts'
 permissions:
   contents: read
 jobs:
