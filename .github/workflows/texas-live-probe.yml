@@ -1,0 +1,20 @@
+name: Texas source metadata verification
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/texas-live-probe.yml'
+      - 'backend/intelligence/server/texas-*.ts'
+permissions:
+  contents: read
+jobs:
+  texas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: |
+          node --experimental-strip-types --input-type=module -e 'import {TEXAS_SOURCE} from "./backend/intelligence/server/texas-source.ts";const url=new URL(TEXAS_SOURCE.endpoint);url.searchParams.set("f","json");const r=await fetch(url,{signal:AbortSignal.timeout(15000),redirect:"error"});if(!r.ok)throw Error("Metadata HTTP "+r.status);const d=await r.json();if(d.error||!Array.isArray(d.fields))throw Error("Layer metadata unavailable");console.log(JSON.stringify({name:d.name,capabilities:d.capabilities,fields:d.fields.map(f=>({name:f.name,type:f.type,alias:f.alias})),pagination:d.advancedQueryCapabilities?.supportsPagination}));const q=new URL(TEXAS_SOURCE.endpoint+"/query");q.search=new URLSearchParams({f:"json",where:"1=1",returnCountOnly:"true"});const count=await fetch(q,{signal:AbortSignal.timeout(15000)}).then(r=>r.json());if(!Number.isSafeInteger(count.count)||count.count<1)throw Error("No live parcel count");console.log("Live parcel count",count.count);'
