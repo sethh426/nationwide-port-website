@@ -27,8 +27,10 @@ export function LiveRecords({onUnauthorized}:{onUnauthorized:()=>void}) {
 
  const [search,setSearch]=useState("");
  const [filter,setFilter]=useState("all");
+ const [archived,setArchived]=useState(false);const [deleting,setDeleting]=useState("");
+ async function removeLead(r:Record<string,unknown>){if(!window.confirm("Remove this lead from the active pipeline? It will remain in Archived leads."))return;setDeleting(String(r.id));try{const response=await fetch("/api/admin/leads/update",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:r.id,status:"archived",notes:(r.management as {notes?:string}|undefined)?.notes??"",followUpDate:r.followUpDate||null})});if(response.status===401){onUnauthorized();return;}if(!response.ok)throw Error();setRefresh(n=>n+1);}catch{setStatus("Could not remove lead. Retry.");}finally{setDeleting("");}}
  const visible=rows.filter(r=>
-  (section!=="inquiries"||filter==="all"||r.role===filter)
+  (section!=="inquiries"||((r.status==="archived")===archived&&(filter==="all"||r.role===filter)))
   && Object.values(r).some(v=>String(v??"").toLowerCase().includes(search.toLowerCase()))
  );
  const labels=["Incoming leads","Properties","Buyers","Opportunities","Revenue","Automations"];
@@ -59,7 +61,7 @@ export function LiveRecords({onUnauthorized}:{onUnauthorized:()=>void}) {
     <option value="landowner">Landowners</option>
     <option value="builder">Buyers</option>
    </select>}
-   <button onClick={()=>setRefresh(n=>n+1)}>Refresh</button>
+   {section==="inquiries"&&<button onClick={()=>{setArchived(v=>!v);setRefresh(n=>n+1);}}>{archived?"Active leads":"Archived leads"}</button>}<button onClick={()=>setRefresh(n=>n+1)}>Refresh</button>
   </div>
   <p role="status" className="port-muted">{status} · {visible.length} displayed</p>
   <div className="port-grid">
@@ -90,7 +92,7 @@ export function LiveRecords({onUnauthorized}:{onUnauthorized:()=>void}) {
        {/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&<a href={"mailto:"+email}>Email contact</a>}
       </div>
       <small>{new Date(String(r.createdAt)).toLocaleString()}</small>
-      <LeadManager record={r} onUnauthorized={onUnauthorized}/>
+      <LeadManager record={r} onUnauthorized={onUnauthorized}/>{!archived&&r.status!=="converted"&&<button className="port-danger" disabled={!!deleting} onClick={()=>void removeLead(r)}>Delete from pipeline</button>}
      </>:columns[section].filter(c=>c!=="id").map(c=>
       <div className="port-field" key={c}>
        <small>{c.replace(/([A-Z])/g," $1")}</small>
