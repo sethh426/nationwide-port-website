@@ -1,3 +1,4 @@
+import {saveBuyer,listBuyerIntelligence,BuyerInputError} from "./buyer-intelligence.js";
 import {saveMassachusettsCandidate,listParcelCandidates,researchCandidateOwner,createSellerProspect,CandidateInputError} from "./parcel-candidates.js";
 import { getMunicipalities } from "./massachusetts-crosswalk.js";
 import { queryMassachusetts } from "./massachusetts-query.js";
@@ -68,6 +69,11 @@ const server = createServer(async (req, res) => {
       return reply(200, { ok: true });
     }
 
+    if(path==="/api/admin/buyer-intelligence"&&req.method==="GET")return reply(200,await listBuyerIntelligence());
+    if(path==="/api/admin/buyer-intelligence"&&req.method==="POST"){
+      let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>8192)return reply(413,{error:"Too large"});}
+      try{return reply(201,await saveBuyer(JSON.parse(raw)));}catch(e){if(e instanceof BuyerInputError||e instanceof SyntaxError)return reply(400,{error:"Invalid buyer criteria"});throw e;}
+    }
     if(path==="/api/admin/leads/contact"&&req.method==="POST"){
       let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>8192)return reply(413,{error:"Too large"});}
       try{const result=await updateSellerContact(JSON.parse(raw));return result?reply(200,result):reply(404,{error:"Seller not found"});}catch(e){if(e instanceof LeadInputError||e instanceof SyntaxError)return reply(400,{error:"Invalid contact"});throw e;}
