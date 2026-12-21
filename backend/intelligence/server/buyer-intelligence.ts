@@ -37,8 +37,12 @@ export function screenBuyer(b:ReturnType<typeof validateBuyer>,p:any){
  if(typeof acres==="number"&&((b.minAcres!==null&&acres<b.minAcres)||(b.maxAcres!==null&&acres>b.maxAcres)))return null;
  return {parcelId:p.id,property:[p.evidence?.record?.siteAddress?.value,town,p.state].filter(Boolean).join(", "),acres:typeof acres==="number"?acres:null,acreageChecked:typeof acres==="number"&&(b.minAcres!==null||b.maxAcres!==null),matchStatus:"research_only",missingEvidence:["verified buyer criteria","current buyer demand","asking price","buildability",...(typeof acres==="number"?[]:["parcel acreage"]),...(b.minAcres===null&&b.maxAcres===null?["buyer acreage criteria"]:[])],budgetChecked:false,buildabilityVerified:false,demandConfirmed:b.demandConfirmed};
 }
+export function buyerCriteriaFresh(recordedAt:unknown,now=Date.now()){
+ const time=typeof recordedAt==="string"?Date.parse(recordedAt):NaN;
+ return Number.isFinite(time)&&time<=now&&now-time<=90*86400000;
+}
 export async function listBuyerIntelligence(){
  const rows=(await pool.query("SELECT id,payload,management_payload,lead_status FROM port_inquiries WHERE role='builder' AND lead_status NOT IN ('archived','disqualified','converted') ORDER BY created_at DESC LIMIT 100")).rows;
  const parcels=await listParcelCandidates();
- return rows.map(r=>{const p=decryptRecord(r.payload,"inquiry:"+r.id) as any;const management=r.management_payload?decryptRecord(r.management_payload,"management:"+r.id) as any:{};const recordedAt=typeof p.criteriaRecordedAt==="string"?Date.parse(p.criteriaRecordedAt):NaN;const fresh=Number.isFinite(recordedAt)&&recordedAt<=Date.now()&&Date.now()-recordedAt<=90*86400000;const buyer=p.buyer?{...p.buyer,demandConfirmed:!!p.buyer.demandConfirmed&&fresh,criteriaRecordedAt:p.criteriaRecordedAt??null,criteriaFresh:fresh,doNotContact:!!(p.buyer.doNotContact||management.contact?.doNotContact)}:null;return {id:r.id,name:p.name,email:p.email,property:p.property,status:r.lead_status,management,buyer:buyer??null,matches:buyer?parcels.map(x=>screenBuyer(buyer,x)).filter(Boolean):[]};});
+ return rows.map(r=>{const p=decryptRecord(r.payload,"inquiry:"+r.id) as any;const management=r.management_payload?decryptRecord(r.management_payload,"management:"+r.id) as any:{};const fresh=buyerCriteriaFresh(p.criteriaRecordedAt);const buyer=p.buyer?{...p.buyer,demandConfirmed:!!p.buyer.demandConfirmed&&fresh,criteriaRecordedAt:p.criteriaRecordedAt??null,criteriaFresh:fresh,doNotContact:!!(p.buyer.doNotContact||management.contact?.doNotContact)}:null;return {id:r.id,name:p.name,email:p.email,property:p.property,status:r.lead_status,management,buyer:buyer??null,matches:buyer?parcels.map(x=>screenBuyer(buyer,x)).filter(Boolean):[]};});
 }
