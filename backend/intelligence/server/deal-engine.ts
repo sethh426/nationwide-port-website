@@ -17,11 +17,12 @@ export async function saveDeal(input:unknown){
  const d=validateDeal(input),client=await pool.connect();
  try{await client.query("BEGIN");
  const seller=(await client.query("SELECT payload,management_payload,lead_status FROM port_inquiries WHERE id=$1 AND role='landowner' FOR UPDATE",[d.sellerId])).rows[0];
- const buyer=(await client.query("SELECT payload,lead_status FROM port_inquiries WHERE id=$1 AND role='builder'",[d.buyerId])).rows[0];
+ const buyer=(await client.query("SELECT payload,management_payload,lead_status FROM port_inquiries WHERE id=$1 AND role='builder'",[d.buyerId])).rows[0];
  if(!seller||!buyer||[seller.lead_status,buyer.lead_status].some(s=>["archived","disqualified","converted"].includes(s)))throw new DealInputError();
  const m=seller.management_payload?decryptRecord(seller.management_payload,"management:"+d.sellerId) as any:{notes:""};
  const b=decryptRecord(buyer.payload,"inquiry:"+d.buyerId) as any;
- if(m.contact?.doNotContact||b.buyer?.doNotContact)throw new DealInputError();
+ const bm=buyer.management_payload?decryptRecord(buyer.management_payload,"management:"+d.buyerId) as any:{};
+ if(m.contact?.doNotContact||b.buyer?.doNotContact||bm.contact?.doNotContact)throw new DealInputError();
  const deals=Array.isArray(m.deals)?m.deals:[];
  const previous=deals.find((x:any)=>x.buyerId===d.buyerId);
  if(previous?.stage==="closed")throw new DealInputError();

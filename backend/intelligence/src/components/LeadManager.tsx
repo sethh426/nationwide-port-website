@@ -93,7 +93,7 @@ export function LeadManager({record,onUnauthorized,onSaved}:{
   <p role="status">{message}</p>
   {history.map(h=><div className="port-event" key={h.id}>
    <small>{new Date(h.createdAt).toLocaleString()}</small>
-   <strong>{h.data?.previousStatus} → {h.data?.status}</strong>
+   <strong>{h.action==="outreach_recorded"?h.data?.channel+" · "+h.data?.outcome:h.data?.previousStatus&&h.data?.status?h.data.previousStatus+" → "+h.data.status:String(h.action??"Activity")}</strong>
    <p>{h.data?.notes}</p>
    <small>Follow-up: {h.data?.followUpDate||"None"}</small>
   </div>)}

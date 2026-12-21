@@ -1,3 +1,4 @@
+import {OutreachLog} from "./OutreachLog";
 import {RevenueDashboard} from "./RevenueDashboard";
 import {DealWorkspace} from "./DealWorkspace";
 import {BuyerIntelligence} from "./BuyerIntelligence";
@@ -77,7 +78,7 @@ export function LiveRecords({onUnauthorized,initialSection="inquiries"}:{onUnaut
     const lines=String(r.details??"").split(/\r?\n/).filter(Boolean);
     const phone=lines.find(x=>/^(owner phone|phone):/i.test(x))
      ?.split(":").slice(1).join(":").replace(/[^0-9+]/g,"");
-    const email=String(r.email??"");
+    const email=String(r.email??"");const restricted=(r.management as any)?.contact?.doNotContact||(r.buyer as any)?.doNotContact||["archived","converted","disqualified"].includes(String(r.status));
     return <article className="port-card" key={String(r.id??i)}>
      {section==="inquiries"?<>
       <span className={"port-type "+(r.role==="landowner"?"seller":"buyer")}>
@@ -96,11 +97,11 @@ export function LiveRecords({onUnauthorized,initialSection="inquiries"}:{onUnaut
        })}
       </div>
       <div className="port-actions">
-       {r.role!=="landowner"&&phone&&/^\+?\d{7,15}$/.test(phone)&&<a href={"tel:"+phone}>Call contact</a>}
-       {r.role!=="landowner"&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&<a href={"mailto:"+email}>Email contact</a>}
+       {!restricted&&r.role!=="landowner"&&phone&&/^\+?\d{7,15}$/.test(phone)&&<a href={"tel:"+phone}>Call contact</a>}
+       {!restricted&&r.role!=="landowner"&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&<a href={"mailto:"+email}>Email contact</a>}
       </div>
       <small>{new Date(String(r.createdAt)).toLocaleString()}</small>
-      {r.role==="landowner"&&<SellerContact record={r} onUnauthorized={onUnauthorized} onSaved={()=>setRefresh(n=>n+1)}/>}<LeadManager record={r} onUnauthorized={onUnauthorized} onSaved={()=>setRefresh(n=>n+1)}/>{!archived&&r.status!=="converted"&&<button className="port-danger" disabled={!!deleting} onClick={()=>void removeLead(r)}>Delete from pipeline</button>}
+      {r.role==="landowner"&&<SellerContact record={r} onUnauthorized={onUnauthorized} onSaved={()=>setRefresh(n=>n+1)}/>}<OutreachLog record={r} onUnauthorized={onUnauthorized} onSaved={()=>setRefresh(n=>n+1)}/><LeadManager record={r} onUnauthorized={onUnauthorized} onSaved={()=>setRefresh(n=>n+1)}/>{!archived&&r.status!=="converted"&&<button className="port-danger" disabled={!!deleting} onClick={()=>void removeLead(r)}>Delete from pipeline</button>}
      </>:columns[section].filter(c=>c!=="id").map(c=>
       <div className="port-field" key={c}>
        <small>{c.replace(/([A-Z])/g," $1")}</small>
