@@ -29,7 +29,8 @@ jobs:
             const reader=r.body.getReader();let size=0;const chunks=[];
             try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>1000000)throw Error('Response too large');chunks.push(value);}}finally{await reader.cancel();}
             const d=JSON.parse(Buffer.concat(chunks).toString());
-            if(d.error||!Array.isArray(d.features))throw Error('Invalid upstream response');
+            if(d.error)throw Error(layer+' ArcGIS error '+JSON.stringify({code:d.error.code,message:d.error.message,details:d.error.details}).slice(0,1500));
+            if(!Array.isArray(d.features))throw Error(layer+' missing features');
             return d.features.map(x=>x.attributes);
           }
           const towns=await query('Massachusetts_Municipalities_Hosted',{where:'1=1',outFields:'TOWN_ID,TOWN,COUNTY,FIPS_STCO',resultRecordCount:'351'});
