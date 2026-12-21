@@ -36,7 +36,7 @@ export function LiveRecords({onUnauthorized,initialSection="inquiries"}:{onUnaut
   && Object.values(r).some(v=>String(v??"").toLowerCase().includes(search.toLowerCase()))
  );
  const activeRows=rows.filter(r=>r.status!=="archived");
- const labels=["Incoming leads","Properties","Buyers","Opportunities","Revenue","Automations"];
+ const labels=["Seller & buyer leads","Properties","Buyers","Opportunities","Revenue","Automations"];
  return <section className="port-console">
   <small>PORT / COMMAND CENTER</small>
   <h2>{labels[sections.indexOf(section)]}</h2>
@@ -77,11 +77,11 @@ export function LiveRecords({onUnauthorized,initialSection="inquiries"}:{onUnaut
     return <article className="port-card" key={String(r.id??i)}>
      {section==="inquiries"?<>
       <span className={"port-type "+(r.role==="landowner"?"seller":"buyer")}>
-       {r.role==="landowner"?"LANDOWNER":"BUYER / BUILDER"}
+       {r.origin==="parcel_research"?"SELLER PROSPECT · RESEARCH":r.role==="landowner"?"LANDOWNER · INBOUND":"BUYER / BUILDER"}
       </span>
       <h3>{String(r.property??"Location not provided")}</h3>
       <strong>{String(r.name??"Unknown contact")}</strong>
-      <p className="port-muted">{email}</p>
+      <p className="port-muted">{email||"Contact not verified"}</p>
       <div className="port-details">
        {lines.map((line,j)=>{
         const k=line.indexOf(":");
