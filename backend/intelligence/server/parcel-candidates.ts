@@ -1,3 +1,4 @@
+import {toPropertyData} from "./property-data-contract.js";
 import {probeFlorida} from "./florida-query.js";
 import {encryptRecord} from "./encryption.js";
 import {randomUUID} from "node:crypto";
@@ -20,7 +21,7 @@ export async function saveMassachusettsCandidate(input:unknown){
 }
 export async function listParcelCandidates(){
  const result=await pool.query("SELECT id,state,jurisdiction_id,assessment_id,evidence,status,created_at FROM port_parcel_candidates ORDER BY created_at DESC LIMIT 100");
- return result.rows;
+ return result.rows.map(row=>({...row,propertyData:toPropertyData(row)}));
 }
 
 export async function researchCandidateOwner(id:string){
