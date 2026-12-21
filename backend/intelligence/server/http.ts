@@ -1,3 +1,4 @@
+import { NATIONAL_COVERAGE } from "./national-coverage.js";
 import { updateLead, listLeadActivity, LeadInputError } from "./lead-management.js";
 import { beginEnrollment, finishEnrollment } from "./enrollment.js";
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
@@ -93,6 +94,7 @@ const server = createServer(async (req, res) => {
       }
     }
 
+    if(path === "/api/admin/coverage" && req.method === "GET") return reply(200, {states:NATIONAL_COVERAGE});
     if(path === "/api/admin/inquiries" && req.method === "GET") return reply(200,await listInquiries());
     const match = path?.match(/^\/api\/admin\/(status|properties|buyers|opportunities|revenue|automations)$/);
     if (match && req.method === "GET") return reply(200, await readOperationalData(match[1]));
