@@ -1,3 +1,4 @@
+import { MasterPlan } from "./MasterPlan";
 import { ParcelDiscovery } from "./ParcelDiscovery";
 import React, { useState, useCallback, useEffect } from "react";
 import { NationalCoverage } from "./NationalCoverage";
@@ -10,7 +11,7 @@ async function post(path: string, body: unknown) {
   return response.json();
 }
 export function AdminAccess() {
-  const [view,setView]=useState<"records"|"discovery"|"coverage">("records");
+  const [view,setView]=useState<"records"|"discovery"|"coverage"|"plan">("records");
   const [secret, setSecret] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -30,5 +31,5 @@ export function AdminAccess() {
     } catch { setMessage("Unable to complete the request. Check your passkey or enrollment configuration."); }
     finally { setBusy(false); }
   }
-  return <main className="port-shell"><section className="port-workspace"><header className="port-brand"><small>PORT / PRIVATE INTELLIGENCE</small><h1>Command center</h1></header>{authenticated ? <button disabled={busy} onClick={async()=>{setBusy(true);try{await post("logout",{});setAuthenticated(false);setMessage("Signed out.");}catch{setMessage("Sign-out failed. Retry.");}finally{setBusy(false);}}}>Sign out</button> : <><button className="w-full rounded bg-emerald-700 p-3" disabled={busy} onClick={()=>run(false)}>Sign in with passkey</button><details><summary>Initial administrator setup</summary><input className="w-full border p-2" type="password" autoComplete="off" value={secret} onChange={e=>setSecret(e.target.value)} placeholder="Enrollment token" aria-label="Enrollment token"/><button disabled={busy || !secret} onClick={()=>run(true)}>Register passkey</button></details></>}{authenticated && <><nav className="port-primary" aria-label="Workspace">{(["records","discovery","coverage"] as const).map(v=><button key={v} aria-pressed={view===v} onClick={()=>setView(v)}>{{records:"Deal pipeline",discovery:"Find land",coverage:"Coverage"}[v]}</button>)}</nav>{view==="records"?<LiveRecords onUnauthorized={onUnauthorized}/>:view==="discovery"?<ParcelDiscovery onUnauthorized={onUnauthorized}/>:<NationalCoverage onUnauthorized={onUnauthorized}/>}</>}<p role="status">{message}</p></section></main>;
+  return <main className="port-shell"><section className="port-workspace"><header className="port-brand"><small>PORT / PRIVATE INTELLIGENCE</small><h1>Command center</h1></header>{authenticated ? <button disabled={busy} onClick={async()=>{setBusy(true);try{await post("logout",{});setAuthenticated(false);setMessage("Signed out.");}catch{setMessage("Sign-out failed. Retry.");}finally{setBusy(false);}}}>Sign out</button> : <><button className="w-full rounded bg-emerald-700 p-3" disabled={busy} onClick={()=>run(false)}>Sign in with passkey</button><details><summary>Initial administrator setup</summary><input className="w-full border p-2" type="password" autoComplete="off" value={secret} onChange={e=>setSecret(e.target.value)} placeholder="Enrollment token" aria-label="Enrollment token"/><button disabled={busy || !secret} onClick={()=>run(true)}>Register passkey</button></details></>}{authenticated && <><nav className="port-primary" aria-label="Workspace">{(["records","discovery","coverage","plan"] as const).map(v=><button key={v} aria-pressed={view===v} onClick={()=>setView(v)}>{{records:"Deal pipeline",discovery:"Find land",coverage:"Coverage",plan:"Master plan"}[v]}</button>)}</nav>{view==="records"?<LiveRecords onUnauthorized={onUnauthorized}/>:view==="discovery"?<ParcelDiscovery onUnauthorized={onUnauthorized}/>:view==="coverage"?<NationalCoverage onUnauthorized={onUnauthorized}/>:<MasterPlan/>}</>}<p role="status">{message}</p></section></main>;
 }
