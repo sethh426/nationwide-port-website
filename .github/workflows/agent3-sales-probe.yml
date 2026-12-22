@@ -1,0 +1,55 @@
+name: Agent 3 Indiana sales archive diagnostic
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  archive-metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Inspect official archive without exposing transaction records
+        run: |
+          python - <<'PY'
+          import urllib.request, zipfile, io, csv, hashlib, re, time
+          url = "https://stats.indiana.edu/sdfdata/SDF_2026.zip"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect())
+          cap = 64 * 1024 * 1024
+          for attempt in range(3):
+              try:
+                  with opener.open(urllib.request.Request(url, headers={"User-Agent":"PORT source schema diagnostic"}), timeout=45) as r:
+                      if r.status != 200:
+                          raise RuntimeError("Unexpected archive status")
+                      data = r.read(cap + 1)
+                      if len(data) > cap:
+                          raise RuntimeError("Archive exceeds budget")
+                      print("Archive bytes", len(data), "SHA256", hashlib.sha256(data).hexdigest())
+                  break
+              except (OSError, urllib.error.URLError) as exc:
+                  print("Network attempt", attempt+1, type(exc).__name__)
+                  if attempt == 2:
+                      raise
+                  time.sleep(3*(attempt+1))
+          with zipfile.ZipFile(io.BytesIO(data)) as z:
+              entries = z.infolist()
+              if len(entries)>30 or sum(i.file_size for i in entries)>1024*1024*1024:
+                  raise RuntimeError("Archive expansion budget exceeded")
+              for i in entries:
+                  name = i.filename
+                  if not re.fullmatch(r"[A-Za-z0-9_ .()/\\-]{1,200}", name):
+                      raise RuntimeError("Unexpected entry name")
+                  print("Member", name, "bytes", i.file_size)
+                  if name.lower().endswith((".txt",".tsv",".csv")):
+                      with z.open(i) as member:
+                          raw = member.readline(65537)
+                          if len(raw)>65536:
+                              raise RuntimeError("Header exceeds budget")
+                          header = next(csv.reader([raw.decode("utf-8-sig", errors="strict")],delimiter="\t"))
+                          if not header or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_ .()/-]{0,100}", h) for h in header):
+                              print("Header not recognized; suppressed")
+                          else:
+                              print("Schema", repr(header))
+          PY
