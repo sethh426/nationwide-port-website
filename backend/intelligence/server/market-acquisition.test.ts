@@ -1,0 +1,15 @@
+import {test,expect} from "vitest";
+import {physicalZip,marketScope,marketMatch} from "./market-acquisition.js";
+import {queryIndiana} from "./indiana-query.js";
+import {probeFlorida} from "./florida-query.js";
+const ev=(value:unknown)=>({status:"reported",value,sourceUrl:"https://example.invalid/fixture",retrievedAt:"2026-12-22T00:00:00Z"});
+const buyer={state:"FL",zipCodes:["32958"],demandConfirmed:true,doNotContact:false,town:"",minAcres:0.1,maxAcres:1,budget:50000};
+const parcel={id:"fixture",state:"FL",jurisdiction_id:"41",assessment_id:"fixture",status:"research",evidence:{record:{zip:ev("32958"),acreage:ev(0.25),reportedTotalJustValue:ev(12000)}}};
+test("requires recorded ZIP evidence",()=>{expect(physicalZip(ev("01234-1234"))).toBe("01234");expect(physicalZip({value:"32958"})).toBeNull();expect(physicalZip(ev("3295800"))).toBeNull();});
+test("requires confirmed non-opted-out buyer scope",()=>{expect(marketScope(buyer,"32958")).toBeTruthy();expect(marketScope({...buyer,demandConfirmed:false},"32958")).toBeFalsy();expect(marketScope({...buyer,doNotContact:true},"32958")).toBeFalsy();expect(marketScope(buyer,"32960")).toBeFalsy();});
+test("never substitutes tax assessment for asking price or budget evidence",()=>{expect(marketMatch(buyer,parcel)).toMatchObject({zip:"32958",askingPrice:null,budgetChecked:false,sellerMotivation:null,ownershipVerified:false,qualificationPending:true,acreageChecked:true});});
+test("excludes wrong market and incompatible parcel",()=>{expect(marketMatch(buyer,{...parcel,state:"IN"})).toBeNull();expect(marketMatch(buyer,{...parcel,status:"archived"})).toBeNull();expect(marketMatch({...buyer,minAcres:1},parcel)).toBeNull();});
+test("preserves missing acreage as unchecked",()=>{expect(marketMatch(buyer,{...parcel,evidence:{record:{zip:ev("32958")}}})).toMatchObject({acreageChecked:false});});
+const mock=(attrs:Record<string,unknown>)=>(async()=>new Response(JSON.stringify({features:[{attributes:attrs}]}))) as typeof fetch;
+test("Indiana ZIP-filtered query validates returned ZIP",async()=>{const a={OBJECTID:1,STATE_PARCEL_ID:"fixture",COUNTY_FIPS:"18003",DLGF_PROP_CLASS_CODE:"500",DLGF_PROP_ADDRESS_ZIP:"46805"};expect((await queryIndiana("18003",0,mock(a),undefined,true,true,"46805")).records[0].zip).toBe("46805");await expect(queryIndiana("18003",0,mock(a),undefined,true,true,"46806")).rejects.toThrow("ZIP mismatch");});
+test("Florida ZIP-filtered query preserves reported square footage and rejects mismatch",async()=>{const a={OBJECTID:1,PARCEL_ID:"fixture",CO_NO:41,DOR_UC:"000",PHY_ZIPCD:32958,LND_SQFOOT:10890};expect((await probeFlorida(mock(a),0,41,undefined,false,"32958")).records[0]).toMatchObject({zip:"32958",acreage:0.25});await expect(probeFlorida(mock(a),0,41,undefined,false,"32960")).rejects.toThrow("ZIP mismatch");});
