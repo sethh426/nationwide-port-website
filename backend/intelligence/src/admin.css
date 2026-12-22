@@ -96,3 +96,61 @@
 .port-shell button:focus-visible,.port-shell select:focus-visible,.port-shell input:focus-visible{outline:2px solid #a6d9c2;outline-offset:3px}
 
 .port-coverage-legend{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.port-coverage-legend>div,.port-coverage-grid>div{padding:10px;border-radius:8px;border:1px solid}.port-coverage-grid>div span{display:block;font-size:11px;overflow-wrap:anywhere}.coverage-live{background:#103b2e!important;color:#a7f3d0;border-color:#35976d!important}.coverage-working{background:#392b12!important;color:#fde3a2;border-color:#a87b28!important}.coverage-pending{background:#202936!important;color:#c0c8d4;border-color:#536071!important}.port-coverage-steps{padding-left:24px;line-height:1.8}.port-discovery label{display:block;margin:12px 0}.port-danger{color:#fecaca!important;border:1px solid #a44!important;background:#401e24!important}
+
+/* PORT command center — private workspace design system */
+:root{color-scheme:dark;--port-bg:#090d12;--port-panel:#131b24;--port-line:#26323e;--port-text:#edf2f6;--port-muted:#9aaaba;--port-accent:#35d2a5;--port-gold:#c5a46d}
+body{background:var(--port-bg);color:var(--port-text);font-family:Inter,Geist,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
+.port-shell{padding:0;min-height:100dvh}
+.port-workspace{max-width:none;min-width:0;position:relative}
+.port-brand{margin:0;padding:24px 32px;border-color:var(--port-line);background:#0d131a}
+.port-wordmark{display:flex;align-items:center;gap:12px;font-size:24px;font-weight:750;letter-spacing:.18em}
+.port-mark{color:var(--port-accent);font-size:30px;line-height:1;letter-spacing:0}
+.port-wordmark small{font-size:9px;letter-spacing:.15em;color:var(--port-muted);border-left:1px solid var(--port-line);padding-left:12px}
+.port-heading{margin-top:28px}
+.port-heading small{color:var(--port-gold);font-size:10px;letter-spacing:.15em}
+.port-heading h1{font-size:clamp(28px,4vw,40px);font-weight:650;letter-spacing:-.045em;margin:8px 0}
+.port-heading p{margin:0;color:var(--port-muted);font-size:13px}
+.port-signed-in .port-workspace{display:grid;grid-template-columns:228px minmax(0,1fr);grid-template-rows:auto 1fr auto}
+.port-signed-in .port-brand{grid-column:1/-1;padding-left:32px}
+.port-signout{position:absolute;right:28px;top:22px;background:#141d26;color:var(--port-muted);border:1px solid var(--port-line);font-size:12px;padding:9px 14px;border-radius:7px}
+.port-primary{display:flex;flex-direction:column;gap:5px;align-self:stretch;margin:0;padding:28px 14px;background:#0d131a;border-right:1px solid var(--port-line)}
+.port-nav-label{font-size:10px;font-weight:700;letter-spacing:.15em;color:var(--port-muted);padding:0 12px 12px}
+.port-primary button{display:flex;align-items:center;gap:12px;text-align:left;background:transparent;border:1px solid transparent;border-radius:6px;font-size:13px;color:var(--port-muted);padding:12px;min-height:44px}
+.port-nav-icon{font-size:19px;line-height:1;width:20px;text-align:center}
+.port-primary button[aria-pressed=true]{background:#142a25;color:var(--port-accent);border-color:#24483d;box-shadow:inset 2px 0 var(--port-accent)}
+.port-content{padding:clamp(20px,3vw,40px);min-width:0;overflow-wrap:anywhere}
+.port-content section{max-width:none;margin:0}
+.port-console{font-family:inherit}
+.port-console>small{color:var(--port-gold);font-size:10px;letter-spacing:.14em}
+.port-console h2{font-size:clamp(24px,3vw,32px);font-weight:650;letter-spacing:-.035em;margin:10px 0 22px}
+.port-console small,.port-muted{color:var(--port-muted)}
+.port-tabs{gap:4px;border-bottom:1px solid var(--port-line);padding-bottom:10px;margin-bottom:24px}
+.port-console button,.port-console input,.port-console select,.port-actions a{background:#101820;color:var(--port-text);border:1px solid var(--port-line);border-radius:7px;padding:10px 12px;margin:0;font-size:13px;min-height:40px}
+.port-console button[aria-pressed=true]{background:#18332b;color:var(--port-accent);border-color:#2a5547}
+.port-shell button:not(:disabled):hover{filter:brightness(1.16)}
+.port-shell button:focus-visible,.port-shell a:focus-visible,.port-shell input:focus-visible,.port-shell select:focus-visible,.port-shell textarea:focus-visible{outline:2px solid var(--port-accent);outline-offset:3px}
+.port-stats{gap:14px;margin:20px 0}
+.port-stats>div{position:relative;background:var(--port-panel);border:1px solid var(--port-line);border-radius:9px;padding:20px;overflow:hidden}
+.port-stats>div:before{content:"";position:absolute;top:0;left:20px;width:28px;height:2px;background:var(--port-accent)}
+.port-stats>div:nth-child(2):before{background:var(--port-gold)}
+.port-stats strong{font-size:32px;letter-spacing:-.04em;font-weight:600;font-variant-numeric:tabular-nums}
+.port-grid{gap:16px}
+.port-card,.port-discovery{background:var(--port-panel);border:1px solid var(--port-line);border-radius:10px;padding:22px}
+.port-card h3{font-size:20px;letter-spacing:-.025em}
+.port-details>div,.port-field{background:#0d141c;border:1px solid #202b35;border-radius:6px}
+.port-type.seller{background:#17382f;color:var(--port-accent)}
+.port-type.buyer{background:#1e3043;color:#aac6e8}
+.port-manager{border-color:var(--port-line);border-radius:7px;background:#101820}
+.port-manager summary,.port-actions a,.port-discovery a{color:var(--port-accent)}
+.port-manager input,.port-manager select,.port-manager textarea,.port-discovery select{background:#0d141c;border-color:var(--port-line);color:var(--port-text)}
+.port-discovery article,.port-coverage-grid>div{background:#0d141c;border-color:var(--port-line)}
+.port-session-message{grid-column:1/-1;margin:0;padding:0 24px;color:var(--port-muted);font-size:12px}
+.port-session-message:not(:empty){padding:12px 24px;border-top:1px solid var(--port-line)}
+.port-signed-out{display:grid;place-items:center;padding:24px}
+.port-signed-out .port-workspace{max-width:480px;background:var(--port-panel);border:1px solid var(--port-line);border-radius:14px;padding:28px}
+.port-signed-out .port-brand{padding:0 0 24px;background:transparent;margin-bottom:24px}
+.port-signed-out button{background:var(--port-accent);color:#09251c;border:0;font-weight:650;padding:14px;width:100%;margin:0 0 16px}
+.port-signed-out details{color:var(--port-muted);font-size:13px}
+.port-signed-out input{background:var(--port-bg);color:var(--port-text);border:1px solid var(--port-line);width:100%;margin:12px 0}
+@media(max-width:760px){.port-signed-in .port-workspace{display:block}.port-brand,.port-signed-in .port-brand{padding:20px 16px}.port-wordmark{font-size:20px;gap:8px}.port-wordmark small{display:none}.port-signout{right:16px;top:18px}.port-primary{flex-direction:row;overflow-x:auto;gap:5px;padding:10px 12px;border-right:0;border-bottom:1px solid var(--port-line)}.port-primary button{flex:0 0 auto;white-space:nowrap;padding:9px 11px}.port-nav-label{display:none}.port-content{padding:20px 14px}.port-stats{gap:7px}.port-stats>div{padding:14px 9px}.port-stats strong{font-size:25px}.port-card{padding:16px}.port-tabs{flex-wrap:nowrap;overflow-x:auto}.port-tabs button{flex:0 0 auto;white-space:nowrap}.port-tools{gap:6px}.port-heading{margin-top:22px}}
+@media(prefers-reduced-motion:no-preference){.port-shell button,.port-actions a{transition:background-color .16s,border-color .16s,color .16s}}
