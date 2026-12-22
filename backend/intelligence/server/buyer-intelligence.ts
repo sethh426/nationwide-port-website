@@ -10,10 +10,12 @@ export function validateBuyer(input:unknown){
  const name=field("name",150,true),email=field("email",254),phone=field("phone",32),source=field("source",1000,true),state=field("state",2,true).toUpperCase(),town=field("town",100),notes=field("notes",2000);
  if(!"AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split(" ").includes(state)||email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||phone&&!/^\+?[0-9 ()-]{7,32}$/.test(phone))throw new BuyerInputError();
  const number=(k:string)=>{const x=v[k];if(x===null)return null;if(typeof x!=="number"||!Number.isFinite(x)||x<=0||x>1e9)throw new BuyerInputError();return x;};
+ const zipCodes=v.zipCodes===undefined?[]:v.zipCodes;
+ if(!Array.isArray(zipCodes)||zipCodes.length>50||zipCodes.some(z=>typeof z!=="string"||!/^\d{5}$/.test(z)))throw new BuyerInputError();
  const minAcres=number("minAcres"),maxAcres=number("maxAcres"),budget=number("budget");
  if(minAcres!==null&&maxAcres!==null&&minAcres>maxAcres)throw new BuyerInputError();
  if(typeof v.demandConfirmed!=="boolean"||typeof v.doNotContact!=="boolean")throw new BuyerInputError();
- return {name,email,phone,source,state,town,notes,minAcres,maxAcres,budget,demandConfirmed:v.demandConfirmed,doNotContact:v.doNotContact};
+ return {name,email,phone,source,state,town,notes,zipCodes:[...new Set<string>(zipCodes)],minAcres,maxAcres,budget,demandConfirmed:v.demandConfirmed,doNotContact:v.doNotContact};
 }
 export async function saveBuyer(input:unknown){
  const buyer=validateBuyer(input),id=randomUUID();
@@ -30,6 +32,8 @@ export function screenBuyer(b:ReturnType<typeof validateBuyer>,p:any){
  if(b.doNotContact||p.state!==b.state||["archived","rejected"].includes(p.status))return null;
  const town=p.evidence?.jurisdiction?.town?.value;
  if(b.town&&(!town||town.toLowerCase()!==b.town.toLowerCase()))return null;
+ const zip=p.evidence?.record?.zip;
+ if(b.zipCodes?.length&&(!zip||zip.status!=="reported"||typeof zip.value!=="string"||!b.zipCodes.includes(zip.value.slice(0,5))))return null;
  const acres=p.evidence?.record?.acreage?.value;
  if(typeof acres==="number"&&((b.minAcres!==null&&acres<b.minAcres)||(b.maxAcres!==null&&acres>b.maxAcres)))return null;
  return {parcelId:p.id,property:[p.evidence?.record?.siteAddress?.value,town,p.state].filter(Boolean).join(", "),acres:typeof acres==="number"?acres:null,acreageChecked:typeof acres==="number",budgetChecked:false,buildabilityVerified:false,demandConfirmed:b.demandConfirmed};
