@@ -15,7 +15,7 @@ export async function recordOutreach(input:unknown){
  if(!r)throw new OutreachInputError();
  const m=r.management_payload?decryptRecord(r.management_payload,"management:"+v.id) as any:{notes:""};
  const p=decryptRecord(r.payload,"inquiry:"+v.id) as any;
- if(["attempted","sent","connected","no_answer"].includes(v.outcome)&&(m.contact?.doNotContact||p.buyer?.doNotContact||["archived","converted","disqualified"].includes(r.lead_status)))throw new OutreachInputError();
+ if(["attempted","sent","connected","no_answer"].includes(v.outcome)&&(m.contact?.doNotContact||p.buyer?.doNotContact||p.zipDemand?.suppressed||["archived","converted","disqualified"].includes(r.lead_status)))throw new OutreachInputError();
  const id=randomUUID(),entry={...v,eventId:id,recordedAt:new Date().toISOString(),operatorRecorded:true};
  const contact={...m.contact,...(v.outcome==="opted_out"?{doNotContact:true}:{})};
  await client.query("UPDATE port_inquiries SET management_payload=$2,updated_at=now() WHERE id=$1",[v.id,encryptRecord({...m,contact,lastOutreach:entry},"management:"+v.id)]);
