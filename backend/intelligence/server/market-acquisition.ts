@@ -16,7 +16,7 @@ export function marketScope(b:any,zip:string){
 }
 export function marketMatch(b:any,p:any){
  const zip=physicalZip(p.evidence?.record?.zip);
- if(!zip||p.state!==b.state||!marketScope(b,zip)||["rejected","archived"].includes(p.status))return null;
+ if(!b||!zip||p.state!==b.state||!marketScope(b,zip)||["rejected","archived"].includes(p.status))return null;
  const data=toPropertyData(p);
  const town=data.municipality.status==="reported"?data.municipality.value:null;
  if(b.town&&town&&town.toLowerCase()!==b.town.toLowerCase())return null;
@@ -48,10 +48,10 @@ export async function discoverMarket(input:unknown){
  const state=buyer.state;
  const stats={examined:0,saved:0,duplicates:0,failed:0,nextOffset:null as number|null};
  if(state==="IN"){
- if(process.env.PORT_ENABLE_IN_DISCOVERY!=="true"||!/^18\d{3}$/.test(d.county))throw new MarketInputError();
+ if(process.env.PORT_ENABLE_IN_DISCOVERY!=="true"||!/^18\d{3}$/.test(d.county)||Number(d.county.slice(2))<1||Number(d.county.slice(2))>183||Number(d.county.slice(2))%2!==1)throw new MarketInputError();
  const batch=await queryIndiana(d.county,d.offset,fetch,undefined,true,true,d.zip);
  const records=batch.records.slice(0,5);
- for(const p of records){stats.examined++;try{const x=await saveIndianaCandidate(d.county,p.assessmentId);if(x.saved)stats.saved++;else stats.duplicates++;}catch{stats.failed++;}}
+ for(const p of records){stats.examined++;try{const x=await saveIndianaCandidate(d.county,p.assessmentId,d.zip);if(x.saved)stats.saved++;else stats.duplicates++;}catch{stats.failed++;}}
  stats.nextOffset=batch.records.length>records.length?d.offset+records.length:batch.nextOffset;
  }else{
  if(process.env.PORT_ENABLE_FL_DISCOVERY!=="true"||!/^\d{2}$/.test(d.county)||Number(d.county)<11||Number(d.county)>77)throw new MarketInputError();
