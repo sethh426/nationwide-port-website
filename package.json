@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/build-resources.mjs && vite build",
+    "build": "node scripts/build-resources.mjs && vite build && node scripts/install-clarity.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
