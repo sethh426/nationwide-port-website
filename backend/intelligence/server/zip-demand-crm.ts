@@ -16,7 +16,7 @@ export async function importZipRelationship(input:unknown){
  const merged=new Map((prior?.profiles??[]).map(p=>[p.key,p]));
  for(const p of incoming.profiles){const old=merged.get(p.key);if(!old||Date.parse(p.observedAt)>=Date.parse(old.observedAt))merged.set(p.key,p)}
  const suppressed=incoming.suppressed||hits.some(h=>h.p.zipDemand?.suppressed||h.p.buyer?.doNotContact||h.m.contact?.doNotContact);
- const rel=validateRelationship({...incoming,suppressed,contacted:incoming.contacted||!!prior?.contacted||hits.some(h=>!!h.m.lastOutreach),profiles:[...merged.values()]});
+ const rel=validateRelationship({...incoming,marketNotes:incoming.marketNotes??prior?.marketNotes,suppressed,contacted:incoming.contacted||!!prior?.contacted||hits.some(h=>!!h.m.lastOutreach),profiles:[...merged.values()]});
  if(!hits.length){const p={name:rel.company,email:"",property:"ZIP demand relationship",details:"Operator-reviewed evidence; no automatic contact",origin:"buyer_research",zipDemand:rel};await client.query("INSERT INTO port_inquiries(id,role,payload) VALUES($1,'builder',$2)",[id,encryptRecord(p,"inquiry:"+id)])}
  else {for(const h of hits){const payload={...h.p,zipDemand:h.row.id===id?rel:{...rel,profiles:[]}};await client.query("UPDATE port_inquiries SET payload=$2,updated_at=now() WHERE id=$1",[h.row.id,encryptRecord(payload,"inquiry:"+h.row.id)]);if(suppressed){await client.query("UPDATE port_inquiries SET management_payload=$2 WHERE id=$1",[h.row.id,encryptRecord({...h.m,contact:{...h.m.contact,doNotContact:true}},"management:"+h.row.id)])}}}
  await client.query("COMMIT");return {id,profiles:rel.profiles.length,suppressed,updated:!!hits.length};
