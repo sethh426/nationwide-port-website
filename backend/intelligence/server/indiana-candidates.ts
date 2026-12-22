@@ -1,9 +1,9 @@
 import {randomUUID} from "node:crypto";
 import {pool} from "../db/index.js";
 import {queryIndiana} from "./indiana-query.js";
-export async function saveIndianaCandidate(countyFips:string,assessmentId:string){
+export async function saveIndianaCandidate(countyFips:string,assessmentId:string,zip?:string){
  if(process.env.PORT_ENABLE_IN_DISCOVERY!=="true")throw Error("Indiana discovery disabled");
- const result=await queryIndiana(countyFips,0,fetch,assessmentId,true,true);
+ const result=await queryIndiana(countyFips,0,fetch,assessmentId,true,true,zip);
  if(result.records.length!==1)throw Error("Parcel identity missing or ambiguous");
  const r=result.records[0];
  const reported=(value:string|number|null)=>value===null?{status:"unknown"}:{status:"reported",value,sourceUrl:r.sourceUrl,retrievedAt:r.retrievedAt};
