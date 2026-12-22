@@ -1,0 +1,12 @@
+import {test} from "vitest";
+import assert from "node:assert/strict";
+import {probeFlorida} from "./florida-query.js";
+const row={OBJECTID:1,PARCEL_ID:"abc",CO_NO:41,DOR_UC:"000",ASMNT_YR:2025,JV:12345};
+const mock=(rows:unknown[],extra={})=>(async()=>new Response(JSON.stringify({features:rows.map(attributes=>({attributes})),...extra}))) as typeof fetch;
+test("Florida preserves reported valuation and identity",async()=>{const r=await probeFlorida(mock([row]),0,41,"abc");assert.equal(r.records[0].justValue,12345);assert.equal(r.nextOffset,null);});
+test("Florida rejects cross-county results",async()=>{await assert.rejects(probeFlorida(mock([{...row,CO_NO:47}]),0,41));});
+test("Florida rejects non-vacant results",async()=>{await assert.rejects(probeFlorida(mock([{...row,DOR_UC:"001"}]),0,41));});
+test("Florida rejects wrong exact parcel",async()=>{await assert.rejects(probeFlorida(mock([row]),0,41,"different"));});
+test("Florida rejects duplicate feature",async()=>{await assert.rejects(probeFlorida(mock([row,row]),0,41));});
+test("Florida accepts empty search",async()=>{const r=await probeFlorida(mock([]),0,41);assert.equal(r.count,0);assert.equal(r.nextOffset,null);});
+test("Florida rejects invalid county before network",async()=>{await assert.rejects(probeFlorida(mock([]),0,78));});

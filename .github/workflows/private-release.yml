@@ -43,6 +43,7 @@ jobs:
           PGPASSWORD: test-only-password
           DATABASE_URL: postgresql://port_test:test-only-password@localhost:5432/port_test
           PORT_INTEGRATION_TEST: '1'
+          PORT_LIVE_PIPELINE_TEST: '1'
           PORT_DATA_KEY: 'abababababababababababababababababababababababababababababababab'
         run: |
           pnpm install --frozen-lockfile
