@@ -12,5 +12,6 @@ describe("ZIP demand",()=>{
  it("never marks geographic screens as qualified",()=>expect(screenZip(r,p,parcel,now)).toMatchObject({status:"research_only",evidence:"reported"}));
  it("rejects wrong ZIP, state, strict ceiling, small lots and no assignments",()=>{for(const x of [{...parcel,zip:null},{...parcel,state:"FL"},{...parcel,askingPrice:60000},{...parcel,acres:.1}])expect(screenZip(r,p,x,now)).toBeNull();expect(screenZip(r,{...p,assignmentAccepted:false},parcel,now)).toBeNull()});
  it("unknown price remains an explicit blocker",()=>expect(screenZip(r,p,{...parcel,askingPrice:null},now)?.missing).toContain("asking price"));
+ it("does not merge unrelated shared email providers",()=>{const a={...r,domain:"gmail.com",contactEmail:"one@gmail.com"},b={...r,domain:"gmail.com",contactEmail:"two@gmail.com"};expect(aggregateMarkets([validateRelationship(a,now),validateRelationship(b,now)],now)[0].reported).toBe(2);expect(()=>validateRelationship({...r,domain:"gmail.com"},now)).toThrow()});
  it("blocks opt-outs and requires review of previous contacts",()=>{expect(outreachEligibility({...r,suppressed:true})).toBe("blocked");expect(outreachEligibility(r)).toBe("followup_review");expect(outreachEligibility({...r,contacted:false})).toBe("authorization_required")});
 });
