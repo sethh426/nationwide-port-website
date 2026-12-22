@@ -1,3 +1,4 @@
+import {marketQueue,discoverMarket,MarketInputError} from "./market-acquisition.js";
 import {handleQualificationReview} from "./deal-intelligence/production-review.js";
 import {probeFlorida} from "./florida-query.js";
 import {saveFloridaCandidate} from "./florida-candidates.js";
@@ -89,6 +90,14 @@ const server = createServer(async (req, res) => {
     if(path==="/api/admin/deals"&&req.method==="POST"){
       let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>8192)return reply(413,{error:"Too large"});}
       try{return reply(200,await saveDeal(JSON.parse(raw)));}catch(e){if(e instanceof DealInputError||e instanceof SyntaxError)return reply(400,{error:"Invalid deal or unavailable parties"});throw e;}
+    }
+    if(path==="/api/admin/market-acquisition"&&req.method==="GET")return reply(200,await marketQueue());
+    if(path==="/api/admin/market-acquisition/discover"&&req.method==="POST"){
+      const key="market-discovery";let limit=attempts.get(key);
+      if(!limit||limit.until<Date.now()){limit={count:0,until:Date.now()+60000};attempts.set(key,limit);}
+      if(++limit.count>3)return reply(429,{error:"Try again later"});
+      let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>2048)return reply(413,{error:"Too large"});}
+      try{return reply(200,await discoverMarket(JSON.parse(raw)));}catch(e){if(e instanceof MarketInputError||e instanceof SyntaxError)return reply(400,{error:"Invalid or unavailable confirmed market"});throw e;}
     }
     if(path==="/api/admin/buyer-intelligence"&&req.method==="GET")return reply(200,await listBuyerIntelligence());
     if(path==="/api/admin/buyer-intelligence"&&req.method==="POST"){
