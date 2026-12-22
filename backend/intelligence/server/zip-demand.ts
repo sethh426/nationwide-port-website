@@ -1,7 +1,7 @@
 export class ZipDemandError extends Error {}
 export type Origin = "buyer_direct"|"intermediary_reported"|"published"|"inferred";
 export type Profile = {key:string;zip:string;state:string;origin:Origin;observedAt:string;sourceRef:string;maxPrice:number|null;typicalOffer:number|null;minAcres:number|null;maxAcres:number|null;monthlyLots:number|null;assignmentAccepted:boolean|null;closingDays:number|null;conditions:string;market:string;variant:string};
-export type Relationship = {company:string;domain:string;contacted:boolean;suppressed:boolean;profiles:Profile[]};
+export type Relationship = {company:string;domain:string;contacted:boolean;suppressed:boolean;marketNotes?:string;profiles:Profile[]};
 const fail=()=>{throw new ZipDemandError("Invalid ZIP demand evidence")};
 const obj=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=="object"||Array.isArray(v))return fail();return v as Record<string,unknown>};
 const str=(v:unknown,max:number)=>{if(typeof v!=="string"||!v.trim()||v.length>max)return fail();return v.trim()};
@@ -19,7 +19,7 @@ export function validateRelationship(raw:unknown,now=Date.now()):Relationship{
   if(minAcres!==null&&maxAcres!==null&&minAcres>maxAcres||maxPrice!==null&&typicalOffer!==null&&typicalOffer>maxPrice)return fail();
   return {key,zip,state,origin,observedAt:new Date(time).toISOString(),sourceRef,maxPrice,typicalOffer,minAcres,maxAcres,monthlyLots:num(p.monthlyLots,true),assignmentAccepted:nullableBool(p.assignmentAccepted),closingDays:num(p.closingDays,true),conditions:str(p.conditions,3000),market:str(p.market,150),variant:str(p.variant,150)};
  });
- return {company,domain,contacted:v.contacted,suppressed:v.suppressed,profiles};
+ return {company,domain,contacted:v.contacted,suppressed:v.suppressed,marketNotes:v.marketNotes===undefined?undefined:str(v.marketNotes,12000),profiles};
 }
 export function evidenceStatus(p:Profile,now=Date.now()){
  const time=Date.parse(p.observedAt);
