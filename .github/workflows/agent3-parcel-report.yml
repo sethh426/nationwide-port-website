@@ -23,23 +23,27 @@ jobs:
       - working-directory: backend/intelligence
         run: |
           node --import tsx --input-type=module <<'JS'
-          import {cadastralArea} from "./server/deal-intelligence/parcel-area.ts";
-          import {unifiedReview} from "./server/deal-intelligence/unified-review.ts";
+          import {createAdminReview} from "./server/deal-intelligence/admin-review.ts";
+          import {toPropertyData} from "./server/property-data-contract.ts";
           const url=new URL("https://gisdata.in.gov/server/rest/services/Hosted/Parcel_Boundaries_of_Indiana_2025/FeatureServer/0/query");
-          url.search=new URLSearchParams({f:"json",where:"county_fips = '18097' AND state_parcel_id IS NOT NULL AND dlgf_prop_class_code IN ('500','501','502','503','504','505')",outFields:"objectid,state_parcel_id,county_fips,dlgf_prop_class_code",returnGeometry:"true",outSR:"4326",orderByFields:"objectid",resultRecordCount:"5"}).toString();
+          url.search=new URLSearchParams({f:"json",where:"county_fips = '18097' AND state_parcel_id IS NOT NULL AND dlgf_prop_class_code IN ('500','501','502','503','504','505')",outFields:"objectid,state_parcel_id,county_fips,dlgf_prop_class_code",returnGeometry:"false",orderByFields:"objectid",resultRecordCount:"5"}).toString();
           const response=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(20000)});
           if(!response.ok)throw Error("Official parcel source unavailable");
           const data=await response.json();
           if(data.error||data.features?.length!==5)throw Error("Five records required");
           const ids=new Set(),u={status:"unknown"},now=new Date().toISOString();
-          for(const {attributes:a,geometry} of data.features){
+          for(const {attributes:a} of data.features){
             if(String(a.county_fips)!=="18097"||typeof a.state_parcel_id!=="string"||!a.state_parcel_id.trim()||ids.has(a.state_parcel_id)||!/^50[0-5]$/.test(String(a.dlgf_prop_class_code)))throw Error("Invalid source record");
             ids.add(a.state_parcel_id);
-            const p={version:1,candidateId:"diagnostic:"+a.state_parcel_id,state:"IN",jurisdictionId:"18097",jurisdictionCodeSystem:"US_COUNTY_FIPS",assessmentId:a.state_parcel_id,address:u,municipality:u,acreage:u,useCode:{status:"reported",value:String(a.dlgf_prop_class_code),sourceUrl:url.href,retrievedAt:now},assessedLandValue:u,reportedTotalJustValue:u,ownershipVerified:false,buildabilityVerified:false,availabilityVerified:false};
-            const shape=Array.isArray(geometry?.rings)?{parcelId:p.candidateId,geometry:{kind:"parcel",rings:geometry.rings}}:null;
-            const area=shape?cadastralArea(shape.geometry):null;
-            const report=await unifiedReview(p,now,{qualification:null,geometry:shape,site:{parcelId:p.candidateId,asOf:now,proposedUse:"residential",lotAreaSqFt:area?{value:area.squareFeet,sourceUrl:url.href,retrievedAt:now,parcelId:p.candidateId}:undefined},subject:null,sales:[],scenario:null,criteria:null,offerResolved:false},{enabled:new Set(["flood","wetlands"]),downsideBps:1000,extraCostCents:0});
-            if(report.valuation!==null||report.maximumAcquisitionOfferCents!==null||report.hazards.qualification.status!=="on_hold"||report.transactionAuthorized!==false)throw Error("Unsafe report");
-            console.log(JSON.stringify({assessmentId:p.assessmentId,sourceUrl:url.href,retrievedAt:now,cadastralArea:area,...report}));
+            const id="00000000-0000-4000-8000-"+String(a.objectid).padStart(12,"0");
+            const property=toPropertyData({id,state:"IN",jurisdiction_id:"18097",assessment_id:a.state_parcel_id,evidence:{record:{useCode:{status:"reported",value:String(a.dlgf_prop_class_code),sourceUrl:url.href,retrievedAt:now}}}});
+            // Test authorization only; production binding uses actual requireSession and PostgreSQL.
+            const handle=createAdminReview({authorize:async session=>{if(session!=="ci-only")throw Error("Unauthorized");},load:async key=>key===id?property:null,enabled:new Set(["flood","wetlands"])});
+            if((await handle("",id)).status!==401)throw Error("Authorization bypass");
+            const result=await handle("ci-only",id);
+            if(result.status!==200)throw Error("Review failed: "+result.status);
+            const report=result.body;
+            if(report.parcelId!==id||report.geometryStatus!=="reported"||!report.cadastralArea||report.maximumAcquisitionOfferCents!==null||report.assignmentMarginCents!==null||report.transactionAuthorized!==false)throw Error("Unsafe or incomplete report");
+            console.log(JSON.stringify({diagnostic:true,assessmentId:property.assessmentId,...report}));
           }
           JS
