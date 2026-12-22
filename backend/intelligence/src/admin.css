@@ -154,3 +154,79 @@ body{background:var(--port-bg);color:var(--port-text);font-family:Inter,Geist,-a
 .port-signed-out input{background:var(--port-bg);color:var(--port-text);border:1px solid var(--port-line);width:100%;margin:12px 0}
 @media(max-width:760px){.port-signed-in .port-workspace{display:block}.port-brand,.port-signed-in .port-brand{padding:20px 16px}.port-wordmark{font-size:20px;gap:8px}.port-wordmark small{display:none}.port-signout{right:16px;top:18px}.port-primary{flex-direction:row;overflow-x:auto;gap:5px;padding:10px 12px;border-right:0;border-bottom:1px solid var(--port-line)}.port-primary button{flex:0 0 auto;white-space:nowrap;padding:9px 11px}.port-nav-label{display:none}.port-content{padding:20px 14px}.port-stats{gap:7px}.port-stats>div{padding:14px 9px}.port-stats strong{font-size:25px}.port-card{padding:16px}.port-tabs{flex-wrap:nowrap;overflow-x:auto}.port-tabs button{flex:0 0 auto;white-space:nowrap}.port-tools{gap:6px}.port-heading{margin-top:22px}}
 @media(prefers-reduced-motion:no-preference){.port-shell button,.port-actions a{transition:background-color .16s,border-color .16s,color .16s}}
+
+/* Command center v2: compact app chrome and task-oriented hierarchy. */
+:root{--port-bg:#090d12;--port-panel:#111820;--port-line:#26313b;--port-accent:#56d7b0;--port-muted:#9cabb9}
+.port-signed-in .port-workspace{min-height:100dvh;grid-template-columns:220px minmax(0,1fr)}
+.port-signed-in .port-brand{padding:20px 30px 23px}
+.port-wordmark{font-size:21px;letter-spacing:.20em}
+.port-wordmark .port-mark{flex-shrink:0;color:var(--port-accent)}
+.port-heading{margin-top:18px}
+.port-heading h1{font-size:clamp(28px,3vw,38px);font-weight:620;letter-spacing:-.045em}
+.port-primary{padding:22px 13px;background:#0c1218}
+.port-primary button{border-radius:7px}
+.port-nav-icon{width:20px;height:20px;flex-shrink:0}
+.port-content{max-width:1500px;width:100%;margin:0 auto}
+.port-console>h2,.port-section-heading h2{font-size:clamp(23px,3vw,31px);line-height:1.18;margin:7px 0}
+.port-section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:20px}
+.port-section-heading small,.port-network-top small,.port-state-detail small{font-size:10px;font-weight:650;letter-spacing:.10em;color:var(--port-muted)}
+.port-section-heading p{font-size:13px;color:var(--port-muted);margin:5px 0 0}
+.port-quick-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 20px}
+.port-quick-actions button{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;background:#142a23;border-color:#2b4a3f;color:var(--port-accent);font-weight:600;padding:13px}
+.port-quick-actions button span{font-size:18px}
+.port-overview .port-stats{margin:14px 0}
+.port-overview .port-stats strong{overflow-wrap:anywhere}
+.port-overview h3{font-size:17px;font-weight:600;border-top:1px solid var(--port-line);padding-top:20px;margin-top:24px}
+.port-network-stats{margin:0 0 16px}
+.port-network-stats>div{padding:16px}
+.port-network-stats>div:nth-child(3):before{background:#697885}
+.port-stat-unit{font-size:12px;color:var(--port-muted);font-weight:400;letter-spacing:0}
+.port-network-panel{background:var(--port-panel);border:1px solid var(--port-line);border-radius:12px;padding:clamp(14px,2.5vw,24px)}
+.port-network-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.port-network-top h3,.port-state-detail h3{margin:6px 0;font-size:22px;font-weight:620;letter-spacing:-.035em}
+.port-network-percent{color:var(--port-accent);font-size:30px;font-weight:600;line-height:1;text-align:right;letter-spacing:-.05em}
+.port-network-percent small{display:block;font-size:10px;letter-spacing:0;margin-top:6px;font-weight:400}
+.port-network-meter{display:flex;height:5px;border-radius:4px;overflow:hidden;margin:20px 0 24px}
+.port-network-map{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;max-width:780px;margin:0 auto;min-width:0}
+.port-network-map .port-state-tile{display:grid;place-items:center;min-width:0;min-height:0;aspect-ratio:1;padding:0;border-radius:4px;font-size:clamp(9px,1.4vw,13px);font-weight:700;line-height:1}
+.port-network-map .port-state-tile[aria-pressed=true]{outline:2px solid #eef4f5;outline-offset:1px}
+.port-network-map .state-live,.port-state-status.state-live,.port-map-legend .state-live{background:#1c473b;color:#aff1db;border-color:#367860}
+.port-network-map .state-working,.port-state-status.state-working,.port-map-legend .state-working{background:#493b23;color:#f1d29b;border-color:#806437}
+.port-network-map .state-pending,.port-state-status.state-pending,.port-map-legend .state-pending{background:#202a34;color:#aebdca;border-color:#344452}
+.port-map-legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px;color:var(--port-muted);font-size:11px}
+.port-map-legend span{display:inline-flex;gap:5px;align-items:center}
+.port-map-legend i{width:8px;height:8px;border-radius:2px;border:1px solid}
+.port-state-select{display:grid;gap:7px;font-size:12px;color:var(--port-muted);margin:20px 0 12px}
+.port-state-select select{width:100%;font-size:14px}
+.port-state-detail{display:grid;grid-template-columns:1fr 1fr;gap:12px;background:#0c131a;border:1px solid var(--port-line);border-radius:8px;padding:16px}
+.port-state-status{display:inline-block;font-size:11px;border:1px solid;padding:4px 7px;border-radius:4px}
+.port-milestone{display:block;font-size:28px;margin-top:7px;font-weight:600}
+.port-state-detail p{font-size:12px;color:var(--port-muted);margin:3px 0;text-transform:capitalize}
+.port-state-detail .port-milestone small{letter-spacing:0}
+.port-session-message:empty{display:none}
+@media(max-width:760px){
+  .port-signed-in .port-workspace{display:block;min-height:100dvh}
+  .port-signed-in .port-brand{padding:calc(14px + env(safe-area-inset-top,0px)) max(18px,env(safe-area-inset-right,0px)) 18px max(18px,env(safe-area-inset-left,0px))}
+  .port-signout{top:calc(12px + env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));min-height:40px}
+  .port-heading{margin-top:15px}
+  .port-heading h1{font-size:29px}
+  .port-primary{position:fixed;z-index:30;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;overflow:visible;padding:6px max(6px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px));background:#0d141b;border-top:1px solid var(--port-line);border-bottom:0;box-shadow:0 -6px 24px #0005}
+  .port-primary button{flex-direction:column;justify-content:center;gap:4px;padding:5px 1px;font-size:10px;min-height:49px;white-space:nowrap;text-align:center}
+  .port-primary button[aria-pressed=true]{box-shadow:none;border-color:transparent;background:#172b26}
+  .port-content{padding:20px max(14px,env(safe-area-inset-right,0px)) calc(96px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px))}
+  .port-section-heading{gap:7px}
+  .port-section-heading h2{font-size:24px}
+  .port-network-stats{gap:6px}
+  .port-network-stats>div{padding:13px 8px}
+  .port-network-stats strong{font-size:26px}
+  .port-network-stats small{font-size:10px}
+  .port-stat-unit{font-size:10px}
+  .port-network-panel{padding:10px}
+  .port-network-map{gap:3px}
+  .port-network-map .port-state-tile{font-size:10px;min-height:24px;aspect-ratio:auto}
+  .port-overview .port-stats{grid-template-columns:1fr}
+  .port-overview .port-stats>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px}
+  .port-overview .port-stats strong{margin:0;font-size:24px}
+  .port-session-message:not(:empty){padding:10px 16px calc(85px + env(safe-area-inset-bottom,0px))}
+  .port-signed-out{padding:max(24px,env(safe-area-inset-top,0px)) 18px max(24px,env(safe-area-inset-bottom,0px))}
+}
