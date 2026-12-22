@@ -1,3 +1,4 @@
+import {handleQualificationReview} from "./deal-intelligence/production-review.js";
 import {recordOutreach,OutreachInputError} from "./outreach-history.js";
 import {revenueSummary} from "./revenue-summary.js";
 import {saveDeal,updateTransaction,DealInputError} from "./deal-engine.js";
@@ -136,6 +137,14 @@ const server = createServer(async (req, res) => {
       const jurisdiction=jurisdictions.find(x=>x.townId===Number(town));
       if(!jurisdiction)return reply(503,{error:"Jurisdiction unavailable"});
       return reply(200,{state:"MA",jurisdiction,records:await queryMassachusetts(Number(town)),buildabilityVerified:false});
+    }
+    const qualificationMatch=path?.match(/^[/]api[/]admin[/]parcel-candidates[/]([a-fA-F0-9-]{36})[/]qualification$/);
+    if(qualificationMatch&&req.method==="POST"){
+      if(process.env.PORT_ENABLE_DEAL_REVIEW!=="true")return reply(503,{error:"Qualification awaiting activation"});
+      let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>256)return reply(413,{error:"Request too large"});}
+      if(raw.trim()!=="{}")return reply(400,{error:"Only saved candidate identity is accepted"});
+      const result=await handleQualificationReview(session,qualificationMatch[1]);
+      return reply(result.status,result.body);
     }
     if((path === "/api/admin/parcel-candidates" || path === "/api/admin/properties") && req.method === "GET") return reply(200,await listParcelCandidates());
     if(path === "/api/admin/parcel-candidates" && req.method === "POST"){
