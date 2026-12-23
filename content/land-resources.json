@@ -1,5 +1,61 @@
 [
   {
+    "slug": "how-to-find-property-lines-online",
+    "category": "Selling land",
+    "title": "How to Find Property Lines Online for Free",
+    "description": "Use a county parcel map to locate a vacant lot, even without a street address. Learn how to check the parcel number and when you need a survey.",
+    "audience": "sell",
+    "sections": [
+      [
+        "Where can I see my property lines for free?",
+        "Start with the county’s online parcel viewer. Search by street address or parcel number, select the lot and turn on the parcel boundaries layer. Switch to the aerial photo to see where the outline falls in relation to roads, trees and buildings. That outline gives you an approximate location. If you need to know exactly where to put a fence, a licensed land surveyor can locate the boundary on the ground."
+      ],
+      [
+        "Find the official county GIS map",
+        "Search for the county name and state followed by “parcel viewer,” “GIS map” or “assessor property search.” Start on the county website and follow its mapping link. GIS stands for geographic information system. Think of the viewer as a stack of maps you can turn on and off. If your first search opens a tax record full of dollar amounts, look for a button labeled Map, View parcel or GIS."
+      ],
+      [
+        "How to find vacant land without a street address",
+        "Look for a parcel ID, tax parcel number or assessor’s parcel number (APN) on your property tax bill. Enter it in the parcel search field. Keep any leading zeros and follow the example beside the search box for dashes and spaces. Be careful with the address printed near your name. It may be where the county sends the bill, hundreds of miles from the land."
+      ],
+      [
+        "What if you only know the nearest road?",
+        "Suppose you inherited Lot 18 in Block B. Your family remembers it as the empty lot beside a blue house. Search for the house, then zoom out until you can see both sides of the street. Click the vacant parcels one at a time and open each property record. If one says Lot 18, Block C, keep looking. Match the subdivision, block and lot against the deed before you share a map pin. If the record is abbreviated or unclear, ask the assessor to help match the description."
+      ],
+      [
+        "Why does the line go through my neighbor’s driveway?",
+        "The aerial image and parcel outline can be slightly out of alignment. Zoom out one block. If several fences and driveways appear shifted in the same direction, you have a clue that the layers may be offset. Even if only one driveway looks odd, a screenshot alone cannot establish an encroachment. Save the image and ask a surveyor about the specific corner that concerns you."
+      ],
+      [
+        "Can I use Google Maps to show a buyer the lot?",
+        "Use a pin for directions. A pin in the middle of a wooded tract can be hard to follow from the road, so send a second view that shows the nearest intersection. Label the two images “parcel location” and “road reference.” If you have not verified a driveway or access route, say so. A road visible in a photo tells the buyer where to look, but it does not establish permission to cross someone else’s land."
+      ],
+      [
+        "What to save before you sell vacant land",
+        "Save the county record link, the parcel number and two screenshots. Take one close enough to read the parcel label and another wide enough to show the nearest named road. Reopen the link in a private browser window. If it drops you at a countywide map, include the parcel number and search instructions so the buyer can reproduce your result."
+      ],
+      [
+        "A message you can copy for a land buyer",
+        "“The lot is in [county, state]. Search [parcel ID] at [county map link] and select the highlighted parcel. The county lists [acreage] acres. I’ve attached a close-up and a road view. The lines are approximate. I have [survey and date / no survey on hand]. The detail I still need to verify is [specific question].” If you’re asking PORT to review the property, include the county and parcel ID with your inquiry below."
+      ]
+    ],
+    "sources": [
+      [
+        "U.S. Geological Survey guide to finding a parcel viewer",
+        "https://www.usgs.gov/core-science-systems/ngp/tnm-corps/authoritative-source-parcel-viewer"
+      ],
+      [
+        "King County property research and map tools",
+        "https://kingcounty.gov/en/dept/kcit/data-information-services/gis-center/property-research"
+      ],
+      [
+        "Snohomish County FAQs on aerial photos and boundary accuracy",
+        "https://snohomishcountywa.gov/m/FAQ"
+      ]
+    ],
+    "published": "2026-12-22"
+  },
+  {
     "slug": "selling-vacant-land",
     "category": "Selling land",
     "title": "How to sell vacant land",
