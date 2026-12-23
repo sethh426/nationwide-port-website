@@ -1,0 +1,357 @@
+{
+  "schemaVersion": 1,
+  "pages": [
+    {
+      "route": "/",
+      "targetQuery": "vacant land acquisition",
+      "searchIntent": "commercial",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/landowners/",
+      "targetQuery": "landowner guide",
+      "searchIntent": "informational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/how-it-works/",
+      "targetQuery": "vacant land sale process",
+      "searchIntent": "informational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/property-research/",
+      "targetQuery": "vacant land due diligence",
+      "searchIntent": "informational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/about/",
+      "targetQuery": "PORT land acquisition",
+      "searchIntent": "navigational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/sell-land/",
+      "targetQuery": "sell vacant land",
+      "searchIntent": "transactional",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/buy-land/",
+      "targetQuery": "buy vacant land",
+      "searchIntent": "transactional",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/insights/",
+      "targetQuery": "vacant land buying and selling guides",
+      "searchIntent": "informational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/land-exchange/",
+      "targetQuery": "land buyer demand by ZIP code",
+      "searchIntent": "informational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/privacy/",
+      "targetQuery": "PORT privacy policy",
+      "searchIntent": "navigational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/terms/",
+      "targetQuery": "PORT terms of service",
+      "searchIntent": "navigational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/insights/how-to-find-property-lines-online/",
+      "targetQuery": "how to find property lines online for free",
+      "searchIntent": "informational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/insights/selling-vacant-land/",
+      "targetQuery": "how to sell vacant land",
+      "searchIntent": "informational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/insights/vacant-land-value/",
+      "targetQuery": "what determines vacant land value",
+      "searchIntent": "informational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/insights/inherited-land/",
+      "targetQuery": "selling inherited land",
+      "searchIntent": "informational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/insights/land-with-unpaid-taxes/",
+      "targetQuery": "can you sell land with unpaid property taxes",
+      "searchIntent": "informational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/insights/selling-land-out-of-state/",
+      "targetQuery": "selling land from another state",
+      "searchIntent": "informational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/insights/buildable-lot-checklist/",
+      "targetQuery": "what makes a vacant lot buildable",
+      "searchIntent": "informational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/insights/builder-land-buy-box/",
+      "targetQuery": "builder land acquisition criteria",
+      "searchIntent": "informational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/insights/off-market-land/",
+      "targetQuery": "how to find off market land",
+      "searchIntent": "informational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/insights/land-closing-costs/",
+      "targetQuery": "land closing costs for sellers",
+      "searchIntent": "informational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/insights/building-permits-land-demand/",
+      "targetQuery": "building permits and land demand",
+      "searchIntent": "informational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    }
+  ]
+}

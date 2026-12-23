@@ -41,19 +41,21 @@
     ],
     "sources": [
       [
-        "U.S. Geological Survey guide to finding a parcel viewer",
+        "USGS: using county parcel viewers",
         "https://www.usgs.gov/core-science-systems/ngp/tnm-corps/authoritative-source-parcel-viewer"
       ],
       [
-        "King County property research and map tools",
+        "King County: property research and map tools (local example)",
         "https://kingcounty.gov/en/dept/kcit/data-information-services/gis-center/property-research"
       ],
       [
-        "Snohomish County FAQs on aerial photos and boundary accuracy",
-        "https://snohomishcountywa.gov/m/FAQ"
+        "USGS: National Map Viewer",
+        "https://www.usgs.gov/tools/national-map-viewer"
       ]
     ],
-    "published": "2026-12-22"
+    "published": "2026-12-22",
+    "updated": "2026-12-23",
+    "emphasis": "county’s online parcel viewer"
   },
   {
     "slug": "selling-vacant-land",
@@ -83,8 +85,23 @@
         "Use a qualified closing professional to confirm title, payoff amounts, signatures and settlement instructions. Independently verify wire instructions using a trusted phone number. Keep a copy of the final settlement statement."
       ]
     ],
-    "sources": [],
-    "published": "2026-12-19"
+    "sources": [
+      [
+        "USGS: using county parcel viewers",
+        "https://www.usgs.gov/core-science-systems/ngp/tnm-corps/authoritative-source-parcel-viewer"
+      ],
+      [
+        "CFPB: recognizing real estate closing wire fraud",
+        "https://www.consumerfinance.gov/archive/blog/mortgage-closing-scams-how-protect-yourself-and-your-closing-funds/"
+      ],
+      [
+        "IRS: sales and other dispositions of assets",
+        "https://www.irs.gov/publications/p544"
+      ]
+    ],
+    "published": "2026-12-19",
+    "updated": "2026-12-23",
+    "emphasis": "recorded deed"
   },
   {
     "slug": "vacant-land-value",
@@ -114,8 +131,23 @@
         "A preliminary range is not an appraisal. Obtain professional valuation when needed for a tax, estate, financing or consequential sale decision."
       ]
     ],
-    "sources": [],
-    "published": "2026-12-19"
+    "sources": [
+      [
+        "Appraisal Institute: appraisal and valuation services",
+        "https://www.appraisalinstitute.org/the-appraisal-profession/understanding-appraisal/appraisal-valuation-services"
+      ],
+      [
+        "USGS: using county parcel viewers",
+        "https://www.usgs.gov/core-science-systems/ngp/tnm-corps/authoritative-source-parcel-viewer"
+      ],
+      [
+        "US Fish and Wildlife Service: Wetlands Mapper",
+        "https://www.fws.gov/program/national-wetlands-inventory/wetlands-mapper"
+      ]
+    ],
+    "published": "2026-12-19",
+    "updated": "2026-12-23",
+    "emphasis": "recent sales of similar vacant parcels"
   },
   {
     "slug": "inherited-land",
@@ -149,9 +181,19 @@
       [
         "IRS: gifts and inheritances",
         "https://www.irs.gov/faqs/interest-dividends-other-types-of-income/gifts-inheritances/gifts-inheritances"
+      ],
+      [
+        "IRS: basis of assets",
+        "https://www.irs.gov/publications/p551"
+      ],
+      [
+        "IRS: sales and other dispositions of assets",
+        "https://www.irs.gov/publications/p544"
       ]
     ],
-    "published": "2026-12-19"
+    "published": "2026-12-19",
+    "updated": "2026-12-23",
+    "emphasis": "who is authorized to sign"
   },
   {
     "slug": "land-with-unpaid-taxes",
@@ -181,8 +223,23 @@
         "Do not sign a deal based on a promise that taxes will disappear. Require a written allocation of costs and a clear closing plan."
       ]
     ],
-    "sources": [],
-    "published": "2026-12-19"
+    "sources": [
+      [
+        "Indiana State Board of Accounts: county treasurer procedures (state example)",
+        "https://www.in.gov/sboa/library/home/resource-library/county-treasurers/"
+      ],
+      [
+        "Hillsborough County: delinquent property tax process (Florida example)",
+        "https://www.hillstaxfl.gov/taxes/real-estate-tax/delinquent-property-tax/"
+      ],
+      [
+        "IRS: sales and other dispositions of assets",
+        "https://www.irs.gov/publications/p544"
+      ]
+    ],
+    "published": "2026-12-19",
+    "updated": "2026-12-23",
+    "emphasis": "tax lien, sale, redemption period or foreclosure"
   },
   {
     "slug": "selling-land-out-of-state",
@@ -212,8 +269,23 @@
         "Verify payment instructions independently with the closing office using a known number. Do not send sensitive documents to unverified parties."
       ]
     ],
-    "sources": [],
-    "published": "2026-12-19"
+    "sources": [
+      [
+        "USGS: using county parcel viewers",
+        "https://www.usgs.gov/core-science-systems/ngp/tnm-corps/authoritative-source-parcel-viewer"
+      ],
+      [
+        "CFPB: recognizing real estate closing wire fraud",
+        "https://www.consumerfinance.gov/archive/blog/mortgage-closing-scams-how-protect-yourself-and-your-closing-funds/"
+      ],
+      [
+        "IRS: sales and other dispositions of assets",
+        "https://www.irs.gov/publications/p544"
+      ]
+    ],
+    "published": "2026-12-19",
+    "updated": "2026-12-23",
+    "emphasis": "acceptable notarization"
   },
   {
     "slug": "buildable-lot-checklist",
@@ -253,11 +325,21 @@
         "https://websoilsurvey.nrcs.usda.gov/app/"
       ],
       [
-        "US Army Corps of Engineers: regulatory jurisdiction",
-        "https://www.nwp.usace.army.mil/Missions/Regulatory/Jurisdiction/"
+        "US Fish and Wildlife Service: Wetlands Mapper",
+        "https://www.fws.gov/program/national-wetlands-inventory/wetlands-mapper"
+      ],
+      [
+        "EPA: about septic systems",
+        "https://www.epa.gov/septic/about-septic-systems"
+      ],
+      [
+        "USGS: National Map Viewer",
+        "https://www.usgs.gov/tools/national-map-viewer"
       ]
     ],
-    "published": "2026-12-19"
+    "published": "2026-12-19",
+    "updated": "2026-12-23",
+    "emphasis": "legal easement"
   },
   {
     "slug": "builder-land-buy-box",
@@ -287,8 +369,23 @@
         "Record why each parcel was rejected. Repeated failures reveal whether the buy box is too broad, source data is unreliable or price expectations need revisiting."
       ]
     ],
-    "sources": [],
-    "published": "2026-12-19"
+    "sources": [
+      [
+        "Census: Building Permits Survey",
+        "https://www.census.gov/construction/bps/index.html"
+      ],
+      [
+        "EPA: about septic systems",
+        "https://www.epa.gov/septic/about-septic-systems"
+      ],
+      [
+        "US Fish and Wildlife Service: Wetlands Mapper",
+        "https://www.fws.gov/program/national-wetlands-inventory/wetlands-mapper"
+      ]
+    ],
+    "published": "2026-12-19",
+    "updated": "2026-12-23",
+    "emphasis": "target margin"
   },
   {
     "slug": "off-market-land",
@@ -318,8 +415,23 @@
         "Only classify a parcel as an opportunity after meaningful evidence of availability or owner interest. A public record is not a listing or a commitment to sell."
       ]
     ],
-    "sources": [],
-    "published": "2026-12-19"
+    "sources": [
+      [
+        "USGS: using county parcel viewers",
+        "https://www.usgs.gov/core-science-systems/ngp/tnm-corps/authoritative-source-parcel-viewer"
+      ],
+      [
+        "King County: property research and map tools (local example)",
+        "https://kingcounty.gov/en/dept/kcit/data-information-services/gis-center/property-research"
+      ],
+      [
+        "FTC: commercial email compliance guide",
+        "https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business?wvideo=akzb57a5z3"
+      ]
+    ],
+    "published": "2026-12-19",
+    "updated": "2026-12-23",
+    "emphasis": "County assessor and GIS systems"
   },
   {
     "slug": "land-closing-costs",
@@ -349,8 +461,23 @@
         "Review the final settlement statement against the contract and estimates. Resolve discrepancies with the closing professional before authorizing disbursement."
       ]
     ],
-    "sources": [],
-    "published": "2026-12-19"
+    "sources": [
+      [
+        "CFPB: mortgage closing process (financed-home example)",
+        "https://www.consumerfinance.gov/ask-cfpb/im-about-to-close-on-a-real-estate-purchase-transaction-with-a-mortgage-what-can-expect-in-the-mortgage-closing-process-en-1905/"
+      ],
+      [
+        "CFPB: recognizing real estate closing wire fraud",
+        "https://www.consumerfinance.gov/archive/blog/mortgage-closing-scams-how-protect-yourself-and-your-closing-funds/"
+      ],
+      [
+        "IRS: sales and other dispositions of assets",
+        "https://www.irs.gov/publications/p544"
+      ]
+    ],
+    "published": "2026-12-19",
+    "updated": "2026-12-23",
+    "emphasis": "seller receives"
   },
   {
     "slug": "building-permits-land-demand",
@@ -382,10 +509,20 @@
     ],
     "sources": [
       [
-        "US Census Bureau: Building Permits Survey",
+        "Census: Building Permits Survey",
         "https://www.census.gov/construction/bps/index.html"
+      ],
+      [
+        "Census: building permit data methodology",
+        "https://www.census.gov/construction/bps/methodology.html"
+      ],
+      [
+        "Census: Survey of Construction",
+        "https://www.census.gov/construction/soc/about.html"
       ]
     ],
-    "published": "2026-12-19"
+    "published": "2026-12-19",
+    "updated": "2026-12-23",
+    "emphasis": "permit authorization"
   }
 ]
