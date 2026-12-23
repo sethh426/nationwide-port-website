@@ -33,7 +33,7 @@ class PublicSEO(unittest.TestCase):
         dist=ROOT/"dist"
         if not dist.exists(): self.skipTest("Run npm run build before checking generated SEO")
         guides=json.loads((ROOT/"content/land-resources.json").read_text())
-        paths=["/land-exchange/","/buy-land/","/sell-land/","/insights/"]+["/insights/"+g["slug"]+"/" for g in guides]
+        paths=["/","/landowners/","/how-it-works/","/property-research/","/about/","/privacy/","/terms/","/land-exchange/","/buy-land/","/sell-land/","/insights/"]+["/insights/"+g["slug"]+"/" for g in guides]
         sitemap=[e.text for e in ET.parse(dist/"sitemap.xml").findall(".//{*}loc")]
         self.assertEqual(len(sitemap),len(set(sitemap)))
         self.assertFalse(any(urlsplit(u).query for u in sitemap))
@@ -50,14 +50,41 @@ class PublicSEO(unittest.TestCase):
                 self.assertEqual(page.meta["og:url"],BASE+route)
                 self.assertNotIn(page.meta["description"],descriptions)
                 descriptions.add(page.meta["description"])
-                self.assertIn("BreadcrumbList",[x.get("@type") for x in page.graph])
+                if route!="/":
+                    self.assertIn("BreadcrumbList",[x.get("@type") for x in page.graph])
                 if route.startswith("/insights/") and route!="/insights/":
                     self.assertIn("Article",[x.get("@type") for x in page.graph])
                     self.assertIn("/land-exchange/",page.links)
+                    external={href for href in page.links if urlsplit(href).scheme=="https" and urlsplit(href).hostname not in {"nationwideport.com","www.nationwideport.com"}}
+                    self.assertGreaterEqual(len(external),2)
+                    self.assertGreaterEqual(page.bold,2)
                 for href in page.links:
                     if href.startswith("/") and not href.startswith("//"):
                         target=urlsplit(href).path
                         if target.endswith("/"):
                             self.assertTrue((dist/target.strip("/")/"index.html").is_file(),href)
+
+    def test_audit_register(self):
+        guides=json.loads((ROOT/"content/land-resources.json").read_text())
+        data=json.loads((ROOT/"content/seo-audit-register.json").read_text())
+        self.assertEqual(data["schemaVersion"],1)
+        pages=data["pages"]
+        routes=[p["route"] for p in pages]
+        expected={"/","/landowners/","/how-it-works/","/property-research/","/about/","/privacy/","/terms/","/land-exchange/","/buy-land/","/sell-land/","/insights/"}|{"/insights/"+g["slug"]+"/" for g in guides}
+        self.assertEqual(set(routes),expected)
+        self.assertEqual(len(routes),len(expected))
+        for p in pages:
+            self.assertTrue(p["targetQuery"].strip())
+            audit=p["ahrefs"]
+            self.assertIn(audit["status"],{"pending_access","pending_review","verified"})
+            if audit["status"]=="verified":
+                self.assertEqual(p["querySource"],"ahrefs_verified")
+                for key in ("auditDate","evidenceRef","keywordVolume","keywordDifficulty","competitorGap","technicalAudit"):
+                    self.assertIsNotNone(audit[key],key)
+                self.assertTrue(audit["evidenceRef"].strip())
+            else:
+                self.assertEqual(p["querySource"],"editorial_candidate_not_ahrefs_verified")
+                for key in ("auditDate","evidenceRef","keywordVolume","keywordDifficulty","ranking","competitorGap","technicalAudit"):
+                    self.assertIsNone(audit[key],key)
 
 if __name__=="__main__": unittest.main()
