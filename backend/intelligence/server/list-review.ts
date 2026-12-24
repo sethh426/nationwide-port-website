@@ -19,8 +19,30 @@ function normalize(raw?: string) {
 }
 
 // Review only. Never return full numbers or treat a contact match as calling permission.
-export function reviewList(rows: Row[]) {
+type Activity = {
+  id: string;
+  inquiry_id: string;
+  action: string;
+  payload: string;
+};
+export function reviewList(rows: Row[], history: Activity[] = []) {
   const blocked = new Set<string>();
+  const heldIds = new Set<string>();
+  const pastNumbers = new Map<string, Set<string>>();
+  for (const event of history) {
+    const data = decryptRecord(event.payload, "activity:" + event.id) as {
+      contact?: Contact;
+      outcome?: string;
+    };
+    if (data.contact?.doNotContact || event.action === "outreach_recorded")
+      heldIds.add(event.inquiry_id);
+    const phone = normalize(data.contact?.phone);
+    if (phone) {
+      const numbers = pastNumbers.get(event.inquiry_id) ?? new Set<string>();
+      numbers.add(phone);
+      pastNumbers.set(event.inquiry_id, numbers);
+    }
+  }
   const seen = new Set<string>();
   const records = rows.map((row) => {
     const management = row.management_payload
@@ -31,6 +53,7 @@ export function reviewList(rows: Row[]) {
       : {};
     const contact = management.contact;
     const phone = normalize(contact?.phone);
+    if (contact?.doNotContact || management.lastOutreach) heldIds.add(row.id);
     if (
       phone &&
       (contact?.doNotContact ||
@@ -44,8 +67,11 @@ export function reviewList(rows: Row[]) {
         ].includes(row.lead_status))
     )
       blocked.add(phone);
-    return { row, contact, phone, prior: !!management.lastOutreach };
+    if (heldIds.has(row.id) && phone) blocked.add(phone);
+    return { row, contact, phone, prior: heldIds.has(row.id) };
   });
+  for (const id of heldIds)
+    for (const phone of pastNumbers.get(id) ?? []) blocked.add(phone);
   const items: {
     name: string;
     property: string;

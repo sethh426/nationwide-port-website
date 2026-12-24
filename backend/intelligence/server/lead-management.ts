@@ -134,6 +134,8 @@ export async function updateSellerContact(input:unknown){
  if(!old){await client.query("ROLLBACK");return null;}
  if(old.lead_status==="converted")throw new LeadInputError("Converted lead locked");
  const management=old.management_payload?decryptRecord(old.management_payload,"management:"+id) as object:{notes:""};
+ if(!contact.doNotContact && (management as {contact?:{doNotContact?:boolean}}).contact?.doNotContact)
+  throw new LeadInputError("Opt-out cannot be removed by editing contact information");
  await client.query("UPDATE port_inquiries SET management_payload=$2,updated_at=now() WHERE id=$1",[id,encryptRecord({...management,contact},"management:"+id)]);
  const activityId=randomUUID();
  await client.query("INSERT INTO port_lead_activity(id,inquiry_id,action,payload) VALUES($1,$2,$3,$4)",[activityId,id,"contact_updated",encryptRecord({contact},"activity:"+activityId)]);

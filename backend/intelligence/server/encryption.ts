@@ -1,23 +1,66 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
-function key(): Buffer {
-  const raw = process.env.PORT_DATA_KEY;
-  if (!raw || !/^[a-fA-F0-9]{64}$/.test(raw)) throw new Error("PORT_DATA_KEY must contain 32 random bytes in hex");
+function material(version: string) {
+  if (!/^(v1|v[2-9]|v[1-9][0-9]{1,3})$/.test(version))
+    throw Error("Unknown key version");
+  const raw =
+    process.env[
+      version === "v1"
+        ? "PORT_DATA_KEY"
+        : "PORT_DATA_KEY_" + version.toUpperCase()
+    ];
+  if (!raw || !/^[a-fA-F0-9]{64}$/.test(raw))
+    throw Error("Missing or invalid record key");
   return Buffer.from(raw, "hex");
 }
-export function encryptRecord(value: unknown, context: string): string {
+function aad(version: string, context: string) {
+  if (!context) throw Error("Record context required");
+  return Buffer.from(
+    version === "v1" ? context : JSON.stringify([version, context]),
+    "utf8",
+  );
+}
+function decode(raw: string, length?: number) {
+  const value = Buffer.from(raw, "base64url");
+  if (
+    !raw ||
+    value.toString("base64url") !== raw ||
+    (length && value.length !== length)
+  )
+    throw Error("Invalid encrypted record");
+  return value;
+}
+export function encryptRecord(value: unknown, context: string) {
+  const version = process.env.PORT_ACTIVE_DATA_VERSION ?? "v1";
   const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", key(), iv);
-  cipher.setAAD(Buffer.from(context, "utf8"));
-  const encrypted = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
-  return ["v1",iv.toString("base64url"),cipher.getAuthTag().toString("base64url"),encrypted.toString("base64url")].join(".");
+  const cipher = createCipheriv("aes-256-gcm", material(version), iv);
+  cipher.setAAD(aad(version, context));
+  const encrypted = Buffer.concat([
+    cipher.update(JSON.stringify(value), "utf8"),
+    cipher.final(),
+  ]);
+  return [
+    version,
+    iv.toString("base64url"),
+    cipher.getAuthTag().toString("base64url"),
+    encrypted.toString("base64url"),
+  ].join(".");
 }
 export function decryptRecord(value: string, context: string): unknown {
   const parts = value.split(".");
-  if (parts.length !== 4 || parts[0] !== "v1") throw new Error("Unsupported encrypted record");
-  const [,iv,tag,data] = parts;
-  const decipher = createDecipheriv("aes-256-gcm",key(),Buffer.from(iv,"base64url"),{authTagLength:16});
-  decipher.setAAD(Buffer.from(context,"utf8"));
-  decipher.setAuthTag(Buffer.from(tag,"base64url"));
-  return JSON.parse(Buffer.concat([decipher.update(Buffer.from(data,"base64url")),decipher.final()]).toString("utf8"));
+  if (parts.length !== 4) throw Error("Invalid encrypted record");
+  const [version, iv, tag, data] = parts;
+  const decipher = createDecipheriv(
+    "aes-256-gcm",
+    material(version),
+    decode(iv, 12),
+    { authTagLength: 16 },
+  );
+  decipher.setAAD(aad(version, context));
+  decipher.setAuthTag(decode(tag, 16));
+  return JSON.parse(
+    Buffer.concat([decipher.update(decode(data)), decipher.final()]).toString(
+      "utf8",
+    ),
+  );
 }

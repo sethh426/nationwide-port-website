@@ -1,3 +1,5 @@
+import {validRequest,reviewAllowed} from "./admin-security.js";
+import {createHash} from "node:crypto";
 import { pool } from "../db/index.js";
 import { reviewList } from "./list-review.js";
 import {handleQualificationReview} from "./deal-intelligence/production-review.js";
@@ -30,6 +32,9 @@ const cleanup = setInterval(() => { for (const [key, value] of attempts) if (val
 cleanup.unref();
 
 const server = createServer(async (req, res) => {
+  res.setHeader("Cross-Origin-Resource-Policy","same-origin");
+  res.setHeader("Referrer-Policy","no-referrer");
+  res.setHeader("Content-Security-Policy","default-src 'none'; frame-ancestors 'none'; sandbox");
   res.setHeader("X-Robots-Tag", "noindex, nofollow");
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -48,6 +53,7 @@ const server = createServer(async (req, res) => {
       let raw=""; for await (const chunk of req) {raw+=chunk.toString();if(Buffer.byteLength(raw)>16384)return reply(413,{error:"Too large"});}
       return reply(201,await storeInquiry(JSON.parse(raw)));
     }
+    if(path?.startsWith("/api/admin/") && !validRequest(req.headers,req.method)) return reply(403,{error:"Forbidden"});
     if (req.method === "POST") {
       if (req.headers.origin !== origin || req.headers["content-type"]?.split(";")[0] !== "application/json") return reply(403, { error: "Forbidden" });
     }
@@ -77,13 +83,28 @@ const server = createServer(async (req, res) => {
     if (path === "/api/admin/list-review") {
       if (req.method !== "POST") return reply(405,{error:"Method not allowed"});
       if (req.url !== path) return reply(400,{error:"No parameters accepted"});
-      // Include inactive records for cross-record suppression. Never silently truncate.
-      const result = await pool.query(
-        "SELECT id,lead_status,management_payload,CASE WHEN lead_status IN ('qualified','matched') THEN payload END AS payload FROM port_inquiries WHERE role='landowner' ORDER BY updated_at DESC,id LIMIT 5001"
-      );
-      if (result.rows.length > 5000) return reply(503,{error:"Review capacity exceeded"});
-      const report = reviewList(result.rows);
-      console.info("admin.list-review", {shown:report.items.length,held:report.held});
+      let body="";
+      for await(const chunk of req){ body+=chunk.toString(); if(body.length>16)return reply(413,{error:"Too large"}); }
+      if(body.trim()!=="{}")return reply(400,{error:"No parameters accepted"});
+      if(!reviewAllowed(createHash("sha256").update(session).digest("hex"))){
+        res.setHeader("Retry-After","15");
+        return reply(429,{error:"Wait before refreshing"});
+      }
+      // A single snapshot covers changed contacts and opt-outs, including archived sellers.
+      const client=await pool.connect();
+      let report:ReturnType<typeof reviewList>;
+      try{
+        await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+        await client.query("SET LOCAL statement_timeout = '4s'");
+        const result=await client.query("SELECT id,lead_status,management_payload,CASE WHEN lead_status IN ('qualified','matched') THEN payload END AS payload FROM port_inquiries WHERE role='landowner' ORDER BY updated_at DESC,id LIMIT 5001");
+        const history=await client.query("SELECT a.id,a.inquiry_id,a.action,a.payload FROM port_lead_activity a JOIN port_inquiries i ON i.id=a.inquiry_id WHERE i.role='landowner' AND a.action IN ('contact_updated','outreach_recorded') LIMIT 10001");
+        if(result.rows.length>5000 || history.rows.length>10000)throw Error("Review capacity exceeded");
+        report=reviewList(result.rows,history.rows);
+        await client.query("COMMIT");
+      }catch(error){await client.query("ROLLBACK");throw error}
+      finally{client.release()}
+      try{await requireSession(session)}catch{return reply(401,{error:"Unauthorized"})}
+      console.info("admin.list-review",{shown:report.items.length,held:report.held});
       return reply(200,report);
     }
     if (path === "/api/admin/logout" && req.method === "POST") {
