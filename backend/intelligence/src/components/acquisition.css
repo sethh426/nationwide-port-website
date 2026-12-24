@@ -1,0 +1,85 @@
+.acq {
+  overflow-wrap: anywhere;
+  max-width: 960px;
+  margin: auto;
+}
+.acq fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+.acq article,
+.acq details {
+  border: 1px solid #304049;
+  border-radius: 12px;
+  padding: 16px;
+  margin: 14px 0;
+  background: #111b22;
+  color: #e2ebed;
+}
+.acq summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.acq p,
+.acq label {
+  color: #b9c9cf;
+  font-size: 0.91rem;
+  line-height: 1.6;
+}
+.acq label {
+  display: block;
+  margin: 10px 0;
+}
+.acq input:not([type="checkbox"]),
+.acq select {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  color: #e6f3f6;
+  background: #0c1419;
+  border: 1px solid #41565f;
+  border-radius: 7px;
+  padding: 8px;
+  box-sizing: border-box;
+}
+.acq input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+}
+.acq button {
+  background: #21463f;
+  color: #cbfff1;
+  cursor: pointer;
+  border-radius: 8px;
+  min-height: 44px;
+  padding: 10px 14px;
+  margin: 8px 5px 4px 0;
+  border: 1px solid #3a685d;
+}
+.acq button[aria-pressed="true"] {
+  background: #a3efd6;
+  color: #0e2c26;
+}
+.acq button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.acq strong {
+  color: #ffd296;
+  display: block;
+}
+.acq small,
+.acq a {
+  color: #87e4cc;
+}
+.acq-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 0 12px;
+}
+.acq :focus-visible {
+  outline: 2px solid #a3efd6;
+  outline-offset: 3px;
+}

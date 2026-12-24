@@ -1,3 +1,5 @@
+import {pipeline} from "./pipeline.js";
+import {Hold} from "./lookup.js";
 import {validRequest,reviewAllowed} from "./admin-security.js";
 import {createHash} from "node:crypto";
 import { pool } from "../db/index.js";
@@ -80,6 +82,20 @@ const server = createServer(async (req, res) => {
       return reply(200, { ok: true });
     }
     try { await requireSession(session); } catch { return reply(401, { error: "Unauthorized" }); }
+    if(path==="/api/admin/pipeline"){
+      if(req.method!=="POST"||req.url!==path)return reply(400,{error:"Use POST without query parameters"});
+      const buffers:Buffer[]=[];let bytes=0;
+      for await(const chunk of req){bytes+=chunk.length;if(bytes>32768)return reply(413,{error:"Split input below 32 KB"});buffers.push(chunk)}
+      try{
+        const data=await pipeline(JSON.parse(Buffer.concat(buffers).toString("utf8")));
+        try{await requireSession(session)}catch{return reply(401,{error:"Unauthorized"})}
+        return reply(200,data);
+      }catch(error){
+        if(error instanceof Hold)return reply(409,{error:error.message});
+        if(error instanceof SyntaxError||error instanceof DealInputError||error instanceof LeadInputError||error instanceof CandidateInputError)return reply(400,{error:"Check supplied fields and source evidence"});
+        throw error;
+      }
+    }
     if (path === "/api/admin/list-review") {
       if (req.method !== "POST") return reply(405,{error:"Method not allowed"});
       if (req.url !== path) return reply(400,{error:"No parameters accepted"});

@@ -1,0 +1,656 @@
+import React, { useState, useEffect, useRef } from "react";
+import "./acquisition.css";
+
+type Pair = {
+  seller: string;
+  buyer: string;
+  index: number;
+  name: string;
+  buyerName: string;
+  property: string;
+  reasons: string[];
+  needs: string[];
+  reject: string[];
+  status: string;
+};
+function Fields({
+  labels,
+  defaults = {},
+  required = [],
+}: {
+  labels: Record<string, string>;
+  defaults?: any;
+  required?: string[];
+}) {
+  return (
+    <div className="acq-fields">
+      {Object.entries(labels).map(([k, title]) => (
+        <label key={k}>
+          {title}
+          <input
+            name={k}
+            autoComplete="off"
+            defaultValue={defaults[k] ?? ""}
+            type={
+              k === "closingDate" ? "date" : k === "email" ? "email" : "text"
+            }
+            required={required.includes(k)}
+          />
+        </label>
+      ))}
+    </div>
+  );
+}
+const cents = (v: string) => {
+  if (!v) return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(v))
+    throw Error("Enter dollars with at most two decimals");
+  return Math.round(Number(v) * 100);
+};
+const dollars = (v: number) => (v == null ? "" : (v / 100).toFixed(2));
+const form = (e: React.FormEvent<HTMLFormElement>) => {
+  e.preventDefault();
+  return Object.fromEntries(new FormData(e.currentTarget)) as Record<
+    string,
+    string
+  >;
+};
+function Reasons({
+  item,
+}: {
+  item: Pick<Pair, "reasons" | "needs" | "reject">;
+}) {
+  return (
+    <>
+      <div>{item.reasons.join(" · ")}</div>
+      <strong>{[...item.reject, ...item.needs].join(" · ")}</strong>
+    </>
+  );
+}
+export function AcquisitionFlow({
+  onUnauthorized,
+  close,
+}: {
+  onUnauthorized: () => void;
+  close: () => void;
+}) {
+  const [board, setBoard] = useState<any>(),
+    [file, setFile] = useState(""),
+    [preview, setPreview] = useState<any>(),
+    [provider, setProvider] = useState<any>(),
+    [message, msg] = useState(""),
+    [busy, setBusy] = useState(false),
+    [pair, select] = useState<Pair>(),
+    [detail, setDetail] = useState<any>(),
+    [refresh, setRefresh] = useState(0);
+  const [scope, setScope] = useState({
+    ids: [] as string[],
+    all: true,
+    filter: "Matched",
+    page: 0,
+  });
+  const pending = useRef(false);
+  async function call(action: string, values: any = {}) {
+    const r = await fetch("/api/admin/pipeline", {
+      method: "POST",
+      cache: "no-store",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, ...values }),
+    });
+    if (r.status === 401) {
+      onUnauthorized();
+      throw Error("Sign in again");
+    }
+    if (r.status === 413) throw Error("Split your CSV into smaller files");
+    const data = await r.json();
+    if (!r.ok) throw Error(data.error || "Review failed");
+    return data;
+  }
+  async function run(fn: () => Promise<void>) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    msg("");
+    try {
+      await fn();
+    } catch (e) {
+      msg(e instanceof Error ? e.message : "Request unavailable");
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+  async function load(next = scope) {
+    const data = await call("board", next);
+    setScope(next);
+    setBoard(data);
+    select(undefined);
+    setDetail(undefined);
+  }
+  useEffect(() => {
+    void run(() => load());
+    const hide = () => {
+      if (document.hidden) close();
+    };
+    document.addEventListener("visibilitychange", hide);
+    return () => document.removeEventListener("visibilitychange", hide);
+  }, []);
+  async function open(row: Pair) {
+    const d = await call("detail", {
+      seller: row.seller,
+      buyer: row.buyer,
+      index: row.index,
+    });
+    setDetail(d);
+    select(row);
+    setRefresh((x) => x + 1);
+  }
+  function execute(action: string, values: any = {}) {
+    void run(async () => {
+      if (!pair) return;
+      const result = await call(action, {
+        seller: pair.seller,
+        buyer: pair.buyer,
+        index: pair.index,
+        ...values,
+      });
+      if (values.doNotContact) {
+        await load();
+        msg("Contact suppressed");
+        return;
+      }
+      await open(pair);
+      msg(result.status || result.envelope || "Saved and rechecked");
+    });
+  }
+  const d = detail,
+    deal = d?.result.deal ?? {},
+    facts = d?.facts ?? {};
+  return (
+    <section className="port-console acq">
+      <header>
+        <small>ACQUISITIONS</small>
+        <h2>{pair ? pair.name : "Buyer to seller"}</h2>
+        <button
+          disabled={busy}
+          onClick={() => (pair ? void run(() => load()) : close())}
+        >
+          {pair ? "Back to results" : "Close"}
+        </button>
+        <p role="status">{busy ? "Checking records…" : message}</p>
+      </header>
+      <fieldset disabled={busy}>
+        {!pair && board && (
+          <>
+            <details open={!board.buyers.length}>
+              <summary>Import buyer criteria</summary>
+              <p>
+                CSV · up to 100 rows · USD · one area per row. Use true or false
+                for flags and | between excluded sections. Leave unknown amounts
+                blank.
+              </p>
+              <a
+                download="PORT-buyers.csv"
+                href={
+                  "data:text/csv;charset=utf-8," +
+                  encodeURIComponent(board.columns + "\r\n")
+                }
+              >
+                Download CSV headers
+              </a>
+              <input
+                aria-label="Buyer CSV"
+                type="file"
+                accept=".csv,text/csv"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  setPreview(undefined);
+                  setFile("");
+                  if (f)
+                    void run(async () => {
+                      if (f.size > 30000) throw Error("Split file below 30 KB");
+                      const csv = await f.text();
+                      setPreview(await call("preview", { csv }));
+                      setFile(csv);
+                    });
+                }}
+              />
+              {preview && (
+                <>
+                  <p>
+                    {preview.rows} rows · {preview.added} new buyers
+                  </p>
+                  <p>{preview.names.join(" / ")}</p>
+                  <p>{preview.issues.join(" · ")}</p>
+                  <button
+                    onClick={() =>
+                      void run(async () => {
+                        const r = await call("import", { csv: file });
+                        setPreview(undefined);
+                        setFile("");
+                        await load({
+                          ids: r.ids,
+                          all: false,
+                          filter: "Matched",
+                          page: 0,
+                        });
+                        msg(
+                          r.added +
+                            " saved · " +
+                            r.ids.length +
+                            " active buyers. " +
+                            r.issues.join(" · "),
+                        );
+                      })
+                    }
+                  >
+                    Import and match
+                  </button>
+                </>
+              )}
+            </details>
+            <details>
+              <summary>Apify connection</summary>
+              <button
+                onClick={() =>
+                  void run(async () => setProvider(await call("provider")))
+                }
+              >
+                Test connection without a lookup
+              </button>
+              {provider && (
+                <p>
+                  {provider.auth} · ${dollars(provider.reservedCents)} of $4.50
+                  reserved ·{" "}
+                  {provider.sources.join(", ") || "No approved sources"}
+                </p>
+              )}
+            </details>
+            <label>
+              Buyer list
+              <select
+                value={
+                  scope.all
+                    ? "all"
+                    : scope.ids.length === 1
+                      ? scope.ids[0]
+                      : "batch"
+                }
+                onChange={(e) => {
+                  const id = e.target.value;
+                  void run(() =>
+                    load({
+                      ...scope,
+                      all: id === "all",
+                      ids: id === "all" ? [] : [id],
+                      page: 0,
+                    }),
+                  );
+                }}
+              >
+                <option value="all">All active buyers</option>
+                {!scope.all && scope.ids.length !== 1 && (
+                  <option disabled value="batch">
+                    Imported list
+                  </option>
+                )}
+                {board.buyers.map((b: any) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p>
+              {board.sellerCount} eligible seller records · counts are buyer
+              criteria and seller pairs. A match does not establish intent to
+              sell.
+            </p>
+            <div className="acq-tabs">
+              {Object.entries(board.counts).map(([k, n]) => (
+                <button
+                  key={k}
+                  aria-pressed={scope.filter === k}
+                  onClick={() =>
+                    void run(() => load({ ...scope, filter: k, page: 0 }))
+                  }
+                >
+                  {k} ({String(n)})
+                </button>
+              ))}
+            </div>
+            {!board.matches.length && (
+              <p>
+                No results in this group. Open Review for missing evidence or
+                research a saved parcel below.
+              </p>
+            )}
+            {board.matches.map((x: Pair) => (
+              <article key={x.buyer + x.index + x.seller}>
+                <small>
+                  {x.buyerName} · criteria {x.index + 1}
+                </small>
+                <h3>{x.name}</h3>
+                <p>{x.property}</p>
+                <Reasons item={x} />
+                <button onClick={() => void run(() => open(x))}>
+                  Open record
+                </button>
+              </article>
+            ))}
+            {scope.page > 0 && (
+              <button
+                onClick={() =>
+                  void run(() => load({ ...scope, page: scope.page - 1 }))
+                }
+              >
+                Previous
+              </button>
+            )}
+            {board.total > (scope.page + 1) * 30 && (
+              <button
+                onClick={() =>
+                  void run(() => load({ ...scope, page: scope.page + 1 }))
+                }
+              >
+                Next
+              </button>
+            )}
+            <details>
+              <summary>Unlinked parcels in buyer states · first 50</summary>
+              {board.parcels.map((p: any) => (
+                <button
+                  key={p.id}
+                  onClick={() =>
+                    void run(async () => {
+                      await call("research", { id: p.id });
+                      await load({ ...scope, filter: "Review", page: 0 });
+                    })
+                  }
+                >
+                  Research owner · {p.label}
+                </button>
+              ))}
+            </details>
+          </>
+        )}
+        {pair && d && (
+          <div key={refresh}>
+            <p>
+              {pair.buyerName} · {pair.property}
+            </p>
+            <p>
+              {d.criteria.state} {d.criteria.town} {d.criteria.zip}{" "}
+              {d.criteria.section} · {d.criteria.minAcres ?? "?"}–
+              {d.criteria.maxAcres ?? "?"} acres ·{" "}
+              {d.criteria.strictBudget ? "below" : "up to"} $
+              {d.criteria.budget ?? "?"} · {d.criteria.source}
+            </p>
+            <p>
+              {d.criteria.notes}{" "}
+              {d.criteria.excludedSections &&
+                "Exclude " + d.criteria.excludedSections}
+            </p>
+            <Reasons item={d.result} />
+            <details open={!facts.source}>
+              <summary>1 · Parcel and ownership</summary>
+              <form
+                onSubmit={(e) => {
+                  const f = form(e);
+                  execute("facts", {
+                    facts: {
+                      ...f,
+                      acres: Number(f.acres),
+                      ask: cents(f.ask),
+                      costs: cents(f.costs),
+                      offMarket: !!f.offMarket,
+                      owner: !!f.owner,
+                    },
+                  });
+                }}
+              >
+                <Fields
+                  labels={{
+                    state: "State code",
+                    town: "Town",
+                    zip: "ZIP",
+                    section: "Section",
+                    apn: "Parcel ID",
+                    acres: "Acres",
+                    ask: "Seller price USD",
+                    costs: "Costs USD",
+                    source: "Evidence and date",
+                  }}
+                  defaults={{
+                    ...facts,
+                    ask: dollars(facts.ask),
+                    costs: dollars(facts.costs),
+                  }}
+                  required={["state", "apn", "acres", "source"]}
+                />
+                <label>
+                  <input
+                    name="owner"
+                    type="checkbox"
+                    defaultChecked={facts.owner}
+                  />{" "}
+                  Ownership verified
+                </label>
+                <label>
+                  <input
+                    name="offMarket"
+                    type="checkbox"
+                    defaultChecked={facts.offMarket}
+                  />{" "}
+                  Off-market verified
+                </label>
+                <button>Save facts</button>
+              </form>
+              <form
+                onSubmit={(e) => {
+                  const f = form(e);
+                  execute("qualify", {
+                    evidence: f.evidence,
+                    confirmed: !!f.confirmed,
+                  });
+                }}
+              >
+                <Fields
+                  labels={{ evidence: "Qualification evidence" }}
+                  required={["evidence"]}
+                />
+                <label>
+                  <input required type="checkbox" name="confirmed" /> Checked
+                  buyer restrictions, buildability, access, hazards, valuation
+                  and seller eligibility
+                </label>
+                <button>Record qualification</button>
+              </form>
+            </details>
+            <details>
+              <summary>2 · Contact research</summary>
+              {d.jobs.map((j: any) => (
+                <article key={j.id}>
+                  {j.source} · {j.status} ·{" "}
+                  {j.numbers
+                    .map((n: string) => "••• " + n.slice(-4))
+                    .join(", ")}
+                  {!j.clean && (
+                    <button onClick={() => execute("poll", { id: j.id })}>
+                      Check results and clean up
+                    </button>
+                  )}
+                  {j.numbers.length > 0 && (
+                    <details>
+                      <summary>Review unverified candidates</summary>
+                      {j.numbers.join(", ")}
+                    </details>
+                  )}
+                </article>
+              ))}
+              <form
+                onSubmit={(e) => {
+                  const { authorized, source, ...owner } = form(e);
+                  execute("lookup", {
+                    owner,
+                    source,
+                    authorized: !!authorized,
+                  });
+                }}
+              >
+                <Fields
+                  labels={{
+                    firstName: "First name",
+                    lastName: "Last name",
+                    city: "Mailing city",
+                    state: "Mailing state",
+                  }}
+                  required={["firstName", "lastName", "city", "state"]}
+                />
+                <select name="source">
+                  {d.sources.map((x: string) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+                <label>
+                  <input required name="authorized" type="checkbox" /> Verified
+                  owner identity and permitted commercial use
+                </label>
+                <button disabled={!d.sources.length}>
+                  Run lookup · reserve $0.05
+                </button>
+              </form>
+              <form
+                onSubmit={(e) => {
+                  const f = form(e);
+                  execute("contact", {
+                    ...f,
+                    verified: !!f.verified,
+                    doNotContact: !!f.doNotContact,
+                  });
+                }}
+              >
+                <Fields
+                  labels={{
+                    phone: "Phone",
+                    email: "Seller email",
+                    source: "Identity and contact evidence",
+                  }}
+                  defaults={d.contact}
+                />
+                <label>
+                  <input type="checkbox" name="verified" /> Independently
+                  verified
+                </label>
+                <label>
+                  <input type="checkbox" name="doNotContact" /> Do not contact
+                </label>
+                <button>Save contact</button>
+              </form>
+            </details>
+            <details>
+              <summary>3 · Verify economics and closing</summary>
+              <form
+                onSubmit={(e) => {
+                  const f = form(e);
+                  execute("economics", {
+                    ...f,
+                    sellerPrice: cents(f.sellerPrice),
+                    buyerOffer: cents(f.buyerOffer),
+                    costs: cents(f.costs),
+                  });
+                }}
+              >
+                <Fields
+                  labels={{
+                    sellerPrice: "Seller price USD",
+                    buyerOffer: "Written buyer offer USD",
+                    costs: "Total costs USD",
+                    titleCompany: "Title company",
+                    closingDate: "Closing",
+                    evidence: "Evidence of offer, price and costs",
+                  }}
+                  defaults={{
+                    ...deal,
+                    sellerPrice: dollars(deal.sellerPrice ?? facts.ask),
+                    buyerOffer: dollars(deal.buyerOffer),
+                    costs: dollars(deal.costs ?? facts.costs),
+                  }}
+                />
+                <button>Check net and save for review</button>
+              </form>
+            </details>
+            <details>
+              <summary>4 · Seller contract</summary>
+              <p>
+                {d.delivery || d.draft || "No draft"} ·{" "}
+                {d.canSend ? "Delivery configured" : "Sending disabled"}
+              </p>
+              {d.delivery ? (
+                <button onClick={() => execute("delivery")}>
+                  Check envelope status
+                </button>
+              ) : (
+                <form
+                  onSubmit={(e) => {
+                    const f = form(e);
+                    const sending =
+                      (e.nativeEvent as SubmitEvent).submitter?.getAttribute(
+                        "value",
+                      ) === "send";
+                    execute(sending ? "send" : "draft", {
+                      ...f,
+                      confirmed: !!f.confirmed,
+                    });
+                  }}
+                >
+                  <Fields
+                    labels={{
+                      deposit: "Earnest money USD",
+                      inspection: "Diligence days",
+                      assignment: "Agreed assignment language",
+                      evidence:
+                        "Seller interest, authority, disclosures, funding, title and legal review evidence",
+                    }}
+                    defaults={{ ...d.terms, evidence: d.evidence }}
+                    required={[
+                      "deposit",
+                      "inspection",
+                      "assignment",
+                      "evidence",
+                    ]}
+                  />
+                  <label>
+                    <input type="checkbox" required name="confirmed" /> Verified
+                    seller agreement to receive this contract, lawful contact,
+                    applicable disclosures and all terms
+                  </label>
+                  <button value="draft">Create unsent DocuSign draft</button>
+                  {d.draft && (
+                    <>
+                      <p>
+                        Review the full document in DocuSign. Seller{" "}
+                        {d.terms.name} · {d.terms.email} · ${d.terms.price} ·
+                        parcel {d.terms.parcel}
+                      </p>
+                      <Fields
+                        labels={{
+                          approve: "Enter reviewed envelope ID",
+                          recipient: "Confirm exact recipient email",
+                        }}
+                      />
+                      <button disabled={!d.canSend} value="send">
+                        Send reviewed contract to seller
+                      </button>
+                    </>
+                  )}
+                </form>
+              )}
+            </details>
+          </div>
+        )}
+      </fieldset>
+    </section>
+  );
+}
