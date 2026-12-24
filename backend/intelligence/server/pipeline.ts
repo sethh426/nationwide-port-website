@@ -97,6 +97,33 @@ async function importList(csv: string, commit: boolean) {
       );
       if (existing) {
         if (
+          b.doNotContact &&
+          key(existing.p.buyer ?? existing.p) === k &&
+          clean(existing.p.name) === clean(b.name)
+        ) {
+          if (commit) {
+            const m = {
+              ...existing.m,
+              contact: { ...existing.m.contact, doNotContact: true },
+            };
+            await c.query(
+              "UPDATE port_inquiries SET management_payload=$2,updated_at=now() WHERE id=$1",
+              [existing.r.id, encryptRecord(m, "management:" + existing.r.id)],
+            );
+            const eventId = randomUUID();
+            await c.query(
+              "INSERT INTO port_lead_activity(id,inquiry_id,action,payload) VALUES($1,$2,'contact_updated',$3)",
+              [
+                eventId,
+                existing.r.id,
+                encryptRecord({ contact: m.contact }, "activity:" + eventId),
+              ],
+            );
+          }
+          issues.push(b.name + " · opt-out on existing record");
+          continue;
+        }
+        if (
           !active(existing.r) ||
           existing.m.contact?.doNotContact ||
           existing.p.buyer?.doNotContact ||
@@ -298,42 +325,36 @@ type Seller = Awaited<ReturnType<typeof snapshot>>["sellers"][number];
 function evaluate(b: Buyer, s: Seller, buyer: string) {
   const deal = s.m.deals?.find((x: any) => x.buyerId === buyer);
   const result = match(b, s.facts, deal);
-  if (
-    s.history.some(
-      (x) =>
-        x.action === "flow_review" &&
-        x.buyer === buyer &&
-        x.signature === fingerprint([b, s.facts]),
-    )
-  )
+  const reviewed = s.history.some(
+    (x) =>
+      x.action === "flow_review" &&
+      x.buyer === buyer &&
+      x.signature === fingerprint([b, s.facts]),
+  );
+  if (reviewed)
     result.needs = result.needs.filter(
       (x) => x !== "Review additional buyer notes",
     );
   if (!["qualified", "matched", "negotiating"].includes(s.status))
     result.needs.push("Qualify seller in Pipeline");
-  if (
-    !s.history.some(
-      (x) =>
-        x.action === "flow_review" &&
-        x.buyer === buyer &&
-        x.signature === fingerprint([b, s.facts]),
-    )
-  )
-    result.needs.push("Confirm buyer restrictions and parcel diligence");
+  if (reviewed)
+    result.reasons.push("Buyer restrictions and parcel diligence reviewed");
+  if (s.facts.apn) result.reasons.push("Parcel " + s.facts.apn);
   result.status = result.reject.length
     ? "Excluded"
     : result.needs.length
       ? "Review"
       : "Matched";
-  return { ...result, deal };
+  return { ...result, deal, reviewed };
 }
 const latest = (s: Seller, type: string, buyer: string) =>
   s.history.find((x) => x.action === type && x.buyer === buyer);
 function termsFor(s: Seller, b: Buyer, buyer: string, v: any): Terms {
-  const { status, deal } = evaluate(b, s, buyer);
+  const { status, deal, reviewed } = evaluate(b, s, buyer);
   const contact = s.m.contact;
   if (
     status !== "Matched" ||
+    !reviewed ||
     deal?.stage !== "contract_review" ||
     !deal.buyerOffer ||
     !deal.sellerPrice ||
@@ -398,7 +419,16 @@ export async function pipeline(v: any): Promise<any> {
       selected.reduce((n, b) => n + b.boxes.length, 0) * sellers.length >
       50000
     )
-      throw new Hold("Select fewer buyers");
+      return {
+        columns,
+        buyers: buyers.map(({ id, name }) => ({ id, name })),
+        counts,
+        total: 0,
+        matches: [],
+        parcels: [],
+        sellerCount: sellers.length,
+        warning: "Select a buyer to stay under 50,000 comparisons.",
+      };
     for (const b of selected)
       for (const [index, box] of b.boxes.entries())
         for (const s of sellers) {
@@ -538,7 +568,8 @@ export async function pipeline(v: any): Promise<any> {
       !s.facts.owner ||
       !s.facts.source ||
       result.reject.length ||
-      result.needs.length ||
+      !result.reviewed ||
+      result.needs.some((x) => x !== "Record seller price and costs") ||
       s.history.some((x) => x.action === "outreach_recorded") ||
       v.authorized !== true
     )
@@ -574,6 +605,8 @@ export async function pipeline(v: any): Promise<any> {
     });
   }
   if (action === "economics") {
+    if (!result.reviewed || result.reject.length)
+      throw new Hold("Complete parcel review for this buyer first");
     const ids = { sellerId: s.id, buyerId: buyer.id };
     const deal = validateDeal({ ...v, ...ids });
     if (

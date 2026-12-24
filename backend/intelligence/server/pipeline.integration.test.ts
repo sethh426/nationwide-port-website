@@ -189,10 +189,18 @@ test.skipIf(
         recipient,
       };
       await expect(pipeline({ ...send, recipient: email })).rejects.toThrow();
+      await expect(pipeline({ ...send, deposit: "1000" })).rejects.toThrow();
       expect(deliveries).toBe(0);
       expect((await pipeline(send)).status).toBe("sent");
       await expect(pipeline(send)).rejects.toThrow();
       expect(deliveries).toBe(1);
+      const optOut = csv
+        .split("\n")
+        .map((r, i) => r + (i ? ",true" : ",doNotContact"))
+        .join("\n");
+      await pipeline({ action: "import", csv: optOut });
+      expect((await view()).counts.Matched).toBe(0);
+      await expect(pipeline({ ...pair, action: "detail" })).rejects.toThrow();
     } finally {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();

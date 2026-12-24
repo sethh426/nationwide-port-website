@@ -330,6 +330,7 @@ export function AcquisitionFlow({
               criteria and seller pairs. A match does not establish intent to
               sell.
             </p>
+            {board.warning && <p role="alert">{board.warning}</p>}
             <div className="acq-tabs">
               {Object.entries(board.counts).map(([k, n]) => (
                 <button
@@ -416,7 +417,13 @@ export function AcquisitionFlow({
                 "Exclude " + d.criteria.excludedSections}
             </p>
             <Reasons item={d.result} />
-            <details open={!facts.source}>
+            {!d.result.reviewed && (
+              <p>
+                Before owner lookup or contract preparation, record your
+                diligence for this buyer in step 1.
+              </p>
+            )}
+            <details open={!facts.source || !d.result.reviewed}>
               <summary>1 · Parcel and ownership</summary>
               <form
                 onSubmit={(e) => {
