@@ -1,5 +1,5 @@
 import {pipeline} from "./pipeline.js";
-import {Hold} from "./lookup.js";
+import {Hold,reconcile} from "./lookup.js";
 import {validRequest,reviewAllowed} from "./admin-security.js";
 import {createHash} from "node:crypto";
 import { pool } from "../db/index.js";
@@ -274,3 +274,5 @@ const server = createServer(async (req, res) => {
 server.requestTimeout = 15000;
 server.headersTimeout = 10000;
 server.listen(8788, "127.0.0.1");
+
+setInterval(()=>{void reconcile().catch(()=>console.warn('Lookup reconciliation unavailable'))},60000).unref();

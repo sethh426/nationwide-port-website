@@ -29,6 +29,13 @@ function Fields({
           {title}
           <input
             name={k}
+            pattern={
+              ["ask", "sellerPrice", "costs", "buyerOffer", "deposit"].includes(
+                k,
+              )
+                ? "[0-9]+([.][0-9]{1,2})?"
+                : undefined
+            }
             autoComplete="off"
             defaultValue={defaults[k] ?? ""}
             type={
@@ -167,6 +174,22 @@ export function AcquisitionFlow({
   const d = detail,
     deal = d?.result.deal ?? {},
     facts = d?.facts ?? {};
+  useEffect(() => {
+    if (!pair || !detail?.jobs?.some((x: any) => x.status === "Running"))
+      return;
+    const timer = setInterval(() => {
+      if (!pending.current)
+        void run(async () => {
+          const update = await call("detail", {
+            buyer: pair.buyer,
+            seller: pair.seller,
+            index: pair.index,
+          });
+          setDetail((prev: any) => ({ ...prev, jobs: update.jobs }));
+        });
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [pair, detail]);
   return (
     <section className="port-console acq">
       <header>

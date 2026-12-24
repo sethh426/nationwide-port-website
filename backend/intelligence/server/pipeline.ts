@@ -299,7 +299,6 @@ function evaluate(b: Buyer, s: Seller, buyer: string) {
   const deal = s.m.deals?.find((x: any) => x.buyerId === buyer);
   const result = match(b, s.facts, deal);
   if (
-    b.notes &&
     s.history.some(
       (x) =>
         x.action === "flow_review" &&
@@ -312,7 +311,20 @@ function evaluate(b: Buyer, s: Seller, buyer: string) {
     );
   if (!["qualified", "matched", "negotiating"].includes(s.status))
     result.needs.push("Qualify seller in Pipeline");
-  if (result.needs.length && !result.reject.length) result.status = "Review";
+  if (
+    !s.history.some(
+      (x) =>
+        x.action === "flow_review" &&
+        x.buyer === buyer &&
+        x.signature === fingerprint([b, s.facts]),
+    )
+  )
+    result.needs.push("Confirm buyer restrictions and parcel diligence");
+  result.status = result.reject.length
+    ? "Excluded"
+    : result.needs.length
+      ? "Review"
+      : "Matched";
   return { ...result, deal };
 }
 const latest = (s: Seller, type: string, buyer: string) =>
@@ -509,6 +521,18 @@ export async function pipeline(v: any): Promise<any> {
     return { ok: true };
   }
   if (action === "lookup") {
+    const owner = v.owner;
+    if (
+      !owner ||
+      typeof owner.firstName !== "string" ||
+      typeof owner.lastName !== "string" ||
+      ![owner.firstName, owner.lastName].every((n) =>
+        clean(s.name)
+          .split(/[^\p{L}]+/u)
+          .includes(clean(n)),
+      )
+    )
+      throw new Hold("Check first and last names against the recorded owner");
     if (
       !s.facts.offMarket ||
       !s.facts.owner ||
@@ -649,8 +673,8 @@ export async function pipeline(v: any): Promise<any> {
       if (
         (
           await c.query(
-            "SELECT 1 FROM port_lead_activity WHERE inquiry_id=$1 AND (action='flow_send' OR created_at>$2 AND action<>'apify_lookup')",
-            [s.id, last.at],
+            "SELECT 1 FROM port_lead_activity WHERE inquiry_id=$1 AND (action='flow_send' OR id<>$2 AND created_at>=(SELECT created_at FROM port_lead_activity WHERE id=$2 AND inquiry_id=$1) AND action<>'apify_lookup')",
+            [s.id, last.eventId],
           )
         ).rowCount
       )

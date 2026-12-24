@@ -131,3 +131,28 @@ export async function poll(id: string) {
   await save(id, job);
   return { status: job.status };
 }
+
+// Resume encrypted jobs after restart. No worker can launch or retry a paid search.
+let working = false;
+export async function reconcile() {
+  if (working || !process.env.APIFY_TOKEN) return;
+  working = true;
+  try {
+    const rows = (
+      await pool.query(
+        "SELECT id,payload FROM port_lead_activity WHERE action='apify_lookup' AND created_at>now()-interval '31 days' ORDER BY created_at LIMIT 300",
+      )
+    ).rows;
+    for (const row of rows) {
+      const job = decryptRecord(row.payload, "activity:" + row.id) as Job;
+      if (job.clean || !job.run) continue;
+      try {
+        await poll(row.id);
+      } catch {
+        console.warn("Apify cleanup or reconciliation pending");
+      }
+    }
+  } finally {
+    working = false;
+  }
+}

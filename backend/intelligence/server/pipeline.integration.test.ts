@@ -82,6 +82,49 @@ test.skipIf(
       await expect(
         pipeline({ ...pair, action: "draft", ...approved }),
       ).rejects.toThrow();
+      vi.stubEnv("APIFY_TOKEN", "fixture");
+      vi.stubEnv("PORT_APIFY_APPROVED", "AnyWho");
+      let starts = 0;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init: RequestInit) => {
+          if (init.method === "POST") starts++;
+          return new Response(
+            JSON.stringify(
+              url.includes("/items?")
+                ? [{ phone: "2025550101" }]
+                : {
+                    data: {
+                      id: "test123456789",
+                      status: "SUCCEEDED",
+                      defaultDatasetId: "dataset123456",
+                    },
+                  },
+            ),
+          );
+        }),
+      );
+      const lookup = {
+        ...pair,
+        action: "lookup",
+        authorized: true,
+        source: "AnyWho",
+        owner: {
+          firstName: "Test",
+          lastName: "Seller",
+          city: "Test",
+          state: "FL",
+        },
+      };
+      const job = await pipeline(lookup);
+      expect((await pipeline({ action: "poll", id: job.id })).status).toBe(
+        "SUCCEEDED",
+      );
+      await expect(pipeline(lookup)).rejects.toThrow();
+      expect(starts).toBe(1);
+      expect(
+        (await pipeline({ ...pair, action: "detail" })).jobs[0].clean,
+      ).toBe(true);
       await pipeline({
         ...pair,
         action: "contact",
