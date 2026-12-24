@@ -89,6 +89,13 @@ export function ParcelQualificationReview({
         return;
       }
       if (!r.ok) {
+        if (r.status === 503) {
+          const error = await r.json().catch(() => null);
+          if (error?.error === "Qualification awaiting activation") {
+            setMessage("Parcel qualification is awaiting activation.");
+            return;
+          }
+        }
         setMessage("Review unavailable (HTTP " + r.status + ").");
         return;
       }

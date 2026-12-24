@@ -230,3 +230,38 @@ body{background:var(--port-bg);color:var(--port-text);font-family:Inter,Geist,-a
   .port-session-message:not(:empty){padding:10px 16px calc(85px + env(safe-area-inset-bottom,0px))}
   .port-signed-out{padding:max(24px,env(safe-area-inset-top,0px)) 18px max(24px,env(safe-area-inset-bottom,0px))}
 }
+
+.port-command-overview{display:grid;gap:28px}
+.port-workflow-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.port-workflow-heading h2,.port-workflow-layout h2{margin:0;font-size:24px}
+.port-shortcut-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.port-shortcut-grid button{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;min-height:64px;padding:12px;background:#131f24;border-color:#2a403e;text-align:left;font-weight:600}
+.port-shortcut-grid button svg,.port-workflow-action svg{color:var(--port-accent)}
+.port-workflow-action{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;text-align:left}
+.port-workflow-layout{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:22px;align-items:start}
+.port-workflow-layout h2{margin-bottom:16px}
+.port-workflow-steps{display:grid;gap:8px;list-style:none;padding:0;margin:0}
+.port-workflow-steps li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:12px;border:1px solid var(--port-line);border-radius:10px;background:var(--port-panel);padding:16px}
+.port-workflow-layout h3{margin:0;font-size:15px;font-weight:650}
+.port-workflow-layout p{color:var(--port-muted);line-height:1.45;margin:5px 0 0}
+.port-workflow-icon{border-radius:8px;display:grid;place-items:center;background:#18302b;color:var(--port-accent);width:38px;height:38px}
+.port-integration-status{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid #2b4841;border-radius:8px;background:#142420;margin-bottom:8px}
+.port-integration-status strong{color:#a6d9c2}
+.port-integration-list{display:grid;gap:8px}
+.port-integration{border:1px solid var(--port-line);border-radius:8px;background:var(--port-panel);padding:14px}
+.port-integration div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.port-integration div span{color:#f1d6a5;background:#2c251b;border-radius:4px;padding:3px 6px;font-size:11px}
+.port-integration small{display:block;line-height:1.5;margin-top:7px}
+
+@media(max-width:1150px){
+  .port-shortcut-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .port-workflow-steps li{grid-template-columns:auto minmax(0,1fr)}
+  .port-workflow-steps .port-workflow-action{grid-column:2;justify-self:start}
+}
+@media(max-width:900px){
+  .port-workflow-layout{grid-template-columns:1fr}
+}
+@media(max-width:360px){
+  .port-shortcut-grid button{grid-template-columns:auto 1fr}
+  .port-shortcut-grid button svg:last-child{display:none}
+}

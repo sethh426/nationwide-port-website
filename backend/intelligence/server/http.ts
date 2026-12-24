@@ -33,6 +33,7 @@ const server = createServer(async (req, res) => {
   res.setHeader("Content-Type", "application/json");
   const reply = (status: number, body: unknown) => { res.statusCode = status; res.end(JSON.stringify(body)); };
   const path = req.url?.split("?")[0];
+  if (path?.startsWith("/api/admin/")) res.setHeader("X-Robots-Tag", "noindex, nofollow");
   const session = (req.headers.cookie || "").split(";").map(x => x.trim()).find(x => x.startsWith(cookie + "="))?.slice(cookie.length + 1) || "";
   try {
     if (path === "/internal/inquiries/health" && req.method === "GET") {
