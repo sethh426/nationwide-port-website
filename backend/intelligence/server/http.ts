@@ -1,3 +1,4 @@
+import {parallelConfigured,runParallelResearch,ResearchInputError,ResearchUnavailable,ResearchProviderError} from "./parallel-research.js";
 import {handleQualificationReview} from "./deal-intelligence/production-review.js";
 import {probeFlorida} from "./florida-query.js";
 import {saveFloridaCandidate} from "./florida-candidates.js";
@@ -71,6 +72,22 @@ const server = createServer(async (req, res) => {
       return reply(200, { ok: true });
     }
     try { await requireSession(session); } catch { return reply(401, { error: "Unauthorized" }); }
+    if(path === "/api/admin/web-research" && req.method === "GET") return reply(200,{configured:parallelConfigured()});
+    if(path === "/api/admin/web-research" && req.method === "POST"){
+      if(!parallelConfigured())return reply(503,{error:"Research awaiting activation"});
+      const key="parallel-research";let limit=attempts.get(key);
+      if(!limit||limit.until<Date.now()){limit={count:0,until:Date.now()+60000};attempts.set(key,limit);}
+      if(++limit.count>6)return reply(429,{error:"Try again later"});
+      let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>16384)return reply(413,{error:"Too large"});}
+      try{return reply(200,await runParallelResearch(JSON.parse(raw)));}
+      catch(error){
+        if(error instanceof ResearchInputError||error instanceof SyntaxError)return reply(400,{error:"Invalid research request"});
+        if(error instanceof ResearchUnavailable)return reply(503,{error:"Research awaiting activation"});
+        if(error instanceof ResearchProviderError)return reply(error.status===429?429:503,{error:"Research unavailable",providerStatus:error.status});
+        throw error;
+      }
+    }
+
     if (path === "/api/admin/logout" && req.method === "POST") {
       await revokeSession(session);
       res.setHeader("Set-Cookie", cookie + "=; Max-Age=0; " + cookieAttrs);
