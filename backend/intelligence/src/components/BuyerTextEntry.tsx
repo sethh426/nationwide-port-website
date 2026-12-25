@@ -128,10 +128,10 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
           }} placeholder="Spring Hill, FL. Minimum 0.23 acres. Under $60,000."/>
         </label>
         <div className="buyer-text-actions">
-          <button type="button" className="port-action-primary" disabled={!text.trim()} onClick={() => void extractWithModel()}>
-            {busy ? "Working…" : "Extract + Qwen review"}
+          <button type="button" className="port-action-secondary" disabled={!text.trim()} onClick={() => void extractWithModel()}>
+            {busy ? "Working…" : "Add model review"}
           </button>
-          <button type="button" disabled={!text.trim()} onClick={() => void extract()}>Extract criteria</button>
+          <button type="button" className="port-action-primary" disabled={!text.trim()} onClick={() => void extract()}>Extract criteria</button>
         </div>
         <p role="status">Qwen 0.5B · {modelState === "resources_unavailable" ? "Server resources unavailable" :
           modelState === "loading" ? "Loading public model files…" :
