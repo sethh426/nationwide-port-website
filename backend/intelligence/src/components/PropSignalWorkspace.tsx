@@ -12,7 +12,7 @@ type Snapshot = { market: Market; checkedAt: string; properties: Property[]; sou
   marketSummary: { locations: number | null; activeSources: number | null };
   propertyPageHasMore: boolean | null; sourcePageHasMore: boolean | null; parcelOptions: Parcel[];
   history?: { checkedAt: string; landPreviews: number; activeSources: number | null; locations: number | null }[] };
-type Dashboard = { configured: boolean; polling: boolean; markets: Snapshot[] };
+type Dashboard = { configured: boolean; oauth: { ready: boolean; connected: boolean; updatedAt: string | null }; polling: boolean; markets: Snapshot[] };
 
 export function PropSignalWorkspace({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [data, setData] = useState<Dashboard>();
@@ -39,6 +39,18 @@ export function PropSignalWorkspace({ onUnauthorized }: { onUnauthorized: () => 
   }
   async function reload() { setData(await request()); }
   useEffect(() => { void run(reload); }, []);
+  async function oauth(action: "start" | "disconnect") {
+    const r = await fetch("/api/admin/propsignal/oauth/" + action, { method: "POST",
+      credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (r.status === 401) { onUnauthorized(); throw Error("Sign in again."); }
+    const result = await r.json();
+    if (!r.ok) throw Error(result.error || "Connection failed.");
+    if (action === "start") {
+      const url = new URL(result.url);
+      if (url.origin !== "https://propsignal.io" || url.pathname !== "/oauth/authorize") throw Error("Invalid authorization URL.");
+      window.location.assign(url.toString());
+    } else { await reload(); setMessage("PORT connection removed. Revoke access in PropSignal if needed."); }
+  }
   function sync(market: Market) {
     void run(async () => {
       const result = await request({ action: "sync", market });
@@ -63,10 +75,13 @@ export function PropSignalWorkspace({ onUnauthorized }: { onUnauthorized: () => 
     <p role="status">{busy ? "Checking…" : message}</p>
     {data && <>
       <div className="ps-status">
-        <strong>{data.configured ? "API key configured" : "API key required"}</strong>
+        <strong>{data.oauth.connected ? "MCP authorization saved" : data.configured ? "API key configured" : "PropSignal not connected"}</strong>
         <span>{data.polling ? "Hourly check enabled · refreshes saved markets after 24 hours" : "Automatic refresh disabled"}</span>
       </div>
-      {!data.configured && <p>Configure PROPSIGNAL_API_KEY on the server with preview and source-read permissions. Listing searches require an active PropSignal subscription.</p>}
+      {!data.oauth.ready && <p>Apply the PropSignal OAuth database migration to enable connection.</p>}
+      {data.oauth.connected ? <button disabled={busy} onClick={() => { if (window.confirm("Remove PORT’s saved PropSignal authorization?")) void run(() => oauth("disconnect")); }}>Disconnect PORT</button> :
+        <button disabled={busy || !data.oauth.ready} onClick={() => void run(() => oauth("start"))}>Connect PropSignal with OAuth</button>}
+      <p>Approve read-only access on PropSignal. No API key is needed for OAuth. A saved authorization is verified by checking a market.</p>
       <form className="ps-form" onSubmit={e => { e.preventDefault(); sync({ city, state }); }}>
         <label>City<input required maxLength={100} value={city} onChange={e => setCity(e.target.value)} /></label>
         <label>State<input required minLength={2} maxLength={2} value={state} onChange={e => setState(e.target.value.toUpperCase())} /></label>

@@ -1,3 +1,4 @@
+import { beginOAuth, finishOAuth, disconnectOAuth, McpError } from "./propsignal-mcp.js";
 import { dashboard as propDashboard, syncMarket, removeMarket, parseMarket, PropSignalError, pollMarkets, linkParcel } from "./propsignal.js";
 import { deploymentStatus,releaseHealth } from "./release-health.js";
 import {pipeline,reviewableSellers} from "./pipeline.js";
@@ -61,6 +62,16 @@ const server = createServer(async (req, res) => {
       let raw=""; for await (const chunk of req) {raw+=chunk.toString();if(Buffer.byteLength(raw)>16384)return reply(413,{error:"Too large"});}
       return reply(201,await storeInquiry(JSON.parse(raw)));
     }
+    // OAuth redirects are cross-site and cannot carry the Strict session cookie.
+    // A single-use state binds the callback to the still-valid initiating session.
+    if (path === "/api/admin/propsignal/oauth/callback" && req.method === "GET") {
+      try {
+        await finishOAuth(new URL(req.url || "/", origin).searchParams);
+        res.statusCode = 303; res.setHeader("Location", "/private/admin.html"); res.end(); return;
+      } catch (e) {
+        return reply(e instanceof McpError ? e.status : 400, { error: "PropSignal connection failed. Return to PORT and reconnect." });
+      }
+    }
     if(path?.startsWith("/api/admin/") && !validRequest(req.headers,req.method)) return reply(403,{error:"Forbidden"});
     if (req.method === "POST") {
       if (req.headers.origin !== origin || req.headers["content-type"]?.split(";")[0] !== "application/json") return reply(403, { error: "Forbidden" });
@@ -88,6 +99,22 @@ const server = createServer(async (req, res) => {
       return reply(200, { ok: true });
     }
     try { await requireSession(session); } catch { return reply(401, { error: "Unauthorized" }); }
+    if (path === "/api/admin/propsignal/oauth/start" || path === "/api/admin/propsignal/oauth/disconnect") {
+      if (req.method !== "POST" || req.url !== path) return reply(400, { error: "Use POST without parameters" });
+      let raw = "";
+      for await (const chunk of req) {
+        raw += chunk.toString();
+        if (Buffer.byteLength(raw) > 16) return reply(413, { error: "Too large" });
+      }
+      if (raw.trim() !== "{}") return reply(400, { error: "No parameters accepted" });
+      try {
+        if (path.endsWith("/start")) return reply(200, await beginOAuth(session));
+        await disconnectOAuth(); return reply(200, { ok: true });
+      } catch (e) {
+        if (e instanceof McpError) return reply(e.status, { error: e.message });
+        throw e;
+      }
+    }
     if (path === "/api/admin/propsignal") {
       if (req.url !== path) return reply(400, { error: "No query parameters accepted" });
       try {
@@ -105,7 +132,7 @@ const server = createServer(async (req, res) => {
         if (body?.action === "link" && body?.reviewed === true) return reply(200, await linkParcel(market, body.propertyId, body.parcelId));
         return reply(400, { error: "Unknown action" });
       } catch (error) {
-        if (error instanceof PropSignalError) return reply(error.status, { error: error.message });
+        if (error instanceof PropSignalError || error instanceof McpError) return reply(error.status, { error: error.message });
         if (error instanceof SyntaxError) return reply(400, { error: "Invalid JSON" });
         throw error;
       }

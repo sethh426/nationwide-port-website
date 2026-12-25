@@ -1,3 +1,4 @@
+import { oauthStatus, marketReader } from "./propsignal-mcp.js";
 import { createHash } from "node:crypto";
 import { pool } from "../db/index.js";
 import { encryptRecord, decryptRecord } from "./encryption.js";
@@ -151,7 +152,9 @@ export async function syncMarket(m: Market) {
       throw new PropSignalError(429, "This market was checked recently. Wait 15 minutes.");
     const count = (await c.query("SELECT count(*)::int AS n FROM port_propsignal_markets")).rows[0].n;
     if (!existing && count >= 5) throw new PropSignalError(409, "Five markets are already saved.");
-    const snapshot = await collectMarket(m);
+    const oauth = await oauthStatus();
+    const reader = oauth.connected ? await marketReader() : request;
+    const snapshot = await collectMarket(m, reader);
     if (existing) {
       const prior = decryptRecord(existing.payload, "propsignal:" + key) as Snapshot;
       snapshot.links = Object.fromEntries(Object.entries(prior.links ?? {}).filter(([id]) => snapshot.properties.some(p => String(p.id) === id)));
@@ -181,7 +184,8 @@ export async function dashboard() {
   const rows = (await pool.query("SELECT market_key,payload FROM port_propsignal_markets ORDER BY checked_at DESC LIMIT 5")).rows;
   const snapshots = rows.map(row => decryptRecord(row.payload, "propsignal:" + row.market_key) as Snapshot);
   const [buyers, parcels] = await Promise.all([buyersForReview(), savedParcels([...new Set(snapshots.map(s => s.market.state))])]);
-  return { configured: configured(), polling: process.env.PORT_PROPSIGNAL_POLL === "true",
+  const oauth = await oauthStatus();
+  return { configured: configured() || oauth.connected, oauth, polling: process.env.PORT_PROPSIGNAL_POLL === "true",
     markets: snapshots.map(s => {
       const options = parcels.filter(p => p.state === s.market.state && parcelFacts(p).town.toLowerCase() === s.market.city.toLowerCase());
       return { ...s, parcelOptions: options.map(parcelOption),
@@ -217,7 +221,8 @@ export async function linkParcel(m: Market, propertyId: unknown, parcelId: unkno
 }
 let polling = false;
 export async function pollMarkets() {
-  if (polling || !configured() || process.env.PORT_PROPSIGNAL_POLL !== "true") return;
+  if (polling || process.env.PORT_PROPSIGNAL_POLL !== "true") return;
+  if (!configured() && !(await oauthStatus()).connected) return;
   polling = true;
   try {
     const rows = (await pool.query("SELECT market_key,payload FROM port_propsignal_markets WHERE checked_at < now() - interval '24 hours' ORDER BY checked_at LIMIT 5")).rows;

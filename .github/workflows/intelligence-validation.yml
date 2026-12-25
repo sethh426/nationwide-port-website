@@ -39,7 +39,7 @@ jobs:
         env:
           PGPASSWORD: test-only-password
         run: |
-          for migration in netlify/database/migrations/*/migration.sql server/auth.sql server/inquiries.sql server/lead-management.sql server/parcel-candidates.sql server/propsignal.sql; do
+          for migration in netlify/database/migrations/*/migration.sql server/auth.sql server/inquiries.sql server/lead-management.sql server/parcel-candidates.sql server/propsignal.sql server/propsignal-oauth.sql; do
             psql -h localhost -U port_test -d port_test -v ON_ERROR_STOP=1 -f "$migration"
           done
       - run: pnpm run build
