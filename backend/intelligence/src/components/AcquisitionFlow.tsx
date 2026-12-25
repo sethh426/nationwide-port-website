@@ -177,11 +177,7 @@ export function AcquisitionFlow({
   }
   useEffect(() => {
     void run(() => load());
-    const hide = () => {
-      if (document.hidden) close();
-    };
-    document.addEventListener("visibilitychange", hide);
-    return () => document.removeEventListener("visibilitychange", hide);
+    // The workspace covers private content while backgrounded and rechecks the session on return.
   }, []);
   async function open(row: Pair, keepResearch = false) {
     setPairReview(undefined);
