@@ -45,6 +45,24 @@ jobs:
           for label, path in [("prepared", "/opt/port-releases/" + commit), ("prepared-prefixed", "/opt/port-releases/release." + commit), ("approved", "/opt/port-releases/approved/" + commit)]:
               result = run(["sudo", "-n", "test", "-e", path])
               print(label + " commit:", "present" if result.returncode == 0 else "not confirmed")
+          for label, path in [("release directory", "/opt/port-releases"), ("approved directory", "/opt/port-releases/approved"), ("target release", "/opt/port-releases/release." + commit), ("target approval", "/opt/port-releases/approved/" + commit)]:
+              try:
+                  os.stat(path)
+                  print(label + ":", "exists")
+              except FileNotFoundError:
+                  print(label + ":", "missing")
+              except PermissionError:
+                  print(label + ":", "access denied")
+          if match:
+              executable = match.group(1)
+              print("Controller readable:", os.access(executable, os.R_OK))
+              if os.access(executable, os.R_OK):
+                  with open(executable, errors="replace") as source:
+                      lines = source.readlines()
+                  for i, line in enumerate(lines, 1):
+                      tags = [name for name, pattern in patterns.items() if re.search(pattern, line, re.I)]
+                      if tags and re.search(r"exit|raise|return|if|echo|print|require", line):
+                          print("Controller check:", i, ",".join(tags))
           patterns = {
             "permission denied": r"permission denied|EACCES|not permitted",
             "authentication": r"authentication|unauthorized|forbidden|HTTP.?40[13]",
