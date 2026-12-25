@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { test, expect, vi } from "vitest";
+import { today } from "./evidence-policy.js";
 import { randomUUID } from "node:crypto";
 test.skipIf(
   process.env.PORT_INTEGRATION_TEST !== "1" ||
@@ -15,11 +16,12 @@ test.skipIf(
       email = suffix + "@example.invalid";
     const ids = [seller];
     const csv =
-      "name,state,source,email,town,minAcres,maxAcres,budget,demandConfirmed,excludedSections\n" +
+      "name,state,source,email,town,minAcres,maxAcres,budget,demandConfirmed,excludedSections,confirmedOn\n" +
       suffix +
       ",FL,test," +
       email +
-      ",Test,1,2,40000,true,10";
+      ",Test,1,2,40000,true,10," +
+      today();
     const envelope = randomUUID(),
       recipient = "test-" + email;
     const approved = {
@@ -53,9 +55,38 @@ test.skipIf(
       const view = () =>
         pipeline({ action: "board", ids: batch.ids, filter: "Matched" });
       expect((await view()).counts.Matched).toBe(0);
+      const { storageCheck } = await import("./release-health.js");
+      await storageCheck();
+      const card = (await view()).confirmations[0];
+      const pause = {
+        action: "reviewDemand",
+        ...pair,
+        pause: true,
+        revision: card.revision,
+      };
+      expect((await pipeline(pause)).status).toBe("Paused");
+      await expect(pipeline(pause)).rejects.toThrow(/changed/);
+      const paused = (await view()).confirmations[0];
+      const rules = Object.fromEntries(
+        Object.entries(paused.rules).map(([k, v]) => [k, String(v)]),
+      );
+      expect(
+        (
+          await pipeline({
+            ...pause,
+            pause: false,
+            revision: paused.revision,
+            rules,
+            source: "Updated direct confirmation",
+            confirmedOn: today(),
+            confirmed: true,
+          })
+        ).status,
+      ).toBe("Current");
       await pipeline({
         ...pair,
         action: "facts",
+        revision: (await pipeline({ ...pair, action: "detail" })).revision,
         facts: {
           town: "Test",
           state: "FL",
@@ -65,11 +96,45 @@ test.skipIf(
           zip: "",
           offMarket: true,
           owner: true,
+          ownerRecord: "Test Seller",
+          ownerCrossRecord: "test seller",
+          ownerSource: "Assessor",
+          ownerCrossSource: "Recorder",
+          ownerOn: today(),
+          listingSource: "Search record",
+          listingOn: today(),
+          intent: {
+            position: "ready",
+            on: today(),
+            source: "Direct seller message",
+          },
           ask: 3000000,
           costs: 50000,
           source: "test only",
         },
       });
+      const detail = await pipeline({ ...pair, action: "detail" });
+      const bad = { ...pair, action: "facts", revision: detail.revision };
+      await expect(
+        pipeline({ ...bad, revision: "stale", facts: detail.facts }),
+      ).rejects.toThrow(/changed/);
+      expect(
+        (
+          await pipeline({
+            action: "board",
+            filter: "Priority",
+            ids: batch.ids,
+          })
+        ).matches.some((row: any) => row.seller === seller),
+      ).toBe(true);
+      for (const patch of [
+        { ownerCrossRecord: "Other Seller" },
+        { ownerCrossSource: "Assessor" },
+        { listingOn: "2001-01-01" },
+      ])
+        await expect(
+          pipeline({ ...bad, facts: { ...detail.facts, ...patch } }),
+        ).rejects.toThrow();
       await pipeline({
         ...pair,
         action: "qualify",
@@ -116,7 +181,13 @@ test.skipIf(
           state: "FL",
         },
       };
+      vi.stubEnv("PORT_APIFY_BUDGET_CENTS", "0");
+      await expect(pipeline(lookup)).rejects.toThrow(/budget/);
+      expect(starts).toBe(0);
+      vi.stubEnv("PORT_APIFY_BUDGET_CENTS", "5");
       const job = await pipeline(lookup);
+      await expect(pipeline(lookup)).rejects.toThrow(/limit/);
+      vi.stubEnv("PORT_APIFY_BUDGET_CENTS", "450");
       expect((await pipeline({ action: "poll", id: job.id })).status).toBe(
         "SUCCEEDED",
       );
@@ -125,11 +196,28 @@ test.skipIf(
       expect(
         (await pipeline({ ...pair, action: "detail" })).jobs[0].clean,
       ).toBe(true);
+      await expect(
+        pipeline({
+          ...pair,
+          action: "contact",
+          phone: "",
+          email: recipient,
+          crossEmail: recipient,
+          verifiedOn: today(),
+          verified: true,
+          source: "Record",
+          crossSource: "Record",
+          doNotContact: false,
+        }),
+      ).rejects.toThrow();
       await pipeline({
         ...pair,
         action: "contact",
         phone: "",
         email: recipient,
+        crossEmail: recipient,
+        crossSource: "Other evidence",
+        verifiedOn: today(),
         verified: true,
         doNotContact: false,
         source: "test",
@@ -231,9 +319,10 @@ test.skipIf(
       apn = name.slice(0, 28),
       ids: string[] = [];
     const csv =
-      "name,source,state,zip,flCounty,section,excludedSections,demandConfirmed,budget\n" +
+      "name,source,state,zip,flCounty,section,excludedSections,demandConfirmed,budget,confirmedOn\n" +
       name +
-      ",Test,FL,33935,36,3|9,10,true,20000";
+      ",Test,FL,33935,36,3|9,10,true,20000," +
+      today();
     const attributes = {
       OBJECTID: 8,
       PARCEL_ID: apn,
@@ -264,6 +353,9 @@ test.skipIf(
         index = 0;
       const scan = {
         action: "discover",
+        searchConsent: true,
+        revision: (await pipeline({ action: "board", ids: [buyer] }))
+          .confirmations[0].revision,
         buyer,
         index,
         cursor: { start: 1, end: 10 },
@@ -272,6 +364,10 @@ test.skipIf(
       vi.stubEnv("PORT_ENABLE_FL_DISCOVERY", "false");
       await expect(pipeline(scan)).rejects.toThrow();
       vi.stubEnv("PORT_ENABLE_FL_DISCOVERY", "true");
+      await expect(
+        pipeline({ ...scan, searchConsent: false }),
+      ).rejects.toThrow();
+      await expect(pipeline({ ...scan, revision: "old" })).rejects.toThrow();
       expect(controlled).not.toHaveBeenCalled();
       expect(await pipeline(scan)).toMatchObject({
         added: 1,
@@ -293,6 +389,17 @@ test.skipIf(
       ids.push(id);
       expect(await researchCandidateOwner(id)).toBeNull();
       await expect(createSellerProspect(id)).rejects.toThrow();
+      // A manually saved parcel must have the same protection as an imported one.
+      await pool.query(
+        "UPDATE port_parcel_candidates SET evidence=evidence-'origin' WHERE id=$1",
+        [id],
+      );
+      expect(await researchCandidateOwner(id)).toBeNull();
+      await expect(createSellerProspect(id)).rejects.toThrow(/listing/);
+      await pool.query(
+        "UPDATE port_parcel_candidates SET evidence=evidence || jsonb_build_object('origin','buyer_search') WHERE id=$1",
+        [id],
+      );
       const research = {
         action: "research",
         buyer,
@@ -301,10 +408,12 @@ test.skipIf(
         revision: checks[0].revision,
         offMarket: true,
         source: "isolated listing check",
+        listingOn: today(),
       };
       for (const invalid of [
         { offMarket: false },
         { source: " " },
+        { listingOn: "2001-01-01" },
         { revision: "old" },
         { index: 3 },
       ])
@@ -342,6 +451,12 @@ test.skipIf(
       });
       expect(detail.result.status).toBe("Review");
       expect(detail.result.needs).toContain("Verify ownership");
+      expect(detail.result.opportunity.interest).toBe("Unconfirmed");
+      expect(
+        (
+          await pipeline({ action: "board", ids: [buyer], filter: "Priority" })
+        ).matches.some((x: any) => x.seller === id),
+      ).toBe(false);
       const saved = (
         await pool.query("SELECT payload FROM port_inquiries WHERE id=$1", [id])
       ).rows[0].payload;

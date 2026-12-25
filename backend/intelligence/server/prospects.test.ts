@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { today } from "./evidence-policy.js";
 import { expect, it, vi } from "vitest";
 vi.mock("../db/index.js", () => ({ pool: {} }));
 import { floridaBounds, searchFlorida, searchable } from "./florida-search.js";
@@ -9,7 +10,7 @@ import { screenBuyer } from "./buyer-intelligence.js";
 
 const csv =
   "name,state,source,zip,flCounty,section,excludedSections,demandConfirmed,minAcres,maxAcres,budget,strictBudget\nTest,FL,fixture,33935,36,2|Unit 3|6|8|9,10,true,0.23,0.32,20000,true";
-const b = parseBuyers(csv)[0];
+const b = { ...parseBuyers(csv)[0], confirmedOn: today() };
 const row = {
   OBJECTID: 3,
   PARCEL_ID: "test",

@@ -23,6 +23,17 @@ export interface Subject {
   acres: number;
   asOf: string;
 }
+// Reject calendar rollovers instead of letting Date.parse turn February 30 into March.
+function saleTime(v: string) {
+  if (!/^\d{4}-\d{2}(?:-\d{2}(?:T.*)?)?$/.test(v)) return NaN;
+  const day = v.length === 7 ? v + "-01" : v.slice(0, 10);
+  if (
+    !Number.isFinite(Date.parse(day)) ||
+    new Date(day).toISOString().slice(0, 10) !== day
+  )
+    return NaN;
+  return Date.parse(v);
+}
 function https(s: string) {
   try {
     const u = new URL(s);
@@ -82,15 +93,17 @@ export function valueLand(subject: Subject, sales: readonly LandSale[]) {
   const rejected: { transactionId: string; reason: string }[] = [];
   const groups = new Map<string, LandSale[]>();
   for (const s of sales) {
-    const g = groups.get(s.transactionId) || [];
+    const id = s.transactionId.trim().toUpperCase();
+    const g = groups.get(id) || [];
     g.push(s);
-    groups.set(s.transactionId, g);
+    groups.set(id, g);
   }
   const accepted: LandSale[] = [];
-  for (const [id, group] of groups) {
-    const s = group[0];
-    const sold = Date.parse(s.soldAt),
-      retrieved = Date.parse(s.retrievedAt);
+  for (const group of groups.values()) {
+    const s = group[0],
+      id = s.transactionId;
+    const sold = saleTime(s.soldAt),
+      retrieved = saleTime(s.retrievedAt);
     let reason = "";
     if (
       !id.trim() ||
@@ -99,7 +112,8 @@ export function valueLand(subject: Subject, sales: readonly LandSale[]) {
     )
       reason = "missing or conflicting transaction identity";
     else if (
-      s.parcelId === subject.parcelId ||
+      s.parcelId.trim().toUpperCase() ===
+        subject.parcelId.trim().toUpperCase() ||
       s.marketId !== subject.marketId ||
       s.useClass !== subject.useClass
     )
@@ -151,12 +165,13 @@ export function valueLand(subject: Subject, sales: readonly LandSale[]) {
       Date.parse(b.soldAt) - Date.parse(a.soldAt) ||
       a.transactionId.localeCompare(b.transactionId),
   )) {
-    if (byParcel.has(s.parcelId))
+    const key = s.parcelId.trim().toUpperCase();
+    if (byParcel.has(key))
       rejected.push({
         transactionId: s.transactionId,
         reason: "repeat parcel",
       });
-    else byParcel.set(s.parcelId, s);
+    else byParcel.set(key, s);
   }
   const comps = [...byParcel.values()];
   const lot = subject.basis === "similar_lot";

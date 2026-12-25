@@ -1,3 +1,5 @@
+import { Opportunity, SellerEvidence } from "./Opportunity";
+import { BuyerReview } from "./BuyerReview";
 import { ParcelWorkbench } from "./ParcelWorkbench";
 import React, { useState, useEffect, useRef } from "react";
 import "./acquisition.css";
@@ -9,6 +11,7 @@ type Pair = {
   name: string;
   buyerName: string;
   property: string;
+  opportunity?: React.ComponentProps<typeof Opportunity>["item"];
   reasons: string[];
   needs: string[];
   reject: string[];
@@ -40,7 +43,17 @@ function Fields({
             autoComplete="off"
             defaultValue={defaults[k] ?? ""}
             type={
-              k === "closingDate" ? "date" : k === "email" ? "email" : "text"
+              [
+                "closingDate",
+                "ownerOn",
+                "listingOn",
+                "verifiedOn",
+                "intentOn",
+              ].includes(k)
+                ? "date"
+                : k === "email"
+                  ? "email"
+                  : "text"
             }
             required={required.includes(k)}
           />
@@ -94,7 +107,7 @@ export function AcquisitionFlow({
   const [scope, setScope] = useState({
     ids: [] as string[],
     all: true,
-    filter: "Matched",
+    filter: "Priority",
     page: 0,
   });
   const [parcelMode, setParcelMode] = useState(false);
@@ -216,7 +229,8 @@ export function AcquisitionFlow({
                 CSV · up to 100 rows · USD · one area per row. Use true or false
                 for flags. Use | between allowed or excluded units. For Florida
                 discovery include zip and flCounty (two-digit DOR code). Leave
-                unknown amounts blank.
+                unknown amounts blank. Record direct confirmations in
+                confirmedOn (YYYY-MM-DD). Undated demand stays on hold.
               </p>
               <a
                 download="PORT-buyers.csv"
@@ -260,7 +274,7 @@ export function AcquisitionFlow({
                         await load({
                           ids: r.ids,
                           all: false,
-                          filter: "Matched",
+                          filter: "Priority",
                           page: 0,
                         });
                         msg(
@@ -289,7 +303,8 @@ export function AcquisitionFlow({
               </button>
               {provider && (
                 <p>
-                  {provider.auth} · ${dollars(provider.reservedCents)} of $4.50
+                  {provider.auth} · ${dollars(provider.reservedCents)} of $
+                  {dollars(provider.limitCents)}
                   reserved ·{" "}
                   {provider.sources.join(", ") || "No approved sources"}
                 </p>
@@ -330,6 +345,18 @@ export function AcquisitionFlow({
                 ))}
               </select>
             </label>
+            <BuyerReview
+              rows={board.confirmations ?? []}
+              save={(values) =>
+                void run(async () => {
+                  await call("reviewDemand", values);
+                  await load({ ...scope, page: 0 });
+                  msg(
+                    "Buyer rules updated. Parcel and seller matches rechecked.",
+                  );
+                })
+              }
+            />
             <nav aria-label="Acquisition views" className="parcel-switch">
               <button
                 aria-pressed={parcelMode}
@@ -346,7 +373,11 @@ export function AcquisitionFlow({
             </nav>
             {parcelMode ? (
               <ParcelWorkbench
-                key={JSON.stringify([scope.ids, scope.all])}
+                key={JSON.stringify([
+                  scope.ids,
+                  scope.all,
+                  board.confirmations?.map((x: any) => x.revision),
+                ])}
                 call={call}
                 scope={scope}
                 onUnauthorized={onUnauthorized}
@@ -380,10 +411,32 @@ export function AcquisitionFlow({
             ) : (
               <>
                 <p>
-                  {board.sellerCount} eligible seller records · counts are buyer
-                  criteria and seller pairs. A match does not establish intent
-                  to sell.
+                  {board.sellerCount} seller records · counts are buyer and
+                  seller pairs. Priority shows recent seller interest across
+                  Review and Matched. Check the evidence before acting.
                 </p>
+                {board.signals && (
+                  <details>
+                    <summary>Where are willing sellers coming from?</summary>
+                    <p>
+                      All active, unsuppressed seller records. Each record
+                      counts once, even if multiple buyers fit. The last count
+                      uses the selected buyers and current evidence.
+                    </p>
+                    {board.signals.map((r: any) => (
+                      <div key={r.source} className="acq-signal">
+                        <small>
+                          {r.source} · {r.records} records
+                        </small>
+                        <div>
+                          {r.interested} direct positive responses · {r.priced}{" "}
+                          with price and costs · {r.discounted} below the lower
+                          quartile with a buyer match
+                        </div>
+                      </div>
+                    ))}
+                  </details>
+                )}
                 {board.warning && <p role="alert">{board.warning}</p>}
                 <div className="acq-tabs">
                   {Object.entries(board.counts).map(([k, n]) => (
@@ -411,6 +464,7 @@ export function AcquisitionFlow({
                     </small>
                     <h3>{x.name}</h3>
                     <p>{x.property}</p>
+                    <Opportunity item={x.opportunity} />
                     <Reasons item={x} />
                     <button onClick={() => void run(() => open(x))}>
                       Open record
@@ -457,7 +511,19 @@ export function AcquisitionFlow({
               {d.criteria.excludedSections &&
                 "Exclude " + d.criteria.excludedSections}
             </p>
+            <Opportunity item={d.result.opportunity} />
             <Reasons item={d.result} />
+            <SellerEvidence
+              inquiry={d.inquiry}
+              market={d.market}
+              available={d.comparisonEnabled && facts.state === "FL"}
+              compare={() =>
+                execute("compare", {
+                  revision: d.revision,
+                  searchConsent: true,
+                })
+              }
+            />
             {!d.result.reviewed && (
               <p>
                 Before owner lookup or contract preparation, record your
@@ -470,7 +536,15 @@ export function AcquisitionFlow({
                 onSubmit={(e) => {
                   const f = form(e);
                   execute("facts", {
+                    revision: d.revision,
                     facts: {
+                      intent: f.position
+                        ? {
+                            position: f.position,
+                            source: f.intentSource,
+                            on: f.intentOn,
+                          }
+                        : undefined,
                       ...f,
                       acres: Number(f.acres),
                       ask: cents(f.ask),
@@ -484,6 +558,7 @@ export function AcquisitionFlow({
                 <Fields
                   labels={{
                     state: "State code",
+                    flCounty: "Florida DOR county code",
                     town: "Town",
                     zip: "ZIP",
                     section: "Section",
@@ -491,7 +566,15 @@ export function AcquisitionFlow({
                     acres: "Acres",
                     ask: "Seller price USD",
                     costs: "Costs USD",
-                    source: "Evidence and date",
+                    source: "Parcel source and date",
+                    listingSource:
+                      "Listing search or direct confirmation reference",
+                    listingOn: "Off-market check date (7 days)",
+                    ownerRecord: "Recorded owner name",
+                    ownerSource: "First ownership record",
+                    ownerCrossRecord: "Name on independent record",
+                    ownerCrossSource: "Second ownership record",
+                    ownerOn: "Ownership cross-check date (30 days)",
                   }}
                   defaults={{
                     ...facts,
@@ -500,6 +583,33 @@ export function AcquisitionFlow({
                   }}
                   required={["state", "apn", "acres", "source"]}
                 />
+                <label>
+                  Latest direct seller response
+                  <select
+                    name="position"
+                    defaultValue={facts.intent?.position ?? ""}
+                  >
+                    <option value="">Unknown</option>
+                    <option value="open">Open to discussion</option>
+                    <option value="ready">Ready for an offer</option>
+                    <option value="declined">Declined</option>
+                  </select>
+                </label>
+                <Fields
+                  labels={{
+                    intentOn: "Owner response date",
+                    intentSource: "Direct response and price reference",
+                  }}
+                  defaults={{
+                    intentOn: facts.intent?.on,
+                    intentSource: facts.intent?.source,
+                  }}
+                />
+                <p>
+                  Only use a direct response for this parcel and any quoted
+                  price. Leave the price blank if the owner has not quoted one.
+                  Record opt-outs in Contact research.
+                </p>
                 <label>
                   <input
                     name="owner"
@@ -606,7 +716,11 @@ export function AcquisitionFlow({
                   labels={{
                     phone: "Phone",
                     email: "Seller email",
-                    source: "Identity and contact evidence",
+                    source: "First contact source",
+                    crossSource: "Second independent contact source",
+                    crossEmail: "Email on second source",
+                    crossPhone: "Phone on second source",
+                    verifiedOn: "Contact cross-check date (30 days)",
                   }}
                   defaults={d.contact}
                 />

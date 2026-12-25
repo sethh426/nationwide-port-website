@@ -1,3 +1,4 @@
+import { normalize, contactChecked } from "./evidence-policy.js";
 import { randomUUID } from "node:crypto";
 import { pool } from "../db/index.js";
 import { decryptRecord, encryptRecord } from "./encryption.js";
@@ -25,12 +26,19 @@ export const utcMonth =
 const count =
   "SELECT count(*)::int AS n FROM port_lead_activity WHERE action='apify_lookup' AND created_at>=" +
   utcMonth;
+export function monthlyLimit() {
+  const raw = process.env.PORT_APIFY_BUDGET_CENTS ?? "450";
+  return /^\d{1,3}$/.test(raw) ? Math.min(450, Number(raw)) : 0;
+}
+export function ownerIdentity(o: Owner) {
+  return [o.firstName, o.lastName, o.city, o.state].map(normalize).join("|");
+}
 export async function provider() {
   return {
     auth: await probe(),
     sources: enabled(),
     reservedCents: 5 * (await pool.query(count)).rows[0].n,
-    limitCents: 450,
+    limitCents: monthlyLimit(),
   };
 }
 export async function reserve(
@@ -39,6 +47,7 @@ export async function reserve(
   source: Source,
   eligible: () => Promise<boolean>,
 ) {
+  if (monthlyLimit() < 5) throw new Hold("Paid research disabled by budget");
   if (!enabled().includes(source) || (await probe()) !== "Authenticated")
     throw new Hold("Check Apify access and source approval");
   inputFor(source, owner);
@@ -48,9 +57,8 @@ export async function reserve(
   try {
     await c.query("BEGIN");
     await c.query("SELECT pg_advisory_xact_lock(7721917)");
-    if ((await c.query(count)).rows[0].n >= 90)
+    if ((await c.query(count)).rows[0].n * 5 + 5 > monthlyLimit())
       throw new Hold("Monthly reservation limit reached");
-    if (!(await eligible())) throw new Hold("Seller requires review");
     const row = (
       await c.query(
         "SELECT lead_status,management_payload FROM port_inquiries WHERE id=$1 AND role='landowner' FOR UPDATE",
@@ -64,10 +72,12 @@ export async function reserve(
       !row ||
       !["qualified", "matched"].includes(row.lead_status) ||
       m.contact?.phone ||
+      contactChecked(m.contact) ||
       m.contact?.doNotContact ||
       m.lastOutreach
     )
       throw new Hold("Existing contact or excluded seller");
+    if (!(await eligible())) throw new Hold("Seller requires review");
     const recent = (
       await c.query(
         "SELECT id,payload,inquiry_id FROM port_lead_activity WHERE action='apify_lookup' AND created_at>now()-interval '30 days'",
@@ -77,9 +87,8 @@ export async function reserve(
       const prev = decryptRecord(r.payload, "activity:" + r.id) as Job;
       if (
         (r.inquiry_id === seller ||
-          JSON.stringify(prev.owner).toLowerCase() ===
-            JSON.stringify(owner).toLowerCase()) &&
-        (prev.source === source || !prev.clean)
+          ownerIdentity(prev.owner) === ownerIdentity(owner)) &&
+        (prev.source === source || !prev.clean || !!prev.numbers?.length)
       )
         throw new Hold("Check existing research before another lookup");
     }

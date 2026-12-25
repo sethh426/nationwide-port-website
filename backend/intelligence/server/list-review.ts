@@ -1,3 +1,4 @@
+import {contactChecked} from "./evidence-policy.js";
 import { decryptRecord } from "./encryption.js";
 
 type Row = {
@@ -104,7 +105,7 @@ export function reviewList(rows: Row[], history: Activity[] = []) {
       ending: phone.slice(-4),
       stage: !phone
         ? "Needs phone research"
-        : contact?.verified && contact.source?.trim()
+        : contactChecked(contact)
           ? "Needs calling review"
           : "Check identity",
     });

@@ -1,3 +1,4 @@
+import {listingChecked} from "./evidence-policy.js";
 import {toPropertyData} from "./property-data-contract.js";
 import {probeFlorida} from "./florida-query.js";
 import {encryptRecord} from "./encryption.js";
@@ -24,10 +25,11 @@ export async function listParcelCandidates(){
  return result.rows.map(row=>({...row,propertyData:toPropertyData(row)}));
 }
 
-export async function researchCandidateOwner(id:string,listingReviewed=false){
+export async function researchCandidateOwner(id:string,proof?:{listingOn:string;source:string}){
  if(!/^[a-f0-9-]{36}$/i.test(id))throw new CandidateInputError("Invalid candidate");
- const result=await pool.query("SELECT state,jurisdiction_id,assessment_id,evidence->>'origin' AS origin,evidence->>'listedAt' AS listed FROM port_parcel_candidates WHERE id=$1 AND status NOT IN ('archived','rejected')",[id]);
- const candidate=result.rows[0];if(!candidate || candidate.listed || (candidate.origin==="buyer_search" && !listingReviewed))return null;
+ if(!proof||!listingChecked({listingSource:proof.source,listingOn:proof.listingOn}))return null;
+ const result=await pool.query("SELECT state,jurisdiction_id,assessment_id,evidence->>'listedAt' AS listed FROM port_parcel_candidates WHERE id=$1 AND status NOT IN ('archived','rejected')",[id]);
+ const candidate=result.rows[0];if(!candidate || candidate.listed)return null;
  if(candidate.state==="FL"){
  if(process.env.PORT_ENABLE_FL_DISCOVERY!=="true")throw Error("Source disabled");
  const result=await probeFlorida(fetch,0,Number(candidate.jurisdiction_id),candidate.assessment_id,true);const r=result.records[0];if(!r)return null;
@@ -41,15 +43,16 @@ export async function researchCandidateOwner(id:string,listingReviewed=false){
  return {owner:record.assessorOwner,assessmentYear:record.assessmentFiscalYear,deedBook:record.deedBook,deedPage:record.deedPage,registeredLandId:record.registeredLandId,ownershipVerified:false};
 }
 
-export async function createSellerProspect(id:string,listingCheck?:{source:string;checked:string;buyer:string;index:number;revision:string},expectedEvidence?:object){
+export async function createSellerProspect(id:string,listingCheck?:{source:string;listingOn:string;checked:string;buyer:string;index:number;revision:string},expectedEvidence?:object){
  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))throw new CandidateInputError("Invalid candidate");
  const candidate=(await pool.query("SELECT id,state,jurisdiction_id,assessment_id,evidence FROM port_parcel_candidates WHERE id=$1 AND state IN ('MA','FL') AND status NOT IN ('archived','rejected')",[id])).rows[0];
  if(!candidate)return null;
- if(listingCheck && JSON.stringify(candidate.evidence)!==JSON.stringify(expectedEvidence))
+ if(!listingCheck||!listingChecked({listingSource:listingCheck.source,listingOn:listingCheck.listingOn}))throw new CandidateInputError("Check listing status in acquisitions");
+ if(JSON.stringify(candidate.evidence)!==JSON.stringify(expectedEvidence))
    throw new CandidateInputError("Parcel record changed");
  const existing=await pool.query("SELECT id FROM port_inquiries WHERE id=$1",[id]);
  if(existing.rowCount)return {id,duplicate:true};
- const evidence=await researchCandidateOwner(id,!!listingCheck);
+ const evidence=await researchCandidateOwner(id,listingCheck);
  if(!evidence||evidence.owner.status!=="reported")throw new CandidateInputError("Owner evidence unavailable");
  const property=[candidate.evidence.record.siteAddress?.value,candidate.evidence.jurisdiction.town?.value,candidate.state==="FL"?"DOR county "+candidate.jurisdiction_id+" parcel "+candidate.assessment_id:null,candidate.state].filter(Boolean).join(", ");
  const payload={listingCheck,name:evidence.owner.value,email:"",property,details:"Origin: Assessor research (not an inbound inquiry)\nContact: Not verified\nSeller interest: Unknown\nNext action: Verify current title and lawful contact channel",origin:"parcel_research",parcelCandidateId:id,ownershipEvidence:evidence};

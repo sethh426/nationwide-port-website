@@ -1,3 +1,4 @@
+import {contactChecked} from "./evidence-policy.js";
 import { randomUUID } from "node:crypto";
 import { pool } from "../db/index.js";
 import { encryptRecord, decryptRecord } from "./encryption.js";
@@ -123,7 +124,14 @@ export function validateSellerContact(input:unknown){
  if(typeof v.phone!=="string"||v.phone.length>32||typeof v.email!=="string"||v.email.length>254||typeof v.source!=="string"||v.source.length>1000||typeof v.verified!=="boolean"||typeof v.doNotContact!=="boolean")throw new LeadInputError("Invalid contact");
  const phone=v.phone.replace(/[ ()-]/g,""),email=v.email.trim(),source=v.source.trim();
  if(phone&&!/^\+?\d{7,15}$/.test(phone)||email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||v.verified&&(!source||(!phone&&!email)))throw new LeadInputError("Invalid contact evidence");
- return {id:v.id,phone,email,source,verified:v.verified,doNotContact:v.doNotContact};
+ const contact={id:v.id,phone,email,source,verified:v.verified,doNotContact:v.doNotContact};
+ if(!v.verified||v.doNotContact)return contact;
+ const proof={...contact,crossSource:typeof v.crossSource==="string"?v.crossSource.trim():"",
+   verifiedOn:typeof v.verifiedOn==="string"?v.verifiedOn:"",
+   crossPhone:phone&&typeof v.crossPhone==="string"?v.crossPhone:"",
+   crossEmail:email&&typeof v.crossEmail==="string"?v.crossEmail:""};
+ if(!contactChecked(proof))throw new LeadInputError("Independently corroborate each contact channel");
+ return proof;
 }
 export async function updateSellerContact(input:unknown){
  const {id,...contact}=validateSellerContact(input);

@@ -83,3 +83,12 @@
   outline: 2px solid #a3efd6;
   outline-offset: 3px;
 }
+.acq-signal {
+  border-left: 3px solid #87e4cc;
+  padding: 10px 14px;
+  margin: 14px 0;
+  background: #17292c;
+  line-height: 1.5;
+}
+.acq-signal p { margin: 4px 0; }
+.acq-signal b { white-space: nowrap; }

@@ -1,3 +1,15 @@
-# Release smoke test
+# Private API and admin release checks
 
-Documentation-only release to exercise verified artifact retrieval and isolated preparation. No application or database changes. Activation remains gated until the VPS preparation test passes.
+Use the [private release policy](PRIVATE-RELEASE-POLICY.md) for artifact approval, independent digest verification, isolated preparation, backups, schema compatibility and permissions. The guard runs after those steps. It does not deploy the public site, install dependencies, migrate data or grant its own approval.
+
+## Staging prerequisites
+
+1. Use a reviewed root-owned installation of `guard-private-release.py` outside any writable checkout. Never run a downloaded branch as root. Keep the readiness credential in the protected service environment. Supply `PORT_INQUIRY_TOKEN` to the guard there. Never pass it in arguments, output or a workflow log.
+2. Each verified release lives at `/opt/port-releases/<40-character-commit>` with a matching `COMMIT`, `intelligence/server`, installed dependencies, database modules and `intelligence/dist-admin`. Seal the staged tree and its parents against non-root changes. Both releases must support the read-only readiness endpoint and the same database schema. Bootstrap an older installation in a separate approved maintenance step.
+3. The relative link `/opt/port-releases/current` names the active commit. The service path `/opt/port-intelligence` must link to `/opt/port-releases/current/intelligence`. The private web path `/var/www/port-private/private` must link to `/opt/port-releases/current/intelligence/dist-admin`. Verify nginx can read assets and systemd sees the same version. A local TLS request must validate the configured hostname. The API listens on loopback.
+4. Run the installed guard without arguments to check the baseline. An authenticated loopback GET to `/internal/release/ready` checks the booted commit, required columns, encryption round trip and decryption of a recent inquiry when present. The guard checks unauthenticated admin rejection, denial of the internal path over HTTPS, no-store and noindex headers, and exact HTML, entry JS and CSS bytes.
+5. A separate operator approves the exact prepared commit by installing a regular root-owned file `/opt/port-releases/approved/<commit>` containing the commit. A supervised invocation with `--activate <commit>` locks, tests the old release, swaps the shared link, restarts the service and retries the checks. Restart or readiness failure restores the previous link, restarts again and verifies the old release. The guard returns failure even after successful recovery. If recovery also fails, keep activation paused, restore the last verified application link and check the service and release health with an operator. Never roll back live inquiry data automatically.
+
+## Acceptance
+
+Run `python3 -m unittest discover -s tests -p test_release_guard.py -v` for offline drills. They use temporary directories and simulated restarts and HTTP responses. Before enabling automation, exercise a failed release on the actual staging layout, verify the old API and assets, then verify that the public front end and an isolated inquiry still work. Record the commit, date, result and recovery status without secrets. The tests do not attest to VPS installation.

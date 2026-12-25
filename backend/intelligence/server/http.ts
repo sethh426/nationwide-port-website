@@ -1,3 +1,4 @@
+import {releaseHealth} from "./release-health.js";
 import {pipeline} from "./pipeline.js";
 import {Hold,reconcile} from "./lookup.js";
 import {validRequest,reviewAllowed} from "./admin-security.js";
@@ -13,7 +14,7 @@ import {recordOutreach,OutreachInputError} from "./outreach-history.js";
 import {revenueSummary} from "./revenue-summary.js";
 import {saveDeal,updateTransaction,DealInputError} from "./deal-engine.js";
 import {saveBuyer,listBuyerIntelligence,BuyerInputError} from "./buyer-intelligence.js";
-import {saveMassachusettsCandidate,listParcelCandidates,researchCandidateOwner,createSellerProspect,CandidateInputError} from "./parcel-candidates.js";
+import {saveMassachusettsCandidate,listParcelCandidates,CandidateInputError} from "./parcel-candidates.js";
 import { getMunicipalities } from "./massachusetts-crosswalk.js";
 import { queryMassachusetts } from "./massachusetts-query.js";
 import { NATIONAL_COVERAGE } from "./national-coverage.js";
@@ -45,6 +46,10 @@ const server = createServer(async (req, res) => {
   const path = req.url?.split("?")[0];
   const session = (req.headers.cookie || "").split(";").map(x => x.trim()).find(x => x.startsWith(cookie + "="))?.slice(cookie.length + 1) || "";
   try {
+    if (path==="/internal/release/ready" && req.method==="GET"){
+      if (!authorizeInquiry(req.headers.authorization || ""))return reply(401,{error:"Unauthorized"});
+      return reply(200,await releaseHealth());
+    }
     if (path === "/internal/inquiries/health" && req.method === "GET") {
       if (!authorizeInquiry(req.headers.authorization || "")) return reply(401,{error:"Unauthorized"});
       await readOperationalData("status");
@@ -251,17 +256,8 @@ const server = createServer(async (req, res) => {
       try{return reply(200,await saveMassachusettsCandidate(JSON.parse(raw)));}
       catch(error){if(error instanceof CandidateInputError||error instanceof SyntaxError)return reply(400,{error:"Invalid or unavailable parcel"});throw error;}
     }
-    const sellerMatch=path?.match(/^[/]api[/]admin[/]parcel-candidates[/]([a-fA-F0-9-]{36})[/]seller$/);
-    if(sellerMatch&&req.method==="POST"){
-      const key="seller-create";let limit=attempts.get(key);if(!limit||limit.until<Date.now()){limit={count:0,until:Date.now()+60000};attempts.set(key,limit);}if(++limit.count>6)return reply(429,{error:"Try again later"});
-      try{const result=await createSellerProspect(sellerMatch[1]);return result?reply(200,result):reply(404,{error:"Candidate unavailable"});}
-      catch(error){if(error instanceof CandidateInputError)return reply(400,{error:"Owner evidence unavailable"});throw error;}
-    }
-    const ownerMatch=path?.match(/^\/api\/admin\/parcel-candidates\/([a-fA-F0-9-]{36})\/owner$/);
-    if(ownerMatch&&req.method==="GET"){
-      const key="owner-research";let limit=attempts.get(key);if(!limit||limit.until<Date.now()){limit={count:0,until:Date.now()+60000};attempts.set(key,limit);}if(++limit.count>6)return reply(429,{error:"Try again later"});
-      const evidence=await researchCandidateOwner(ownerMatch[1]);return evidence?reply(200,evidence):reply(404,{error:"Assessment unavailable"});
-    }
+    if(/^[/]api[/]admin[/]parcel-candidates[/][a-fA-F0-9-]{36}[/](seller|owner)$/.test(path||""))
+      return reply(409,{error:"Use Find parcels to record a fresh listing check first"});
     if(path === "/api/admin/coverage" && req.method === "GET") return reply(200, {states:NATIONAL_COVERAGE});
     if(path === "/api/admin/inquiries" && req.method === "GET") return reply(200,await listInquiries());
     const match = path?.match(/^\/api\/admin\/(status|properties|buyers|opportunities|revenue|automations)$/);

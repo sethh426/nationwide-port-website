@@ -10,6 +10,7 @@ import { it, expect, vi, afterEach } from "vitest";
 import { ParcelWorkbench } from "./ParcelWorkbench";
 afterEach(cleanup);
 const market = {
+  revision: "criteria",
   buyer: "b",
   index: 0,
   zip: "33935",
@@ -61,7 +62,10 @@ it("scans sequentially, aggregates skipped reasons, and separates owner research
     return data;
   });
   render(<ParcelWorkbench {...props} call={call} />);
-  fireEvent.click(await screen.findByText("Search Florida records"));
+  const search = await screen.findByText("Search Florida records");
+  expect((search as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("checkbox", { name: /Allow sending/ }));
+  fireEvent.click(search);
   await screen.findByText("Search complete");
   expect(calls).toEqual([
     "parcels",
@@ -79,7 +83,10 @@ it("scans sequentially, aggregates skipped reasons, and separates owner research
   fireEvent.change(screen.getByLabelText("Listing source and date checked"), {
     target: { value: "Test check" },
   });
-  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.change(screen.getByLabelText("Checked on"), {
+    target: { value: "2026-01-01" },
+  });
+  fireEvent.click(screen.getByRole("checkbox", { name: /I checked/ }));
   fireEvent.click(screen.getByText("Research owner and open seller record"));
   await waitFor(() => expect(props.onCreated).toHaveBeenCalledWith(row, check));
   expect(call.mock.calls.at(-1)?.[1]).toMatchObject({

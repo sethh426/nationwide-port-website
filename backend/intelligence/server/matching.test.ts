@@ -1,3 +1,4 @@
+import { today } from "./evidence-policy.js";
 import { vi, test, expect } from "vitest";
 vi.mock("../db/index.js", () => ({ pool: {} }));
 vi.mock("./parcel-candidates.js", () => ({ listParcelCandidates: vi.fn() }));
@@ -7,7 +8,7 @@ const header =
 const csv =
   header +
   '\r\n"Example, Test",verified,Sample,FL,0.23,0.32,20000,true,true,10|11';
-const b = parseBuyers(csv)[0];
+const b = { ...parseBuyers(csv)[0], confirmedOn: today() };
 const p = {
   state: "FL",
   apn: "example",

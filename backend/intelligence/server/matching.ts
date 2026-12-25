@@ -1,7 +1,13 @@
+import {
+  dateValid,
+  demandState,
+  today,
+  type Proof,
+} from "./evidence-policy.js";
 import { validateBuyer } from "./buyer-intelligence.js";
 import { Hold } from "./lookup.js";
 export const columns =
-  "name,email,phone,source,state,town,minAcres,maxAcres,budget,demandConfirmed,doNotContact,notes,zip,section,excludedSections,strictBudget,expires,flCounty";
+  "name,email,phone,source,state,town,minAcres,maxAcres,budget,demandConfirmed,doNotContact,notes,zip,section,excludedSections,strictBudget,expires,flCounty,confirmedOn";
 const lower = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 export function parseBuyers(csv: string) {
   if (typeof csv !== "string" || !csv.trim() || csv.length > 30000)
@@ -66,6 +72,10 @@ export function parseBuyers(csv: string) {
         return Number(v[k]);
       };
       if (
+        (v.confirmedOn &&
+          (!dateValid(v.confirmedOn) ||
+            v.confirmedOn > today() ||
+            !flag("demandConfirmed"))) ||
         (v.zip && !/^\d{5}$/.test(v.zip)) ||
         (v.expires &&
           (!/^\d{4}-\d\d-\d\d$/.test(v.expires) ||
@@ -96,6 +106,7 @@ export function parseBuyers(csv: string) {
         excludedSections: v.excludedSections,
         strictBudget: flag("strictBudget"),
         expires: v.expires,
+        ...(v.confirmedOn ? { confirmedOn: v.confirmedOn } : {}),
         ...(v.flCounty ? { flCounty: v.flCounty } : {}),
       };
     } catch {
@@ -104,7 +115,8 @@ export function parseBuyers(csv: string) {
   });
 }
 export type Buyer = ReturnType<typeof parseBuyers>[number];
-export type Facts = {
+export type Facts = Proof & {
+  intent?: import("./opportunities.js").Intent;
   state: string;
   town: string;
   flCounty?: string;
@@ -138,10 +150,11 @@ export function screenPhysical(b: Buyer, p: Facts) {
       else reasons.push(key + " " + actual);
     }
   };
-  if (b.doNotContact) reject.push("Suppressed buyer");
-  if (!b.demandConfirmed) needs.push("Confirm demand");
-  if (b.expires && b.expires < new Date().toISOString().slice(0, 10))
-    reject.push("Expired criteria");
+  const state = demandState(b);
+  if (state === "Suppressed") reject.push("Suppressed buyer");
+  if (state === "Expired") reject.push("Expired criteria");
+  if (state === "Paused" || state === "Reconfirm")
+    needs.push("Reconfirm buyer criteria within 30 days");
   check("State", b.state, p.state);
   check("FL DOR county", b.flCounty ?? "", p.flCounty ?? "");
   check("Town", b.town, p.town);

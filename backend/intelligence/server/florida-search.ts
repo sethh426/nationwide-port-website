@@ -1,3 +1,4 @@
+import { demandState } from "./evidence-policy.js";
 import { floridaFields } from "./florida-fields.js";
 import { FLORIDA_SOURCE } from "./florida-source.js";
 import { reported } from "./parcel-evidence.js";
@@ -45,9 +46,7 @@ async function query(params: Record<string, string>, fetcher: typeof fetch) {
 export function searchable(b: Buyer) {
   return (
     b.state === "FL" &&
-    b.demandConfirmed &&
-    !b.doNotContact &&
-    (!b.expires || b.expires >= new Date().toISOString().slice(0, 10)) &&
+    demandState(b) === "Current" &&
     /^\d{5}$/.test(b.zip) &&
     /^(1[1-9]|[2-6]\d|7[0-7])$/.test(b.flCounty ?? "")
   );

@@ -1,3 +1,4 @@
+import { toPropertyData, normalizedField } from "./property-data-contract.js";
 import { screenPhysical, type Buyer, type Facts } from "./matching.js";
 import { Hold } from "./lookup.js";
 import { fingerprint } from "./dispatch.js";
@@ -15,38 +16,26 @@ type Parcel = {
 export type Saved = Parcel & { id: string };
 export type Demand = { id: string; name: string; boxes: Buyer[] };
 
-function value(field: unknown) {
-  if (!field || typeof field !== "object") return;
-  const f = field as Record<string, unknown>;
-  if (
-    f.status !== "reported" ||
-    typeof f.sourceUrl !== "string" ||
-    !f.sourceUrl.startsWith("https://") ||
-    typeof f.retrievedAt !== "string" ||
-    !Number.isFinite(Date.parse(f.retrievedAt)) ||
-    Date.parse(f.retrievedAt) > Date.now()
-  )
-    return;
-  return f.value;
-}
 function label(field: unknown) {
-  const v = value(field);
-  return typeof v === "string" ? v.trim() : "";
+  const v = normalizedField<string>(field, "string");
+  return v.status === "reported" ? v.value : "";
 }
 export function parcelFacts(p: Parcel): Facts {
-  const r = p.evidence.record ?? {};
-  const acres = value(r.acreage);
+  const record = toPropertyData({
+    ...p,
+    id: "id" in p ? String(p.id) : p.assessment_id,
+  });
   return {
-    state: p.state,
-    ...(p.state === "FL" ? { flCounty: p.jurisdiction_id } : {}),
-    apn: p.assessment_id,
-    town: label(p.evidence.jurisdiction?.town) || label(r.municipality),
-    zip: label(r.zip),
-    section: label(r.section),
-    acres:
-      typeof acres === "number" && Number.isFinite(acres) && acres > 0
-        ? acres
-        : null,
+    state: record.state,
+    ...(record.state === "FL" ? { flCounty: record.jurisdictionId } : {}),
+    apn: record.assessmentId,
+    town:
+      record.municipality.status === "reported"
+        ? record.municipality.value
+        : "",
+    zip: record.zip.status === "reported" ? record.zip.value : "",
+    section: record.section.status === "reported" ? record.section.value : "",
+    acres: record.acreage.status === "reported" ? record.acreage.value : null,
     source: "",
     checked: "",
     owner: false,

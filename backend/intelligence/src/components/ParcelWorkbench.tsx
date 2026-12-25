@@ -4,6 +4,7 @@ import { ParcelQualificationReview } from "./ParcelQualificationReview";
 import "./parcel-workbench.css";
 
 type Market = {
+  revision: string;
   buyer: string;
   index: number;
   name: string;
@@ -60,6 +61,7 @@ export function ParcelWorkbench({
   const [queue, setQueue] = useState<Queue>(),
     [filter, setFilter] = useState("Check listing"),
     [page, setPage] = useState(0);
+  const [consent, allow] = useState("");
   const [market, setMarket] = useState(0),
     [report, setReport] = useState(empty),
     [cursor, setCursor] = useState<Cursor | null>(),
@@ -136,9 +138,14 @@ export function ParcelWorkbench({
     });
   }
   function search() {
-    if (!target) return;
+    if (!target || consent !== target.revision) return;
     void run(async (signal) => {
-      const args = { buyer: target.buyer, index: target.index };
+      const args = {
+        buyer: target.buyer,
+        index: target.index,
+        revision: target.revision,
+        searchConsent: true,
+      };
       paused.current = false;
       let next: Cursor | null = cursor ?? (await call("bounds", args, signal));
       if (cursor === null) setReport(empty);
@@ -200,6 +207,7 @@ export function ParcelWorkbench({
                 disabled={busy}
                 value={market}
                 onChange={(e) => {
+                  allow("");
                   setMarket(Number(e.target.value));
                   setReport(empty);
                   setCursor(undefined);
@@ -232,8 +240,22 @@ export function ParcelWorkbench({
               Save parcels that fit the location and acreage rules. Each search
               checks up to 10 batches. Owner and listing checks are separate.
             </p>
+            <label>
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={consent === target.revision}
+                onChange={(e) => allow(e.target.checked ? target.revision : "")}
+              />{" "}
+              Allow sending this county and ZIP to Florida’s ArcGIS parcel
+              service.
+            </label>
             <div className="parcel-toolbar">
-              <button className="parcel-start" disabled={busy} onClick={search}>
+              <button
+                className="parcel-start"
+                disabled={busy || consent !== target.revision}
+                onClick={search}
+              >
                 {cursor === null
                   ? "Scan again"
                   : cursor
@@ -445,6 +467,7 @@ export function ParcelWorkbench({
                         index: check.index,
                         revision: check.revision,
                         source: data.get("source"),
+                        listingOn: data.get("listingOn"),
                         offMarket: data.has("offMarket"),
                       },
                       signal,
@@ -476,8 +499,12 @@ export function ParcelWorkbench({
                   />
                 </label>
                 <label>
+                  Checked on
+                  <input name="listingOn" type="date" required />
+                </label>
+                <label>
                   <input type="checkbox" name="offMarket" required /> I checked
-                  this parcel today and verified it is off market.
+                  this parcel and verified it is off market.
                 </label>
                 <button disabled={busy}>
                   Research owner and open seller record

@@ -1,3 +1,4 @@
+import {demandState} from "./evidence-policy.js";
 import {randomUUID} from "node:crypto";
 import {pool} from "../db/index.js";
 import {encryptRecord,decryptRecord} from "./encryption.js";
@@ -32,10 +33,10 @@ export function screenBuyer(b:ReturnType<typeof validateBuyer>,p:any){
  if(b.town&&(!town||town.toLowerCase()!==b.town.toLowerCase()))return null;
  const acres=p.evidence?.record?.acreage?.value;
  if(typeof acres==="number"&&((b.minAcres!==null&&acres<b.minAcres)||(b.maxAcres!==null&&acres>b.maxAcres)))return null;
- return {parcelId:p.id,property:[p.evidence?.record?.siteAddress?.value,town,p.state].filter(Boolean).join(", "),acres:typeof acres==="number"?acres:null,acreageChecked:typeof acres==="number",budgetChecked:false,buildabilityVerified:false,demandConfirmed:b.demandConfirmed};
+ return {parcelId:p.id,property:[p.evidence?.record?.siteAddress?.value,town,p.state].filter(Boolean).join(", "),acres:typeof acres==="number"?acres:null,acreageChecked:typeof acres==="number",budgetChecked:false,buildabilityVerified:false,demandConfirmed:demandState(b)==="Current"};
 }
 export async function listBuyerIntelligence(){
  const rows=(await pool.query("SELECT id,payload,management_payload,lead_status FROM port_inquiries WHERE role='builder' AND lead_status NOT IN ('archived','disqualified','converted') ORDER BY created_at DESC LIMIT 100")).rows;
  const parcels=await listParcelCandidates();
- return rows.map(r=>{const p=decryptRecord(r.payload,"inquiry:"+r.id) as any;const management=r.management_payload?decryptRecord(r.management_payload,"management:"+r.id) as any:{};const buyer=p.buyer?{...p.buyer,doNotContact:!!(p.buyer.doNotContact||management.contact?.doNotContact)}:null;return {id:r.id,name:p.name,email:p.email,property:p.property,status:r.lead_status,management,buyer:buyer??null,matches:buyer?parcels.map(x=>screenBuyer(buyer,x)).filter(Boolean):[]};});
+ return rows.map(r=>{const p=decryptRecord(r.payload,"inquiry:"+r.id) as any;const management=r.management_payload?decryptRecord(r.management_payload,"management:"+r.id) as any:{};const buyer=p.buyer?{...p.buyer,doNotContact:!!(p.buyer.doNotContact||management.contact?.doNotContact)}:null;if(buyer)buyer.demandConfirmed=demandState(buyer)==="Current";return {id:r.id,name:p.name,email:p.email,property:p.property,status:r.lead_status,management,buyer:buyer??null,matches:buyer?.demandConfirmed?parcels.map(x=>screenBuyer(buyer,x)).filter(Boolean):[]};});
 }
