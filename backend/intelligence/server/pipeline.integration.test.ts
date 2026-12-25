@@ -495,8 +495,11 @@ test.skipIf(
   async () => {
     const { pool } = await import("../db/index.js");
     const { pipeline } = await import("./pipeline.js");
-    const { createSellerProspect, researchCandidateOwner } =
-      await import("./parcel-candidates.js");
+    const {
+      createSellerProspect,
+      researchCandidateOwner,
+      listParcelCandidates,
+    } = await import("./parcel-candidates.js");
     const { decryptRecord } = await import("./encryption.js");
     const name = randomUUID(),
       apn = name.slice(0, 28),
@@ -610,6 +613,10 @@ test.skipIf(
       await pipeline({ ...research, action: "listed" });
       const held = await pipeline({ ...request, filter: "Listed" });
       expect(held.rows[0].listedAt).toBeTruthy();
+      expect(
+        (await listParcelCandidates()).find((row) => row.id === id)?.evidence
+          .listedAt,
+      ).toBe(held.rows[0].listedAt);
       const original = await pool.query(
         "SELECT evidence FROM port_parcel_candidates WHERE id=$1",
         [id],
