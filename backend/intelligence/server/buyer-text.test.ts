@@ -52,3 +52,10 @@ describe("buyer text intake", () => {
       expect(() => previewBuyerText(text)).toThrow();
   });
 });
+
+
+it("converts square-foot minimums to import-safe acreage without weakening the minimum", () => {
+  const draft = previewBuyerText("Spring Hill: minimum 10,000 sq ft, below $60k.").drafts[0];
+  expect(Number(draft.minAcres)).toBeGreaterThanOrEqual(10000 / 43560);
+  expect(draft.minAcres).toMatch(/^\d+(\.\d{1,5})?$/);
+});
