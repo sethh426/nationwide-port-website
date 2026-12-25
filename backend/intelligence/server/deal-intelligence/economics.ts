@@ -5,6 +5,7 @@ export interface Scenario {
  buyerPriceBasis:"hypothetical"|"written_offer";
  buyerOfferEvidenceId?:string;
  sellerOfferCents:number|null;
+ totalCostsCents?:number|null;
  closingCents:number|null;
  diligenceCents:number|null;
  otherCents:number|null;
@@ -16,10 +17,11 @@ export function economics(s:Scenario){
  if(!s.parcelId.trim()||!s.buyerId.trim())throw Error("Canonical identifiers required");
  if(s.buyerPriceBasis!=="hypothetical"&&s.buyerPriceBasis!=="written_offer")throw Error("Invalid price basis");
  if(s.buyerPriceBasis==="written_offer"&&(!s.buyerOfferEvidenceId?.trim()||s.buyerPriceCents===null))throw Error("Written offer evidence required");
- const amounts=[s.buyerPriceCents,s.sellerOfferCents,s.closingCents,s.diligenceCents,s.otherCents,s.earnestCents,s.targetNetCents,s.reserveCents];
+ if(s.totalCostsCents!==undefined&&[s.closingCents,s.diligenceCents,s.otherCents].some(n=>n!==null))throw Error("Use aggregate or itemized costs, not both");
+ const amounts=[s.totalCostsCents??null,s.buyerPriceCents,s.sellerOfferCents,s.closingCents,s.diligenceCents,s.otherCents,s.earnestCents,s.targetNetCents,s.reserveCents];
  if(amounts.some(n=>n!==null&&(!Number.isSafeInteger(n)||n<0||n>100000000000)))throw Error("Invalid cents");
  const sum=(...n:(number|null)[])=>n.some(v=>v===null)?null:n.reduce<number>((a,v)=>a+(v??0),0);
- const costs=sum(s.closingCents,s.diligenceCents,s.otherCents);
+ const costs=s.totalCostsCents!==undefined?s.totalCostsCents:sum(s.closingCents,s.diligenceCents,s.otherCents);
  const deductions=sum(costs,s.targetNetCents,s.reserveCents);
  const gross=s.buyerPriceCents===null||s.sellerOfferCents===null?null:s.buyerPriceCents-s.sellerOfferCents;
  const net=gross===null||costs===null?null:gross-costs;

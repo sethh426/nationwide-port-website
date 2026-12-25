@@ -55,6 +55,12 @@ import { validateDeal, calculateSpread, saveDeal } from "./deal-engine.js";
 import { updateLead, updateSellerContact } from "./lead-management.js";
 import { manualRecord, researchView, reviewRecord } from "./identity-review.js";
 import { createSellerProspect } from "./parcel-candidates.js";
+import { toPropertyData } from "./property-data-contract.js";
+import { pairEvidence } from "./pair-diligence.js";
+import { reviewSavedParcel } from "./deal-intelligence/saved-parcel-review.js";
+import type { HazardSource } from "./deal-intelligence/hazard-screen.js";
+
+let diligenceBusy = false, lastDiligence = 0;
 
 const read = (r: any) => decryptRecord(r.payload, "inquiry:" + r.id) as any;
 const management = (r: any) =>
@@ -827,6 +833,45 @@ export async function pipeline(v: any): Promise<any> {
   if (!s || !buyer || !Number.isInteger(v.index) || !b)
     throw new Hold("Pair missing or suppressed");
   const result = evaluate(b, s, buyer.id);
+  if (action === "diligence") {
+    if (process.env.PORT_ENABLE_DEAL_REVIEW !== "true")
+      throw new Hold("Diligence review is awaiting activation");
+    if (!s.parcelId || !identity(s.facts) || result.reject.length)
+      throw new Hold("Link an eligible saved parcel before diligence review");
+    if (diligenceBusy || Date.now() - lastDiligence < 3000)
+      throw new Hold("Diligence review busy · retry shortly");
+    const row = (await pool.query(
+      "SELECT id,state,jurisdiction_id,assessment_id,evidence FROM port_parcel_candidates WHERE id=$1 AND status NOT IN ('archived','rejected')",
+      [s.parcelId],
+    )).rows[0];
+    if (!row || row.state !== s.facts.state || row.assessment_id !== s.facts.apn ||
+        String(row.jurisdiction_id) !== String(s.facts.flCounty || s.facts.county) ||
+        row.evidence?.listedAt)
+      throw new Hold("Saved parcel identity changed");
+    const property = toPropertyData(row);
+    const evidence = pairEvidence({
+      parcelId: property.candidateId, buyerId: buyer.id, buyer: b,
+      facts: s.facts, market: currentSales(s), gate: result.gate,
+      reviewed: result.reviewed, reviewId: result.reviewId,
+      activeOffer: result.activeOffer, deal: result.deal,
+    });
+    const enabled = new Set<HazardSource>();
+    if (process.env.PORT_ENABLE_FEMA_SCREEN === "true") enabled.add("flood");
+    if (process.env.PORT_ENABLE_NWI_SCREEN === "true") enabled.add("wetlands");
+    // Bound public-source requests within the admin proxy timeout. Failed
+    // sources remain unknown in the report.
+    const deadline = AbortSignal.timeout(12000);
+    const limited: typeof fetch = (url, init) => fetch(url, {
+      ...init, signal: init?.signal ? AbortSignal.any([deadline, init.signal]) : deadline,
+    });
+    if (diligenceBusy || Date.now() - lastDiligence < 3000)
+      throw new Hold("Diligence review busy · retry shortly");
+    diligenceBusy = true; lastDiligence = Date.now();
+    try {
+      const report = await reviewSavedParcel(property, enabled, limited, evidence);
+      return { status: report.status, report };
+    } finally { diligenceBusy = false; }
+  }
   const last = latest(s, "flow_draft", buyer.id),
     delivery = s.history.find((x) => x.action === "flow_send");
   const research = researchView(s, identity(s.facts), { dnc, addresses });

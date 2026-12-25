@@ -24,3 +24,28 @@ describe("saved parcel review",()=>{
   expect(r.geometryStatus).toBe("unavailable");expect(r.transactionAuthorized).toBe(false);
  });
 });
+it("uses the saved pair's market and financial evidence without clearing unknown diligence", async () => {
+  const now = new Date().toISOString();
+  const source = "https://example.invalid/parcel";
+  const p = { ...property, acreage: { status: "reported" as const, value: 1, sourceUrl: source, retrievedAt: now } };
+  const subject = { parcelId: p.candidateId, marketId: "fixture", useClass: "residential", acres: 1, asOf: now };
+  const sales = Array.from({length: 5}, (_, i) => ({
+    parcelId: "fixture-" + i, transactionId: "sale-" + i, marketId: "fixture", useClass: "residential",
+    soldAt: new Date(Date.now() - 30 * 86400000).toISOString().slice(0,10), retrievedAt: now,
+    priceCents: 4000000 + i * 100000, acres: 1, distanceMiles: 0.5,
+    saleType: "closed" as const, armsLength: true, vacant: true, singleParcel: true, sourceUrl: source,
+  }));
+  const report = await reviewSavedParcel(p, new Set(), async () => response([record]), {
+    market: { subject, sales },
+    scenario: { parcelId: p.candidateId, buyerId: "buyer", buyerPriceCents: 4000000,
+      buyerPriceBasis: "hypothetical", sellerOfferCents: 3000000, totalCostsCents: 100000,
+      closingCents: null, diligenceCents: null, otherCents: null, earnestCents: null,
+      targetNetCents: 200000, reserveCents: 50000 },
+    criteria: null, offerResolved: false,
+  });
+  expect(report.valuation?.range).not.toBeNull();
+  expect(report.acquisition?.financial.base.maximumSellerOfferCents).toBe(3650000);
+  expect(report.status).toBe("research_required");
+  expect(report.transactionAuthorized).toBe(false);
+  expect(report.reasons).toContain("Parcel-specific written offer not resolved");
+});

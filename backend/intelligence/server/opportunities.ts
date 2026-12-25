@@ -9,7 +9,7 @@ import {
   floridaParcel,
   floridaSales,
 } from "./deal-intelligence/florida-market.js";
-import { valueLand } from "./deal-intelligence/valuation.js";
+import { valueLand, type Subject, type LandSale } from "./deal-intelligence/valuation.js";
 import { toPropertyData } from "./property-data-contract.js";
 import { pageCache } from "./page-cache.js";
 import { fingerprint } from "./dispatch.js";
@@ -124,6 +124,8 @@ async function readClosedSales(f: Facts, fetcher: typeof fetch) {
     range: v.range,
     issues: v.issues,
     source: market.audit.sourceUrl,
+    subject: market.subject,
+    verifiedSales: v.comps,
     sales: v.comps.map(
       ({ parcelId, transactionId, soldAt, priceCents, distanceMiles }) => ({
         parcelId,
@@ -135,7 +137,9 @@ async function readClosedSales(f: Facts, fetcher: typeof fetch) {
     ),
   };
 }
-export type ComparableReport = Awaited<ReturnType<typeof readClosedSales>> & {
+export type ComparableReport = Omit<Awaited<ReturnType<typeof readClosedSales>>, "subject" | "verifiedSales"> & {
+  subject?: Subject;
+  verifiedSales?: LandSale[];
   origin?: string;
   rejected?: { transactionId: string; reason: string }[];
 };
