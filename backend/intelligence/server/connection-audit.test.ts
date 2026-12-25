@@ -16,6 +16,7 @@ describe("connection audit", () => {
   it("returns aggregate status without buyer identities or documents", async () => {
     const result = await connectionAudit();
     expect(result.buyers).toMatchObject({ activeBuyerRecords: 1, criteriaRows: 1, matches: 1 });
+    expect(result.huggingface).toMatchObject({ status: "ready", model: "Qwen2.5-0.5B-Instruct" });
     expect(result.apify).toMatchObject({ auth: "Authenticated" });
     expect(JSON.stringify(result)).not.toContain("Private fixture");
     expect(result.docusign).toMatchObject({ templates: { FL: { status: "not_configured" } } });

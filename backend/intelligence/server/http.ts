@@ -98,6 +98,26 @@ const server = createServer(async (req, res) => {
       try{await requireSession(session)}catch{return reply(401,{error:"Unauthorized"})}
       return reply(200,state);
     }
+    if(path==="/api/admin/buyer-text/preview"){
+      if(req.method!=="POST" || req.url!==path)return reply(400,{error:"Use POST without query parameters"});
+      const key="buyer-text:"+createHash("sha256").update(session).digest("hex");
+      let limit=attempts.get(key);
+      if(!limit||limit.until<Date.now()){limit={count:0,until:Date.now()+60000};attempts.set(key,limit);}
+      if(++limit.count>20)return reply(429,{error:"Wait before trying again"});
+      const chunks:Buffer[]=[];let bytes=0;for await(const chunk of req){bytes+=chunk.length;if(bytes>32768)return reply(413,{error:"Text too large"});chunks.push(chunk);}
+      const raw=Buffer.concat(chunks).toString("utf8");
+      try{
+        const {previewBuyerText,BuyerTextError}=await import("./buyer-text.js");
+        try{
+          const result=previewBuyerText(JSON.parse(raw)?.text);
+          try{await requireSession(session)}catch{return reply(401,{error:"Unauthorized"})}
+          return reply(200,result);
+        }catch(e){
+          if(e instanceof BuyerTextError || e instanceof SyntaxError)return reply(400,{error:e instanceof BuyerTextError?e.message:"Invalid text"});
+          throw e;
+        }
+      }catch{ return reply(503,{error:"Buyer tokenizer unavailable. Retry later."}); }
+    }
     if(path==="/api/admin/pipeline"){
       if(req.method!=="POST"||req.url!==path)return reply(400,{error:"Use POST without query parameters"});
       const buffers:Buffer[]=[];let bytes=0;
