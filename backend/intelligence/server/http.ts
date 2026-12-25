@@ -1,4 +1,5 @@
-import {deploymentStatus,releaseHealth} from "./release-health.js";
+import { dashboard as propDashboard, syncMarket, removeMarket, parseMarket, PropSignalError, pollMarkets, linkParcel } from "./propsignal.js";
+import { deploymentStatus,releaseHealth } from "./release-health.js";
 import {pipeline,reviewableSellers} from "./pipeline.js";
 import {Hold,reconcile} from "./lookup.js";
 import {validRequest,reviewAllowed} from "./admin-security.js";
@@ -87,6 +88,28 @@ const server = createServer(async (req, res) => {
       return reply(200, { ok: true });
     }
     try { await requireSession(session); } catch { return reply(401, { error: "Unauthorized" }); }
+    if (path === "/api/admin/propsignal") {
+      if (req.url !== path) return reply(400, { error: "No query parameters accepted" });
+      try {
+        if (req.method === "GET") return reply(200, await propDashboard());
+        if (req.method !== "POST") return reply(405, { error: "Method not allowed" });
+        let raw = "";
+        for await (const chunk of req) {
+          raw += chunk.toString();
+          if (Buffer.byteLength(raw) > 1024) return reply(413, { error: "Request too large" });
+        }
+        const body = JSON.parse(raw);
+        const market = parseMarket(body?.market);
+        if (body?.action === "sync") return reply(200, await syncMarket(market));
+        if (body?.action === "remove") return reply(200, await removeMarket(market));
+        if (body?.action === "link" && body?.reviewed === true) return reply(200, await linkParcel(market, body.propertyId, body.parcelId));
+        return reply(400, { error: "Unknown action" });
+      } catch (error) {
+        if (error instanceof PropSignalError) return reply(error.status, { error: error.message });
+        if (error instanceof SyntaxError) return reply(400, { error: "Invalid JSON" });
+        throw error;
+      }
+    }
     if(req.url==="/api/admin/connections" && req.method==="POST"){
       const { connectionAudit } = await import("./connection-audit.js");
       const report = await connectionAudit();
@@ -304,3 +327,5 @@ server.headersTimeout = 10000;
 server.listen(8788, "127.0.0.1");
 
 setInterval(()=>{void reconcile().catch(()=>console.warn('Lookup reconciliation unavailable'))},60000).unref();
+
+setInterval(() => { void pollMarkets().catch(() => console.warn("PropSignal polling unavailable")); }, 60 * 60000).unref();
