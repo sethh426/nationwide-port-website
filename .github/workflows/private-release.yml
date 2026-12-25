@@ -8,6 +8,7 @@ on:
       - 'deploy/**'
       - '.github/workflows/private-release.yml'
       - '.github/workflows/activate-port-release.yml'
+      - '.github/workflows/activate-port-release.yml'
   pull_request:
     branches: [main]
   workflow_dispatch:
