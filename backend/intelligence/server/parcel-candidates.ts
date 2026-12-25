@@ -24,10 +24,10 @@ export async function listParcelCandidates(){
  return result.rows.map(row=>({...row,propertyData:toPropertyData(row)}));
 }
 
-export async function researchCandidateOwner(id:string){
+export async function researchCandidateOwner(id:string,listingReviewed=false){
  if(!/^[a-f0-9-]{36}$/i.test(id))throw new CandidateInputError("Invalid candidate");
- const result=await pool.query("SELECT state,jurisdiction_id,assessment_id FROM port_parcel_candidates WHERE id=$1",[id]);
- const candidate=result.rows[0];if(!candidate)return null;
+ const result=await pool.query("SELECT state,jurisdiction_id,assessment_id,evidence->>'origin' AS origin,evidence->>'listedAt' AS listed FROM port_parcel_candidates WHERE id=$1 AND status NOT IN ('archived','rejected')",[id]);
+ const candidate=result.rows[0];if(!candidate || candidate.listed || (candidate.origin==="buyer_search" && !listingReviewed))return null;
  if(candidate.state==="FL"){
  if(process.env.PORT_ENABLE_FL_DISCOVERY!=="true")throw Error("Source disabled");
  const result=await probeFlorida(fetch,0,Number(candidate.jurisdiction_id),candidate.assessment_id,true);const r=result.records[0];if(!r)return null;
@@ -41,16 +41,19 @@ export async function researchCandidateOwner(id:string){
  return {owner:record.assessorOwner,assessmentYear:record.assessmentFiscalYear,deedBook:record.deedBook,deedPage:record.deedPage,registeredLandId:record.registeredLandId,ownershipVerified:false};
 }
 
-export async function createSellerProspect(id:string){
+export async function createSellerProspect(id:string,listingCheck?:{source:string;checked:string;buyer:string;index:number;revision:string},expectedEvidence?:object){
  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))throw new CandidateInputError("Invalid candidate");
  const candidate=(await pool.query("SELECT id,state,jurisdiction_id,assessment_id,evidence FROM port_parcel_candidates WHERE id=$1 AND state IN ('MA','FL') AND status NOT IN ('archived','rejected')",[id])).rows[0];
  if(!candidate)return null;
+ if(listingCheck && JSON.stringify(candidate.evidence)!==JSON.stringify(expectedEvidence))
+   throw new CandidateInputError("Parcel record changed");
  const existing=await pool.query("SELECT id FROM port_inquiries WHERE id=$1",[id]);
  if(existing.rowCount)return {id,duplicate:true};
- const evidence=await researchCandidateOwner(id);
+ const evidence=await researchCandidateOwner(id,!!listingCheck);
  if(!evidence||evidence.owner.status!=="reported")throw new CandidateInputError("Owner evidence unavailable");
  const property=[candidate.evidence.record.siteAddress?.value,candidate.evidence.jurisdiction.town?.value,candidate.state==="FL"?"DOR county "+candidate.jurisdiction_id+" parcel "+candidate.assessment_id:null,candidate.state].filter(Boolean).join(", ");
- const payload={name:evidence.owner.value,email:"",property,details:"Origin: Assessor research (not an inbound inquiry)\nContact: Not verified\nSeller interest: Unknown\nNext action: Verify current title and lawful contact channel",origin:"parcel_research",parcelCandidateId:id,ownershipEvidence:evidence};
- const result=await pool.query("INSERT INTO port_inquiries(id,role,payload) VALUES($1,'landowner',$2) ON CONFLICT(id) DO NOTHING RETURNING id",[id,encryptRecord(payload,"inquiry:"+id)]);
+ const payload={listingCheck,name:evidence.owner.value,email:"",property,details:"Origin: Assessor research (not an inbound inquiry)\nContact: Not verified\nSeller interest: Unknown\nNext action: Verify current title and lawful contact channel",origin:"parcel_research",parcelCandidateId:id,ownershipEvidence:evidence};
+ const result=await pool.query("INSERT INTO port_inquiries(id,role,payload) SELECT id,'landowner',$2 FROM port_parcel_candidates WHERE id=$1 AND state=$3 AND jurisdiction_id=$4 AND assessment_id=$5 AND evidence=$6::jsonb AND status NOT IN ('archived','rejected') ON CONFLICT(id) DO NOTHING RETURNING id",[id,encryptRecord(payload,"inquiry:"+id),candidate.state,candidate.jurisdiction_id,candidate.assessment_id,JSON.stringify(candidate.evidence)]);
+ if(!result.rowCount && !(await pool.query("SELECT 1 FROM port_inquiries WHERE id=$1",[id])).rowCount)throw new CandidateInputError("Parcel changed during owner research");
  return {id,duplicate:!result.rowCount};
 }

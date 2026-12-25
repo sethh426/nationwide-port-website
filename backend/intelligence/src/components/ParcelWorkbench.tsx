@@ -1,0 +1,515 @@
+import React, { useEffect, useRef, useState } from "react";
+import type { parcelQueue } from "../../server/prospects";
+import { ParcelQualificationReview } from "./ParcelQualificationReview";
+import "./parcel-workbench.css";
+
+type Market = {
+  buyer: string;
+  index: number;
+  name: string;
+  town: string;
+  zip: string;
+  county: string;
+  min: number | null;
+  max: number | null;
+  section: string;
+  exclude: string;
+};
+type Queue = ReturnType<typeof parcelQueue> & {
+  markets: Market[];
+  enabled: boolean;
+};
+type Row = Queue["rows"][number];
+type Check = Row["checks"][number];
+type Cursor = { start: number; end: number };
+type Tally = {
+  scanned: number;
+  added: number;
+  existing: number;
+  skipped: { reason: string; count: number }[];
+};
+type Batch = Tally & { next: Cursor | null };
+const empty: Tally = { scanned: 0, added: 0, existing: 0, skipped: [] };
+function accumulate(prev: Tally, r: Batch): Tally {
+  const groups = new Map(prev.skipped.map((x) => [x.reason, x.count]));
+  for (const x of r.skipped)
+    groups.set(x.reason, (groups.get(x.reason) ?? 0) + x.count);
+  return {
+    scanned: prev.scanned + r.scanned,
+    added: prev.added + r.added,
+    existing: prev.existing + r.existing,
+    skipped: [...groups]
+      .map(([reason, count]) => ({ reason, count }))
+      .sort((a, b) => b.count - a.count),
+  };
+}
+const number = (n: number) => n.toLocaleString("en-US");
+type Props = {
+  scope: { all: boolean; ids: string[] };
+  call: (action: string, values: object, signal?: AbortSignal) => Promise<any>;
+  onUnauthorized: () => void;
+  onCreated: (row: Row, check: Check) => Promise<void>;
+};
+
+export function ParcelWorkbench({
+  scope,
+  call,
+  onUnauthorized,
+  onCreated,
+}: Props) {
+  const [queue, setQueue] = useState<Queue>(),
+    [filter, setFilter] = useState("Check listing"),
+    [page, setPage] = useState(0);
+  const [market, setMarket] = useState(0),
+    [report, setReport] = useState(empty),
+    [cursor, setCursor] = useState<Cursor | null>(),
+    [busy, setBusy] = useState(false),
+    [message, setMessage] = useState("");
+  const [query, setQuery] = useState("");
+  const controller = useRef<AbortController | null>(null);
+  const paused = useRef(false);
+  const target = queue?.markets[market];
+
+  async function run(task: (signal: AbortSignal) => Promise<void>) {
+    if (controller.current) return;
+    const current = new AbortController();
+    controller.current = current;
+    setBusy(true);
+    setMessage("");
+    try {
+      await task(current.signal);
+    } catch (e) {
+      if (!current.signal.aborted)
+        setMessage(
+          e instanceof Error ? e.message : "Parcel review unavailable",
+        );
+    } finally {
+      if (controller.current === current) {
+        controller.current = null;
+        setBusy(false);
+      }
+    }
+  }
+  async function load(
+    signal: AbortSignal,
+    group = filter,
+    p = page,
+    text = query,
+  ) {
+    const data: Queue = await call(
+      "parcels",
+      { all: scope.all, ids: scope.ids, filter: group, page: p, query: text },
+      signal,
+    );
+    if (signal.aborted) return;
+    setQueue(data);
+    setQuery(text);
+    setFilter(group);
+    setPage(p);
+  }
+  useEffect(() => {
+    void run((signal) => load(signal));
+    return () => {
+      controller.current?.abort();
+      controller.current = null;
+    };
+  }, []);
+
+  function changeListing(row: Row) {
+    const { buyer, index, revision } = row.checks[0];
+    void run(async (signal) => {
+      await call(
+        row.listedAt ? "recheck" : "listed",
+        { id: row.id, buyer, index, revision },
+        signal,
+      );
+      await load(
+        signal,
+        filter,
+        page > 0 && queue?.rows.length === 1 ? page - 1 : page,
+      );
+      setMessage(
+        row.listedAt
+          ? "Returned to review. Listing status is unknown."
+          : "Marked listed. Owner research is on hold.",
+      );
+    });
+  }
+  function search() {
+    if (!target) return;
+    void run(async (signal) => {
+      const args = { buyer: target.buyer, index: target.index };
+      paused.current = false;
+      let next: Cursor | null = cursor ?? (await call("bounds", args, signal));
+      if (cursor === null) setReport(empty);
+      setCursor(next);
+      // No unattended jobs. Each click processes at most ten sequential pages.
+      try {
+        for (
+          let i = 0;
+          next && i < 10 && !paused.current && !signal.aborted;
+          i++
+        ) {
+          const result: Batch = await call(
+            "discover",
+            { ...args, cursor: next },
+            signal,
+          );
+          if (signal.aborted) return;
+          setReport((previous) => accumulate(previous, result));
+          next = result.next;
+          setCursor(next);
+        }
+      } finally {
+        if (!signal.aborted) await load(signal, "Check listing", 0, "");
+      }
+    });
+  }
+  if (!queue)
+    return (
+      <div role="status">
+        {message || "Reading saved parcels…"}
+        {message && (
+          <button onClick={() => void run((signal) => load(signal))}>
+            Retry
+          </button>
+        )}
+      </div>
+    );
+  const rejected = report.scanned - report.added - report.existing;
+  return (
+    <section className="parcel-desk" aria-label="Parcel research">
+      <div className="parcel-source">
+        <div className="parcel-caption">FLORIDA · PUBLIC PARCEL RECORDS</div>
+        <h3>Find land for a buyer</h3>
+        {!queue.enabled ? (
+          <p>
+            Florida discovery is disabled on this server. Saved parcels are
+            still available.
+          </p>
+        ) : !target ? (
+          <p>
+            Import a confirmed Florida buyer with a five-digit ZIP and a
+            two-digit Department of Revenue county code in the flCounty column.
+          </p>
+        ) : (
+          <>
+            <label>
+              Search area
+              <select
+                disabled={busy}
+                value={market}
+                onChange={(e) => {
+                  setMarket(Number(e.target.value));
+                  setReport(empty);
+                  setCursor(undefined);
+                  setMessage("");
+                }}
+              >
+                {queue.markets.map((m, i) => (
+                  <option key={m.buyer + "-" + m.index} value={i}>
+                    {m.name} · {m.town} {m.zip} · DOR {m.county} · row{" "}
+                    {m.index + 1}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="parcel-chips">
+              <span>
+                {target.zip} · DOR {target.county}
+              </span>
+              <span>
+                {target.min ?? "Any"} – {target.max ?? "no max"} ac
+              </span>
+              {target.section && (
+                <span>Sections {target.section.split("|").join(", ")}</span>
+              )}
+              {target.exclude && (
+                <span>Exclude {target.exclude.split("|").join(", ")}</span>
+              )}
+            </div>
+            <p>
+              Save parcels that fit the location and acreage rules. Each search
+              checks up to 10 batches. Owner and listing checks are separate.
+            </p>
+            <div className="parcel-toolbar">
+              <button className="parcel-start" disabled={busy} onClick={search}>
+                {cursor === null
+                  ? "Scan again"
+                  : cursor
+                    ? "Continue search"
+                    : "Search Florida records"}
+              </button>
+              {busy && cursor && (
+                <button
+                  onClick={() => {
+                    paused.current = true;
+                    setMessage("Stopping after this batch.");
+                  }}
+                >
+                  Pause
+                </button>
+              )}
+              <span role="status">
+                {busy
+                  ? "Checking records…"
+                  : cursor === null
+                    ? "Search complete"
+                    : cursor
+                      ? "More records available"
+                      : ""}
+              </span>
+            </div>
+            {(report.scanned > 0 || cursor !== undefined) && (
+              <>
+                <div className="parcel-stats">
+                  {[
+                    ["Screened", report.scanned],
+                    ["New parcels", report.added],
+                    ["Existing", report.existing],
+                    ["Skipped", rejected],
+                  ].map(([title, n]) => (
+                    <div key={title}>
+                      <b>{number(Number(n))}</b>
+                      {title}
+                    </div>
+                  ))}
+                </div>
+                {report.skipped.length > 0 && (
+                  <details>
+                    <summary>Why parcels were skipped</summary>
+                    <p>First reason per record across completed batches</p>
+                    {report.skipped.map((x) => (
+                      <div className="parcel-reason" key={x.reason}>
+                        <span>{x.reason}</span>
+                        <b>{number(x.count)}</b>
+                      </div>
+                    ))}
+                  </details>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </div>
+      {message && (
+        <p className="parcel-feedback" role="status">
+          {message}
+        </p>
+      )}
+      <div className="parcel-caption">SAVED PARCELS · SELECTED BUYERS</div>
+      <h3>Review before owner research</h3>
+      <p>
+        Parcels with more distinct buyer matches appear first. Verify listing
+        status before owner research.
+      </p>
+      <form
+        key={query}
+        className="parcel-filter"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const value = String(
+            new FormData(e.currentTarget).get("q") ?? "",
+          ).trim();
+          void run((signal) => load(signal, filter, 0, value));
+        }}
+      >
+        <label>
+          Search saved parcels
+          <input
+            name="q"
+            placeholder="Parcel ID, ZIP, street, town or unit"
+            autoComplete="off"
+            defaultValue={query}
+            maxLength={150}
+          />
+        </label>
+        <button disabled={busy}>Filter</button>
+        {query && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void run((signal) => load(signal, filter, 0, ""))}
+          >
+            Clear
+          </button>
+        )}
+      </form>
+      <div className="parcel-groups">
+        {Object.entries(queue.counts).map(([key, n]) => (
+          <button
+            key={key}
+            disabled={busy}
+            aria-pressed={filter === key}
+            onClick={() => void run((signal) => load(signal, key, 0))}
+          >
+            {key}
+            <b>{number(n)}</b>
+          </button>
+        ))}
+      </div>
+      {!queue.rows.length && <p>No saved parcels in this group.</p>}
+      {queue.rows.map((row) => (
+        <article key={row.id}>
+          <div className="parcel-top">
+            <div>
+              <div className="parcel-caption">
+                {[row.town, row.state, row.zip].filter(Boolean).join(" · ")}
+              </div>
+              <h4>{row.address || row.apn}</h4>
+              {row.address && <small>{row.apn}</small>}
+            </div>
+            <div className="parcel-size">
+              {row.acres
+                ? Number(row.acres.toFixed(4)) + " ac"
+                : "Size unknown"}
+              <small>{row.section}</small>
+            </div>
+          </div>
+          <p>
+            {row.fits
+              ? row.fits +
+                " buyer" +
+                (row.fits === 1 ? "" : "s") +
+                (row.fits === 1 ? " fits" : " fit") +
+                " the recorded parcel criteria"
+              : row.status}
+          </p>
+          <details>
+            <summary>Buyer rules and evidence</summary>
+            {row.checks.map((x) => (
+              <div className="parcel-check" key={x.buyer + "-" + x.index}>
+                <b>
+                  {x.name} · row {x.index + 1}
+                </b>
+                <p>{x.reasons.join(" · ")}</p>
+                {x.budget && (
+                  <p>
+                    Buyer ceiling {x.strict ? "below" : "up to"} $
+                    {number(x.budget)} · no offer recorded
+                  </p>
+                )}
+                {x.notes && (
+                  <strong>Additional buyer conditions require review</strong>
+                )}
+                <strong>{[...x.reject, ...x.needs].join(" · ")}</strong>
+              </div>
+            ))}
+            {row.other > 0 && (
+              <p>
+                {row.other} more criteria. Select a single buyer to narrow the
+                list.
+              </p>
+            )}
+            <ParcelQualificationReview
+              id={row.id}
+              onUnauthorized={onUnauthorized}
+            />
+          </details>
+          {row.listedAt && (
+            <div>
+              <p>
+                Marked publicly listed on {row.listedAt.slice(0, 10)}. Returning
+                it to review clears the flag and leaves its status unknown.
+              </p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => changeListing(row)}
+              >
+                Return to review
+              </button>
+            </div>
+          )}
+          {row.fits > 0 && (
+            <details>
+              <summary>Record listing check</summary>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => changeListing(row)}
+              >
+                Mark as publicly listed
+              </button>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const data = new FormData(e.currentTarget),
+                    check = row.checks[Number(data.get("criteria"))];
+                  void run(async (signal) => {
+                    await call(
+                      "research",
+                      {
+                        id: row.id,
+                        buyer: check.buyer,
+                        index: check.index,
+                        revision: check.revision,
+                        source: data.get("source"),
+                        offMarket: data.has("offMarket"),
+                      },
+                      signal,
+                    );
+                    if (!signal.aborted) await onCreated(row, check);
+                  });
+                }}
+              >
+                <label>
+                  Buyer criteria
+                  <select name="criteria">
+                    {row.checks.map(
+                      (x, i) =>
+                        x.status === "Check listing" && (
+                          <option key={i} value={i}>
+                            {x.name} · row {x.index + 1}
+                          </option>
+                        ),
+                    )}
+                  </select>
+                </label>
+                <label>
+                  Listing source and date checked
+                  <input
+                    name="source"
+                    required
+                    autoComplete="off"
+                    maxLength={1000}
+                  />
+                </label>
+                <label>
+                  <input type="checkbox" name="offMarket" required /> I checked
+                  this parcel today and verified it is off market.
+                </label>
+                <button disabled={busy}>
+                  Research owner and open seller record
+                </button>
+              </form>
+            </details>
+          )}
+        </article>
+      ))}
+      <div className="parcel-toolbar">
+        {page > 0 && (
+          <button
+            disabled={busy}
+            onClick={() => void run((signal) => load(signal, filter, page - 1))}
+          >
+            Previous parcels
+          </button>
+        )}
+        {queue.total > 12 && (
+          <span>
+            Page {page + 1} of {Math.ceil(queue.total / 12)}
+          </span>
+        )}
+        {queue.total > (page + 1) * 12 && (
+          <button
+            disabled={busy}
+            onClick={() => void run((signal) => load(signal, filter, page + 1))}
+          >
+            Next parcels
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}

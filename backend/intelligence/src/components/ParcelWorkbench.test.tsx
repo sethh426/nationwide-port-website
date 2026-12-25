@@ -1,0 +1,105 @@
+import React from "react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { it, expect, vi, afterEach } from "vitest";
+import { ParcelWorkbench } from "./ParcelWorkbench";
+afterEach(cleanup);
+const market = {
+  buyer: "b",
+  index: 0,
+  zip: "33935",
+  county: "36",
+  name: "Example",
+  min: 0.23,
+  max: 0.32,
+};
+const check = {
+  ...market,
+  status: "Check listing",
+  reasons: ["ZIP 33935"],
+  reject: [],
+  needs: [],
+  revision: "reviewed",
+};
+const row = {
+  id: "p",
+  apn: "example-parcel",
+  state: "FL",
+  checks: [check],
+  fits: 1,
+};
+const data = {
+  enabled: true,
+  rows: [row],
+  counts: { "Check listing": 1, Incomplete: 0, Excluded: 0 },
+  markets: [market],
+  total: 1,
+};
+const props = {
+  scope: { all: false, ids: ["b"] },
+  onCreated: vi.fn(),
+  onUnauthorized: vi.fn(),
+};
+it("scans sequentially, aggregates skipped reasons, and separates owner research", async () => {
+  const calls: string[] = [];
+  const call = vi.fn(async (action: string, args: any) => {
+    calls.push(action);
+    if (action === "bounds") return { start: 1, end: 8 };
+    if (action === "discover")
+      return {
+        scanned: 3,
+        added: 1,
+        existing: 0,
+        skipped: [{ reason: "wrong size", count: 2 }],
+        next: args.cursor.start === 1 ? { start: 4, end: 8 } : null,
+      };
+    return data;
+  });
+  render(<ParcelWorkbench {...props} call={call} />);
+  fireEvent.click(await screen.findByText("Search Florida records"));
+  await screen.findByText("Search complete");
+  expect(calls).toEqual([
+    "parcels",
+    "bounds",
+    "discover",
+    "discover",
+    "parcels",
+  ]);
+  expect(screen.getByText("wrong size").parentElement?.textContent).toContain(
+    "4",
+  );
+  fireEvent.click(screen.getByText("Record listing check"));
+  fireEvent.click(screen.getByText("Research owner and open seller record"));
+  expect(calls).not.toContain("research");
+  fireEvent.change(screen.getByLabelText("Listing source and date checked"), {
+    target: { value: "Test check" },
+  });
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByText("Research owner and open seller record"));
+  await waitFor(() => expect(props.onCreated).toHaveBeenCalledWith(row, check));
+  expect(call.mock.calls.at(-1)?.[1]).toMatchObject({
+    id: "p",
+    source: "Test check",
+    offMarket: true,
+    revision: "reviewed",
+    index: 0,
+    buyer: "b",
+  });
+});
+it("does not launch searches for missing buyer ZIP or offer research on held parcels", async () => {
+  const call = vi.fn(async () => ({
+    ...data,
+    markets: [],
+    rows: [{ ...row, fits: 0, status: "Incomplete" }],
+  }));
+  render(<ParcelWorkbench {...props} call={call} />);
+  await screen.findByText("example-parcel");
+  expect(screen.queryByText("Record listing check")).toBeNull();
+  expect(screen.queryByText("Search Florida records")).toBeNull();
+  expect(call).toHaveBeenCalledTimes(1);
+});

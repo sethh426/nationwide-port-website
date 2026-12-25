@@ -215,3 +215,155 @@ test.skipIf(
   },
   30000,
 );
+
+test.skipIf(
+  process.env.PORT_INTEGRATION_TEST !== "1" ||
+    !process.env.DATABASE_URL?.endsWith("/port_test"),
+)(
+  "buyer ZIP scan to listing check and encrypted seller handoff is repeatable and gated",
+  async () => {
+    const { pool } = await import("../db/index.js");
+    const { pipeline } = await import("./pipeline.js");
+    const { createSellerProspect, researchCandidateOwner } =
+      await import("./parcel-candidates.js");
+    const { decryptRecord } = await import("./encryption.js");
+    const name = randomUUID(),
+      apn = name.slice(0, 28),
+      ids: string[] = [];
+    const csv =
+      "name,source,state,zip,flCounty,section,excludedSections,demandConfirmed,budget\n" +
+      name +
+      ",Test,FL,33935,36,3|9,10,true,20000";
+    const attributes = {
+      OBJECTID: 8,
+      PARCEL_ID: apn,
+      DOR_UC: "000",
+      CO_NO: 36,
+      PHY_ZIPCD: 33935,
+      NO_BULDNG: 0,
+      LND_SQFOOT: 10890,
+      S_LEGAL: "PORT LABELLE UNIT 3 BLK 5",
+    };
+    let lookups = 0;
+    const controlled = vi.fn(async (input: string) => {
+      const fields = new URL(String(input)).searchParams.get("outFields");
+      if (fields?.includes("OWN_NAME")) {
+        lookups++;
+        return Response.json({
+          features: [
+            { attributes: { ...attributes, OWN_NAME: "Test assessor" } },
+          ],
+        });
+      }
+      return Response.json({ features: [{ attributes }] });
+    });
+    try {
+      const batch = await pipeline({ action: "import", csv });
+      ids.push(...batch.ids);
+      const buyer = ids[0],
+        index = 0;
+      const scan = {
+        action: "discover",
+        buyer,
+        index,
+        cursor: { start: 1, end: 10 },
+      };
+      vi.stubGlobal("fetch", controlled);
+      vi.stubEnv("PORT_ENABLE_FL_DISCOVERY", "false");
+      await expect(pipeline(scan)).rejects.toThrow();
+      vi.stubEnv("PORT_ENABLE_FL_DISCOVERY", "true");
+      expect(controlled).not.toHaveBeenCalled();
+      expect(await pipeline(scan)).toMatchObject({
+        added: 1,
+        existing: 0,
+        scanned: 1,
+        next: null,
+      });
+      expect(await pipeline(scan)).toMatchObject({ added: 0, existing: 1 });
+      const request = {
+        action: "parcels",
+        ids: [buyer],
+        filter: "Check listing",
+        page: 0,
+        query: apn,
+      };
+      const queue = await pipeline(request);
+      expect(queue.total).toBe(1);
+      const [{ id, checks }] = queue.rows;
+      ids.push(id);
+      expect(await researchCandidateOwner(id)).toBeNull();
+      await expect(createSellerProspect(id)).rejects.toThrow();
+      const research = {
+        action: "research",
+        buyer,
+        index,
+        id,
+        revision: checks[0].revision,
+        offMarket: true,
+        source: "isolated listing check",
+      };
+      for (const invalid of [
+        { offMarket: false },
+        { source: " " },
+        { revision: "old" },
+        { index: 3 },
+      ])
+        await expect(pipeline({ ...research, ...invalid })).rejects.toThrow();
+      expect(lookups).toBe(0);
+      await pipeline({ ...research, action: "listed" });
+      const held = await pipeline({ ...request, filter: "Listed" });
+      expect(held.rows[0].listedAt).toBeTruthy();
+      await expect(pipeline(research)).rejects.toThrow();
+      expect(lookups).toBe(0);
+      await pipeline({
+        ...research,
+        action: "recheck",
+        revision: held.rows[0].checks[0].revision,
+      });
+      expect((await pipeline(request)).total).toBe(1);
+      expect((await pipeline(research)).duplicate).toBe(false);
+      expect((await pipeline(request)).total).toBe(0);
+      await expect(pipeline(research)).rejects.toThrow();
+      expect(lookups).toBe(1);
+      const detail = await pipeline({
+        action: "detail",
+        buyer,
+        index,
+        seller: id,
+      });
+      expect(detail.facts).toMatchObject({
+        apn,
+        flCounty: "36",
+        section: "Unit 3",
+        zip: "33935",
+        acres: 0.25,
+        offMarket: true,
+        owner: false,
+      });
+      expect(detail.result.status).toBe("Review");
+      expect(detail.result.needs).toContain("Verify ownership");
+      const saved = (
+        await pool.query("SELECT payload FROM port_inquiries WHERE id=$1", [id])
+      ).rows[0].payload;
+      expect(saved).not.toContain(research.source);
+      expect(decryptRecord(saved, "inquiry:" + id)).toMatchObject({
+        listingCheck: { source: research.source, buyer },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      await pool.query(
+        "DELETE FROM port_lead_activity WHERE inquiry_id=ANY($1::uuid[])",
+        [ids],
+      );
+      await pool.query("DELETE FROM port_inquiries WHERE id=ANY($1::uuid[])", [
+        ids,
+      ]);
+      await pool.query(
+        "DELETE FROM port_parcel_candidates WHERE assessment_id=$1",
+        [apn],
+      );
+    }
+  },
+  30000,
+);

@@ -1,7 +1,7 @@
 import { validateBuyer } from "./buyer-intelligence.js";
 import { Hold } from "./lookup.js";
 export const columns =
-  "name,email,phone,source,state,town,minAcres,maxAcres,budget,demandConfirmed,doNotContact,notes,zip,section,excludedSections,strictBudget,expires";
+  "name,email,phone,source,state,town,minAcres,maxAcres,budget,demandConfirmed,doNotContact,notes,zip,section,excludedSections,strictBudget,expires,flCounty";
 const lower = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 export function parseBuyers(csv: string) {
   if (typeof csv !== "string" || !csv.trim() || csv.length > 30000)
@@ -70,6 +70,12 @@ export function parseBuyers(csv: string) {
         (v.expires &&
           (!/^\d{4}-\d\d-\d\d$/.test(v.expires) ||
             new Date(v.expires).toISOString().slice(0, 10) !== v.expires)) ||
+        (v.flCounty &&
+          (v.state.toUpperCase() !== "FL" ||
+            !/^(1[1-9]|[2-6]\d|7[0-7])$/.test(v.flCounty))) ||
+        [v.section, v.excludedSections].some(
+          (list) => list && list.split("|").some((token) => !token.trim()),
+        ) ||
         v.section.length > 120 ||
         v.excludedSections.length > 500 ||
         (v.budget && !/^\d+(\.\d{1,2})?$/.test(v.budget))
@@ -90,6 +96,7 @@ export function parseBuyers(csv: string) {
         excludedSections: v.excludedSections,
         strictBudget: flag("strictBudget"),
         expires: v.expires,
+        ...(v.flCounty ? { flCounty: v.flCounty } : {}),
       };
     } catch {
       throw new Hold("Check buyer row " + (i + 2));
@@ -100,6 +107,7 @@ export type Buyer = ReturnType<typeof parseBuyers>[number];
 export type Facts = {
   state: string;
   town: string;
+  flCounty?: string;
   section: string;
   zip: string;
   acres: number | null;
@@ -111,17 +119,14 @@ export type Facts = {
   ask?: number;
   costs?: number;
 };
-export function match(
-  b: Buyer,
-  p: Facts,
-  d?: {
-    sellerPrice: number | null;
-    costs: number | null;
-    buyerOffer: number | null;
-    potentialNet: number | null;
-    stage: string;
-  },
-) {
+// A numeric unit is often recorded as "10", "Unit 10" or "Unit #010".
+// Do not equate other identifiers (e.g. "Block 10") or use substrings.
+function sectionKey(label: string) {
+  const key = lower(label);
+  return /^(?:unit\s*#?\s*)?0*(\d+)$/.exec(key)?.[1] ?? key;
+}
+
+export function screenPhysical(b: Buyer, p: Facts) {
   const reasons: string[] = [],
     needs: string[] = [],
     reject: string[] = [];
@@ -138,18 +143,59 @@ export function match(
   if (b.expires && b.expires < new Date().toISOString().slice(0, 10))
     reject.push("Expired criteria");
   check("State", b.state, p.state);
+  check("FL DOR county", b.flCounty ?? "", p.flCounty ?? "");
   check("Town", b.town, p.town);
   check("ZIP", b.zip, p.zip);
-  check("Section", b.section, p.section);
+  if (b.section) {
+    if (!p.section) needs.push("Verify section");
+    else if (
+      !b.section.split("|").map(sectionKey).includes(sectionKey(p.section))
+    )
+      reject.push("Section " + p.section + " outside " + b.section);
+    else reasons.push("Section " + p.section);
+  }
   if (b.excludedSections) {
     if (!p.section) needs.push("Check section exclusions");
     else if (
-      b.excludedSections.split("|").map(lower).includes(lower(p.section))
+      b.excludedSections
+        .split("|")
+        .map(sectionKey)
+        .includes(sectionKey(p.section))
     )
       reject.push("Excluded section " + p.section);
     else reasons.push("Outside excluded sections");
   }
   if (!p.apn) needs.push("Verify parcel ID");
+  if (!p.acres || !Number.isFinite(p.acres) || p.acres <= 0)
+    needs.push("Verify acreage");
+  else if (
+    (b.minAcres != null && p.acres < b.minAcres) ||
+    (b.maxAcres != null && p.acres > b.maxAcres)
+  )
+    reject.push(Number(p.acres.toFixed(5)) + " acres outside range");
+  else
+    reasons.push(
+      Number(p.acres.toFixed(5)) +
+        " acres · " +
+        (b.minAcres ?? "no minimum") +
+        " to " +
+        (b.maxAcres ?? "no maximum"),
+    );
+  return { reasons, needs, reject };
+}
+
+export function match(
+  b: Buyer,
+  p: Facts,
+  d?: {
+    sellerPrice: number | null;
+    costs: number | null;
+    buyerOffer: number | null;
+    potentialNet: number | null;
+    stage: string;
+  },
+) {
+  const { reasons, needs, reject } = screenPhysical(b, p);
   if (!p.offMarket) needs.push("Verify off-market status");
   else reasons.push("Off-market check recorded");
   if (!p.owner) needs.push("Verify ownership");
@@ -160,20 +206,6 @@ export function match(
     Date.parse(p.checked) > Date.now()
   )
     needs.push("Refresh parcel evidence");
-  if (!p.acres || p.acres <= 0) needs.push("Verify acreage");
-  else if (
-    (b.minAcres != null && p.acres < b.minAcres) ||
-    (b.maxAcres != null && p.acres > b.maxAcres)
-  )
-    reject.push(p.acres + " acres outside range");
-  else
-    reasons.push(
-      p.acres +
-        " acres · " +
-        (b.minAcres ?? "no minimum") +
-        " to " +
-        (b.maxAcres ?? "no maximum"),
-    );
   if (!b.budget) needs.push("Obtain buyer ceiling");
   const cap = b.budget ? Math.round(b.budget * 100) : 0;
   const price = d?.sellerPrice ?? p.ask,
@@ -181,7 +213,8 @@ export function match(
   if (!price || expenses == null) needs.push("Record seller price and costs");
   else if (cap) {
     const basis = price + expenses;
-    if (basis >= cap) reject.push("No positive spread below ceiling");
+    if (basis >= cap - (b.strictBudget ? 1 : 0))
+      reject.push("No positive spread below ceiling");
     else
       reasons.push(
         "$" +

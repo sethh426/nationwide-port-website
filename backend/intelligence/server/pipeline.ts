@@ -1,3 +1,6 @@
+import { assessParcel, parcelFacts, parcelQueue } from "./prospects.js";
+import { saveSearchPage } from "./discovery-batch.js";
+import { floridaBounds, searchable } from "./florida-search.js";
 import { randomUUID } from "node:crypto";
 import { pool } from "../db/index.js";
 import { decryptRecord, encryptRecord } from "./encryption.js";
@@ -179,7 +182,7 @@ async function importList(csv: string, commit: boolean) {
     c.release();
   }
 }
-async function snapshot() {
+async function snapshot(includeParcels = true) {
   const c = await pool.connect();
   try {
     await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
@@ -193,11 +196,13 @@ async function snapshot() {
         "SELECT id,inquiry_id,action,payload,created_at FROM port_lead_activity WHERE action IN ('contact_updated','outreach_recorded','flow_review','flow_facts','flow_draft','flow_send','apify_lookup') ORDER BY created_at DESC,id LIMIT 20001",
       )
     ).rows;
-    const parcels = (
-      await c.query(
-        "SELECT id,assessment_id,state,status,evidence FROM port_parcel_candidates LIMIT 5001",
-      )
-    ).rows;
+    const parcels = includeParcels
+      ? (
+          await c.query(
+            "SELECT id,jurisdiction_id,assessment_id,state,status,evidence FROM port_parcel_candidates LIMIT 5001",
+          )
+        ).rows
+      : [];
     if (rows.length > 5000 || logs.length > 20000 || parcels.length > 5000)
       throw new Hold("Capacity reached · no partial matching");
     await c.query("COMMIT");
@@ -254,23 +259,33 @@ async function snapshot() {
       .filter((x) => x.r.role === "landowner")
       .map(({ r, p, m, history }) => {
         const parcel = byId.get(p.parcelCandidateId);
-        const e = parcel?.evidence;
         const f = history.find((x) => x.action === "flow_facts");
-        const facts: Facts = f?.facts ?? {
-          state: parcel?.state ?? "",
-          town:
-            e?.jurisdiction?.town?.value ??
-            e?.record?.municipality?.value ??
-            "",
-          zip: "",
-          section: "",
-          apn: parcel?.assessment_id ?? "",
-          acres: e?.record?.acreage?.value ?? null,
-          source: "",
-          checked: "",
-          owner: false,
-          offMarket: false,
-        };
+        const facts: Facts =
+          f?.facts ??
+          (parcel
+            ? {
+                ...parcelFacts(parcel),
+                ...(p.listingCheck
+                  ? {
+                      source: p.listingCheck.source,
+                      checked: p.listingCheck.checked,
+                      offMarket: true,
+                    }
+                  : {}),
+              }
+            : {
+                state: "",
+                town: "",
+                zip: "",
+                section: "",
+                apn: "",
+                acres: null,
+                source: "",
+                checked: "",
+                owner: false,
+                offMarket: false,
+              });
+        if (parcel?.state === "FL") facts.flCounty = parcel.jurisdiction_id;
         const invalid =
           p.parcelCandidateId &&
           (!parcel ||
@@ -403,8 +418,23 @@ export async function pipeline(v: any): Promise<any> {
   if (action === "poll") return poll(get(v.id));
   if (["preview", "import"].includes(action))
     return importList(v.csv, action === "import");
-  const { buyers, sellers, parcels, dnc, addresses } = await snapshot();
-  if (action === "board") {
+  const { buyers, sellers, parcels, dnc, addresses } = await snapshot(
+    action !== "bounds" && action !== "discover",
+  );
+  if (action === "bounds" || action === "discover") {
+    const box = buyers.find((b) => b.id === v.buyer)?.boxes[v.index];
+    if (
+      process.env.PORT_ENABLE_FL_DISCOVERY !== "true" ||
+      !Number.isInteger(v.index) ||
+      !box ||
+      !searchable(box)
+    )
+      throw new Hold("Florida search unavailable for these criteria");
+    return action === "bounds"
+      ? floridaBounds(box)
+      : saveSearchPage(box, v.cursor);
+  }
+  if (action === "board" || action === "parcels") {
     if (
       !Array.isArray(v.ids) ||
       v.ids.some((id: unknown) => typeof id !== "string")
@@ -413,6 +443,34 @@ export async function pipeline(v: any): Promise<any> {
     const selected = buyers.filter(
       (b) => v.all === true || v.ids.includes(b.id),
     );
+    if (action === "parcels") {
+      const queue = parcelQueue(parcels, selected, v.filter, v.page, v.query);
+      const markets = selected.flatMap((b) =>
+        b.boxes.flatMap((box, index) =>
+          searchable(box)
+            ? [
+                {
+                  buyer: b.id,
+                  index,
+                  name: b.name,
+                  zip: box.zip,
+                  county: box.flCounty,
+                  min: box.minAcres,
+                  max: box.maxAcres,
+                  section: box.section,
+                  exclude: box.excludedSections,
+                  town: box.town,
+                },
+              ]
+            : [],
+        ),
+      );
+      return {
+        ...queue,
+        markets,
+        enabled: process.env.PORT_ENABLE_FL_DISCOVERY === "true",
+      };
+    }
     const matches: any[] = [],
       counts = { Matched: 0, Review: 0, Excluded: 0 };
     if (
@@ -425,7 +483,6 @@ export async function pipeline(v: any): Promise<any> {
         counts,
         total: 0,
         matches: [],
-        parcels: [],
         sellerCount: sellers.length,
         warning: "Select a buyer to stay under 50,000 comparisons.",
       };
@@ -453,17 +510,55 @@ export async function pipeline(v: any): Promise<any> {
       counts,
       total: matches.length,
       matches: matches.slice(page * 30, page * 30 + 30),
-      parcels: parcels
-        .filter((p) =>
-          selected.some((b) => b.boxes.some((x) => x.state === p.state)),
-        )
-        .slice(0, 50)
-        .map((p) => ({ id: p.id, label: p.state + " · " + p.assessment_id })),
       sellerCount: sellers.length,
     };
   }
-  if (action === "research" && parcels.some((p) => p.id === v.id)) {
-    const result = await createSellerProspect(v.id);
+  if (action === "research" || action === "listed" || action === "recheck") {
+    const parcel = parcels.find((p) => p.id === v.id);
+    const box = buyers.find((b) => b.id === v.buyer)?.boxes[v.index];
+    if (!parcel || !box || !Number.isInteger(v.index))
+      throw new Hold("Parcel or criteria no longer available");
+    const check = assessParcel(parcel, box);
+    if (action !== "research") {
+      const listed = action === "listed";
+      if (
+        v.revision !== check.revision ||
+        (listed ? check.status !== "Check listing" : !parcel.evidence.listedAt)
+      )
+        throw new Hold("Reload the parcel before changing its listing status");
+      const change = await pool.query(
+        `UPDATE port_parcel_candidates SET evidence=CASE WHEN $3::boolean
+         THEN evidence || jsonb_build_object('listedAt',$4::text) ELSE evidence - 'listedAt' END,
+         updated_at=now() WHERE id=$1 AND evidence=$2::jsonb AND status NOT IN ('archived','rejected')
+         AND NOT EXISTS(SELECT 1 FROM port_inquiries WHERE id=$1)`,
+        [
+          v.id,
+          JSON.stringify(parcel.evidence),
+          listed,
+          new Date().toISOString(),
+        ],
+      );
+      if (!change.rowCount)
+        throw new Hold("Parcel changed. Refresh the queue.");
+      return { ok: true };
+    }
+    if (check.status !== "Check listing" || check.revision !== v.revision)
+      throw new Hold(
+        "Check the latest parcel and buyer criteria before researching ownership",
+      );
+    if (v.offMarket !== true)
+      throw new Hold("Verify off-market status before owner research");
+    const result = await createSellerProspect(
+      v.id,
+      {
+        source: get(v.source, 1000),
+        checked: new Date().toISOString(),
+        buyer: v.buyer,
+        index: v.index,
+        revision: check.revision,
+      },
+      parcel.evidence,
+    );
     if (!result) throw new Hold("Owner research unavailable");
     return result;
   }
@@ -477,6 +572,8 @@ export async function pipeline(v: any): Promise<any> {
     delivery = s.history.find((x) => x.action === "flow_send");
   if (action === "detail")
     return {
+      name: s.name,
+      property: s.property,
       facts: s.facts,
       result,
       criteria: b,
@@ -535,6 +632,7 @@ export async function pipeline(v: any): Promise<any> {
       );
     const facts: Facts = {
       state: f.state,
+      ...(s.facts.flCounty ? { flCounty: s.facts.flCounty } : {}),
       zip: f.zip,
       town: f.town.trim(),
       apn: get(f.apn, 300),

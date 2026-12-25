@@ -27,7 +27,7 @@ export async function saveBuyer(input:unknown){
  }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
 }
 export function screenBuyer(b:ReturnType<typeof validateBuyer>,p:any){
- if(b.doNotContact||p.state!==b.state||["archived","rejected"].includes(p.status))return null;
+ if(p.evidence?.listedAt||p.evidence?.origin==="buyer_search"||b.doNotContact||p.state!==b.state||["archived","rejected"].includes(p.status))return null;
  const town=p.evidence?.jurisdiction?.town?.value;
  if(b.town&&(!town||town.toLowerCase()!==b.town.toLowerCase()))return null;
  const acres=p.evidence?.record?.acreage?.value;

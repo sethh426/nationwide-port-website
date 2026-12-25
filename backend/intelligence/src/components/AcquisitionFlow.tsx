@@ -1,3 +1,4 @@
+import { ParcelWorkbench } from "./ParcelWorkbench";
 import React, { useState, useEffect, useRef } from "react";
 import "./acquisition.css";
 
@@ -96,14 +97,16 @@ export function AcquisitionFlow({
     filter: "Matched",
     page: 0,
   });
+  const [parcelMode, setParcelMode] = useState(false);
   const pending = useRef(false);
-  async function call(action: string, values: any = {}) {
+  async function call(action: string, values: any = {}, signal?: AbortSignal) {
     const r = await fetch("/api/admin/pipeline", {
       method: "POST",
       cache: "no-store",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action, ...values }),
+      signal,
     });
     if (r.status === 401) {
       onUnauthorized();
@@ -132,6 +135,7 @@ export function AcquisitionFlow({
     const data = await call("board", next);
     setScope(next);
     setBoard(data);
+    if (!data.sellerCount && data.buyers.length) setParcelMode(true);
     select(undefined);
     setDetail(undefined);
   }
@@ -210,8 +214,9 @@ export function AcquisitionFlow({
               <summary>Import buyer criteria</summary>
               <p>
                 CSV · up to 100 rows · USD · one area per row. Use true or false
-                for flags and | between excluded sections. Leave unknown amounts
-                blank.
+                for flags. Use | between allowed or excluded units. For Florida
+                discovery include zip and flCounty (two-digit DOR code). Leave
+                unknown amounts blank.
               </p>
               <a
                 download="PORT-buyers.csv"
@@ -325,78 +330,113 @@ export function AcquisitionFlow({
                 ))}
               </select>
             </label>
-            <p>
-              {board.sellerCount} eligible seller records · counts are buyer
-              criteria and seller pairs. A match does not establish intent to
-              sell.
-            </p>
-            {board.warning && <p role="alert">{board.warning}</p>}
-            <div className="acq-tabs">
-              {Object.entries(board.counts).map(([k, n]) => (
-                <button
-                  key={k}
-                  aria-pressed={scope.filter === k}
-                  onClick={() =>
-                    void run(() => load({ ...scope, filter: k, page: 0 }))
-                  }
-                >
-                  {k} ({String(n)})
-                </button>
-              ))}
-            </div>
-            {!board.matches.length && (
-              <p>
-                No results in this group. Open Review for missing evidence or
-                research a saved parcel below.
-              </p>
-            )}
-            {board.matches.map((x: Pair) => (
-              <article key={x.buyer + x.index + x.seller}>
-                <small>
-                  {x.buyerName} · criteria {x.index + 1}
-                </small>
-                <h3>{x.name}</h3>
-                <p>{x.property}</p>
-                <Reasons item={x} />
-                <button onClick={() => void run(() => open(x))}>
-                  Open record
-                </button>
-              </article>
-            ))}
-            {scope.page > 0 && (
+            <nav aria-label="Acquisition views" className="parcel-switch">
               <button
-                onClick={() =>
-                  void run(() => load({ ...scope, page: scope.page - 1 }))
-                }
+                aria-pressed={parcelMode}
+                onClick={() => setParcelMode(true)}
               >
-                Previous
+                Find parcels
               </button>
-            )}
-            {board.total > (scope.page + 1) * 30 && (
               <button
-                onClick={() =>
-                  void run(() => load({ ...scope, page: scope.page + 1 }))
-                }
+                aria-pressed={!parcelMode}
+                onClick={() => setParcelMode(false)}
               >
-                Next
+                Seller records ({board.sellerCount})
               </button>
+            </nav>
+            {parcelMode ? (
+              <ParcelWorkbench
+                key={JSON.stringify([scope.ids, scope.all])}
+                call={call}
+                scope={scope}
+                onUnauthorized={onUnauthorized}
+                onCreated={async (row, check) => {
+                  const seller = row.id,
+                    buyer = check.buyer,
+                    index = check.index;
+                  const data = await call("detail", { seller, buyer, index });
+                  setDetail(data);
+                  select({
+                    buyer,
+                    seller,
+                    index,
+                    name: data.name,
+                    property: data.property,
+                    buyerName: check.name,
+                    ...data.result,
+                  });
+                  setRefresh((x) => x + 1);
+                  setParcelMode(false);
+                  setScope((previous) => ({
+                    ...previous,
+                    filter: "Review",
+                    page: 0,
+                  }));
+                  msg(
+                    "Owner research saved. Verify title and seller interest.",
+                  );
+                }}
+              />
+            ) : (
+              <>
+                <p>
+                  {board.sellerCount} eligible seller records · counts are buyer
+                  criteria and seller pairs. A match does not establish intent
+                  to sell.
+                </p>
+                {board.warning && <p role="alert">{board.warning}</p>}
+                <div className="acq-tabs">
+                  {Object.entries(board.counts).map(([k, n]) => (
+                    <button
+                      key={k}
+                      aria-pressed={scope.filter === k}
+                      onClick={() =>
+                        void run(() => load({ ...scope, filter: k, page: 0 }))
+                      }
+                    >
+                      {k} ({String(n)})
+                    </button>
+                  ))}
+                </div>
+                {!board.matches.length && (
+                  <p>
+                    No results in this group. Open Review for missing evidence
+                    or choose Find parcels.
+                  </p>
+                )}
+                {board.matches.map((x: Pair) => (
+                  <article key={x.buyer + x.index + x.seller}>
+                    <small>
+                      {x.buyerName} · criteria {x.index + 1}
+                    </small>
+                    <h3>{x.name}</h3>
+                    <p>{x.property}</p>
+                    <Reasons item={x} />
+                    <button onClick={() => void run(() => open(x))}>
+                      Open record
+                    </button>
+                  </article>
+                ))}
+                {scope.page > 0 && (
+                  <button
+                    onClick={() =>
+                      void run(() => load({ ...scope, page: scope.page - 1 }))
+                    }
+                  >
+                    Previous
+                  </button>
+                )}
+                {board.total > (scope.page + 1) * 30 && (
+                  <button
+                    onClick={() =>
+                      void run(() => load({ ...scope, page: scope.page + 1 }))
+                    }
+                  >
+                    Next
+                  </button>
+                )}
+              </>
             )}
-            <details>
-              <summary>Unlinked parcels in buyer states · first 50</summary>
-              {board.parcels.map((p: any) => (
-                <button
-                  key={p.id}
-                  onClick={() =>
-                    void run(async () => {
-                      await call("research", { id: p.id });
-                      await load({ ...scope, filter: "Review", page: 0 });
-                    })
-                  }
-                >
-                  Research owner · {p.label}
-                </button>
-              ))}
-            </details>
           </>
         )}
         {pair && d && (
@@ -405,9 +445,10 @@ export function AcquisitionFlow({
               {pair.buyerName} · {pair.property}
             </p>
             <p>
-              {d.criteria.state} {d.criteria.town} {d.criteria.zip}{" "}
-              {d.criteria.section} · {d.criteria.minAcres ?? "?"}–
-              {d.criteria.maxAcres ?? "?"} acres ·{" "}
+              {d.criteria.state}{" "}
+              {d.criteria.flCounty && "DOR " + d.criteria.flCounty}{" "}
+              {d.criteria.town} {d.criteria.zip} {d.criteria.section} ·{" "}
+              {d.criteria.minAcres ?? "?"}–{d.criteria.maxAcres ?? "?"} acres ·{" "}
               {d.criteria.strictBudget ? "below" : "up to"} $
               {d.criteria.budget ?? "?"} · {d.criteria.source}
             </p>
