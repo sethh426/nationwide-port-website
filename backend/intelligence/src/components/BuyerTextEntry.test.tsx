@@ -44,3 +44,29 @@ it("restores a saved draft without restoring confirmation", async () => {
   expect(screen.getByText("Review areas")).toBeTruthy();
   await waitFor(() => expect(screen.getByRole("button", { name: "Save unconfirmed drafts" })).toBeTruthy());
 });
+
+
+it("guides a flagged tier through review before direct confirmation", async () => {
+  const flagged = { ...preview, drafts: [{ ...preview.drafts[0], budget: "", blocked: true,
+    issues: ["Multiple prices or tiers. Separate the price conditions before confirming."] }] };
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url.endsWith("/buyer-draft")) return Response.json({ draft: null, revision: 0 });
+    if (url.endsWith("/preview")) return Response.json(flagged);
+    return Response.json({ sufficientResources: true, state: "on_demand" });
+  }));
+  render(<BuyerTextEntry onUnauthorized={vi.fn()} onSaved={vi.fn()}/>);
+  await screen.findByText("Your draft saves automatically");
+  fireEvent.change(screen.getByLabelText("Buyer criteria"), { target: { value: "Spring Hill criteria" } });
+  fireEvent.click(screen.getByRole("button", { name: /Organize criteria/ }));
+  await screen.findByText("Review areas");
+  fireEvent.click(screen.getByText("Spring Hill"));
+  const check = screen.getByLabelText(/I checked and corrected this row/) as HTMLInputElement;
+  expect(check.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Price ceiling in USD"), { target: { value: "60000" } });
+  expect(check.disabled).toBe(false);
+  fireEvent.click(check);
+  fireEvent.click(screen.getByText("Confirm directly with buyer (optional)"));
+  fireEvent.change(screen.getByLabelText("Buyer communication reference"), { target: { value: "Buyer call" } });
+  fireEvent.change(screen.getByLabelText("Confirmation date"), { target: { value: "2026-12-25" } });
+  expect((screen.getByLabelText(/I directly confirmed every displayed criterion/) as HTMLInputElement).disabled).toBe(false);
+});

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Tokenizer } from "@huggingface/tokenizers";
 
-export const BUYER_TOKEN_LIMIT = 1024;
+export const BUYER_TOKEN_LIMIT = 4096;
 export const BUYER_TEXT_BYTES = 12000;
 export const TOKENIZER_REVISION = "7ae557604adf67be50417f59c2c2f167def9a775";
 const hashes = {
