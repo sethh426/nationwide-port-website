@@ -107,6 +107,7 @@
     "check": "server/pipeline.integration.test.ts",
     "files": [
       "server/pipeline.ts",
+      "server/pair-diligence.ts",
       "server/opportunities.ts",
       "server/strategy.ts",
       "server/evidence-policy.ts",
