@@ -7,12 +7,22 @@ import { unifiedReview } from "./unified-review.js";
 import { cadastralArea } from "./parcel-area.js";
 import type { ParcelGeometry } from "./hazard-qualification.js";
 import type { HazardSource } from "./hazard-screen.js";
+import type { Scenario } from "./economics.js";
+import type { BuyerCriteriaEvidence } from "./acquisition-review.js";
+import type { Subject, LandSale } from "./valuation.js";
+export interface SavedPairEvidence {
+  scenario: Scenario;
+  criteria: BuyerCriteriaEvidence | null;
+  offerResolved: boolean;
+  market?: { subject: Subject; sales: readonly LandSale[] };
+}
 const endpoint =
   "https://gisdata.in.gov/server/rest/services/Hosted/Parcel_Boundaries_of_Indiana_2025/FeatureServer/0/query";
 export async function reviewSavedParcel(
   property: DiscoveryPropertyV1,
   enabled: ReadonlySet<HazardSource>,
   fetcher: typeof fetch = fetch,
+  pair?: SavedPairEvidence,
 ) {
   const asOf = new Date().toISOString();
   let geometry: ParcelGeometry | null = null,
@@ -103,7 +113,7 @@ export async function reviewSavedParcel(
         },
       };
       try {
-        market = await floridaSales(property, parcel, fetcher);
+        if (!pair?.market) market = await floridaSales(property, parcel, fetcher);
       } catch {
         marketFailure =
           "Neighborhood records unavailable, incomplete or outside supported lot criteria";
@@ -138,6 +148,12 @@ export async function reviewSavedParcel(
       note: "Roll area agrees with polygon within 10%. Survey unverified.",
     };
   }
+  const savedMarket = pair?.market &&
+    property.acreage.status === "reported" &&
+    Math.abs(pair.market.subject.acres - property.acreage.value) <= 0.00001
+      ? pair.market : undefined;
+  if (pair?.market && !savedMarket)
+    marketFailure = "Saved comparable subject and current parcel area disagree";
   const report = await unifiedReview(
     property,
     retrievedAt,
@@ -158,11 +174,11 @@ export async function reviewSavedParcel(
               }
             : undefined,
       },
-      subject: market ? { ...market.subject, asOf: retrievedAt } : null,
-      sales: market?.sales ?? [],
-      scenario: null,
-      criteria: null,
-      offerResolved: false,
+      subject: savedMarket ? { ...savedMarket.subject, asOf: retrievedAt } : market ? { ...market.subject, asOf: retrievedAt } : null,
+      sales: savedMarket?.sales ?? market?.sales ?? [],
+      scenario: pair?.scenario ?? null,
+      criteria: pair?.criteria ?? null,
+      offerResolved: pair?.offerResolved ?? false,
     },
     { enabled, downsideBps: 1000, extraCostCents: 0 },
     fetcher,

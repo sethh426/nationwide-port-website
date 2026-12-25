@@ -262,24 +262,24 @@ export function importSales(f: Facts, input: any): ComparableReport {
       retrievedAt: x.retrievedAt,
     };
   });
-  const v = valueLand(
-    {
-      parcelId: f.apn,
-      acres: f.acres,
-      marketId: input.marketId,
-      useClass: input.useClass,
-      asOf: new Date().toISOString(),
-      basis: "similar_lot",
-    },
-    sales,
-  );
+  const subject = {
+    parcelId: f.apn,
+    acres: f.acres,
+    marketId: input.marketId,
+    useClass: input.useClass,
+    asOf: new Date().toISOString(),
+    basis: "similar_lot" as const,
+  };
+  const v = valueLand(subject, sales);
   const report = {
     key: parcelKey(f),
     on: today(),
     range: v.range,
     issues: v.issues,
     source: v.comps[0]?.sourceUrl ?? "",
-    sales: v.comps,
+    sales: v.comps.map(({ parcelId, transactionId, soldAt, priceCents, distanceMiles }) => ({ parcelId, transactionId, soldAt, priceCents, distanceMiles })),
+    subject,
+    verifiedSales: v.comps,
     origin: "reviewed_import",
     rejected: v.rejected,
   };

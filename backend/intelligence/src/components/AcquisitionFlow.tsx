@@ -132,6 +132,7 @@ export function AcquisitionFlow({
   });
   const [parcelMode, setParcelMode] = useState(false);
   const pending = useRef(false);
+  const [pairReview, setPairReview] = useState<any>();
   async function call(action: string, values: any = {}, signal?: AbortSignal) {
     const r = await fetch("/api/admin/pipeline", {
       method: "POST",
@@ -181,6 +182,7 @@ export function AcquisitionFlow({
     return () => document.removeEventListener("visibilitychange", hide);
   }, []);
   async function open(row: Pair, keepResearch = false) {
+    setPairReview(undefined);
     const d = await call("detail", {
       seller: row.seller,
       buyer: row.buyer,
@@ -560,6 +562,26 @@ export function AcquisitionFlow({
             <Opportunity item={d.result.opportunity} />
             <Reasons item={d.result} />
             <Screening gate={d.result.gate} reviewed={d.result.reviewed} />
+            <details>
+              <summary>Property and buyer diligence</summary>
+              <p>Review the saved parcel with this buyer’s recorded criteria, sales and costs. Public hazard sources are checked when enabled. Missing evidence remains on hold.</p>
+              <button disabled={busy} onClick={() => void run(async () => {
+                if (!pair) return;
+                const response = await call("diligence", {
+                  seller: pair.seller, buyer: pair.buyer, index: pair.index,
+                });
+                setPairReview(response.report);
+              })}>Review this pair</button>
+              {pairReview && <section aria-live="polite">
+                <p>{pairReview.status === "professional_review" ? "Ready for professional review" : "Research required"}</p>
+                {pairReview.valuation?.range && <p>Comparable range {dollars(pairReview.valuation.range.lowCents)}–{dollars(pairReview.valuation.range.highCents)} USD</p>}
+                <p>Parcel geometry · {pairReview.geometryStatus}</p>
+                {pairReview.hazards?.qualification?.missing?.length > 0 &&
+                  <p>Missing property evidence · {pairReview.hazards.qualification.missing.join(", ")}</p>}
+                {pairReview.reasons?.length > 0 && <ul>{pairReview.reasons.map((r: string, i: number) => <li key={i}>{r}</li>)}</ul>}
+                <p>Review only. No contract or outreach is authorized.</p>
+              </section>}
+            </details>
             <SellerEvidence
               inquiry={d.inquiry}
               market={d.market}
