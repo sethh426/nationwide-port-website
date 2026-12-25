@@ -71,6 +71,7 @@
       "server/deal-intelligence/ranking.ts",
       "server/deal-intelligence/readiness.ts",
       "server/deal-intelligence/saved-parcel-review.ts",
+      "server/deal-intelligence/site-evidence.ts",
       "server/deal-intelligence/site-feasibility.ts",
       "server/deal-intelligence/unified-review.ts"
     ]
