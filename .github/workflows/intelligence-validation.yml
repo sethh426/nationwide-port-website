@@ -32,6 +32,8 @@ jobs:
         with:
           version: '10.34.10'
           run_install: false
+      - name: Fetch and verify Hugging Face tokenizer
+        run: bash server/install-buyer-tokenizer.sh
       - run: pnpm install --frozen-lockfile
       - name: Apply test database schema
         env:

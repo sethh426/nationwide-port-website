@@ -97,3 +97,18 @@
 .strategy-card .strategy-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-bottom:1px solid #304049;flex-wrap:wrap}
 .strategy-card .strategy-row b{color:#a3efd6;font-variant-numeric:tabular-nums}
 .strategy-card .strategy-row small{display:block;color:#b3c7cd;margin:4px 0 0}
+
+.buyer-text-entry{border:1px solid #33554a;background:#13231f;border-radius:12px;padding:clamp(16px,2.5vw,24px);margin:16px 0 24px}
+.buyer-text-entry>small{color:#a6d9c2;letter-spacing:.12em;font-weight:700}
+.buyer-text-entry h3{font-size:23px;margin:5px 0}
+.buyer-text-entry p,.buyer-text-entry li{color:#b8c8c9;font-size:14px}
+.buyer-text-entry fieldset{border:0;padding:0;margin:0;min-width:0}
+.buyer-text-entry label{display:grid;gap:6px;margin:12px 0;color:#e5efed;font-size:14px}
+.buyer-text-entry input:not([type=checkbox]),.buyer-text-entry textarea{width:100%;min-width:0;background:#101820;color:#edf4f8;border:1px solid #3a4c5c;border-radius:8px;padding:11px;font:inherit}
+.buyer-text-entry .port-action-primary{background:#a6d9c2;color:#10251f;min-height:46px;font-weight:700}
+.buyer-text-preview{border-top:1px solid #33554a;margin-top:18px;padding-top:8px}
+.buyer-text-entry .buyer-text-row{border:1px solid #3a4c5c;padding:12px;border-radius:8px;margin:14px 0}
+.buyer-text-row legend{padding:0 6px;color:#a6d9c2;font-weight:700}
+.buyer-text-entry .buyer-text-check{display:flex;align-items:flex-start;gap:9px}
+.buyer-text-check input{width:18px;height:18px;flex-shrink:0}
+.buyer-text-entry [role=alert]{color:#ffb4a8}

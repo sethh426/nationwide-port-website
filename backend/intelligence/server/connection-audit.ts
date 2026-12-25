@@ -28,6 +28,11 @@ export async function connectionAudit() {
     return { auth, approvedSources: enabled(),
       billingReviewed: process.env.PORT_APIFY_BILLING_REVIEWED === "true", ledger };
   });
+  result.huggingface = await check(async () => {
+    const { countBuyerTokens, TOKENIZER_REVISION } = await import("./buyer-tokenizer.js");
+    const count = countBuyerTokens("PORT buyer criteria");
+    return { status: count > 0 ? "ready" : "unverified", model: "Qwen2.5-0.5B-Instruct", revision: TOKENIZER_REVISION };
+  });
   result.buyers = await check(async () => {
     const b = await pipeline({ action: "board", ids: [], all: true, filter: "Matched" });
     const statuses: Record<string, number> = {};

@@ -26,6 +26,7 @@ export function releaseSummary(data: State, build: string | null) {
 
 type Audit = {
   database?: { status?: string };
+  huggingface?: { status?: string; model?: string };
   apify?: { auth?: string; billingReviewed?: boolean };
   buyers?: { activeBuyerRecords?: number; currentWithBudgetAndArea?: number; matches?: number | null };
   docusign?: {
@@ -91,7 +92,7 @@ export function ReleaseCheck({
   const flag = (v: boolean) => v === true ? "Enabled" : v === false ? "Off" : "Unknown";
   const short = (v: string | null) => v && /^[a-f0-9]{40}$/.test(v) ? v.slice(0, 12) : "Unavailable";
   const needsReview = !!audit && (
-    audit.database?.status !== "connected" || audit.apify?.auth !== "Authenticated" ||
+    audit.database?.status !== "connected" || audit.huggingface?.status !== "ready" || audit.apify?.auth !== "Authenticated" ||
     !audit.buyers?.currentWithBudgetAndArea
   );
 
@@ -114,6 +115,7 @@ export function ReleaseCheck({
           ? "Some setup needs review. You can still review buyer records."
           : "Connection check complete. Review the results before starting a pilot."}</p>
         <div className="strategy-row">Database <b>{audit.database?.status ?? "Unverified"}</b></div>
+        <div className="strategy-row">Hugging Face tokenizer <b>{audit.huggingface?.status ?? "Unverified"}</b></div>
         <div className="strategy-row">Apify authentication <b>{audit.apify?.auth ?? "Unverified"}</b></div>
         <div className="strategy-row">Apify billing reviewed <b>{audit.apify?.billingReviewed === undefined ? "Unverified" : audit.apify.billingReviewed ? "Yes" : "No"}</b></div>
         <div className="strategy-row">Buyer records <b>{audit.buyers?.activeBuyerRecords ?? "Unverified"}</b></div>

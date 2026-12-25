@@ -10,3 +10,6 @@ __pycache__/
 *.pyc
 
 /backend/intelligence/src/routeTree.gen.ts
+
+# Downloaded and verified during the private release build
+/backend/intelligence/server/assets/tokenizer*.json

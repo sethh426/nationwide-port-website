@@ -1,3 +1,4 @@
+import { BuyerTextEntry } from "./BuyerTextEntry";
 import { SiteEvidence } from "./SiteEvidence";
 import { IdentityReview } from "./IdentityReview";
 import {
@@ -256,6 +257,7 @@ export function AcquisitionFlow({
         </button>
         <p role="status">{busy ? "Checking records…" : message}</p>
       </header>
+      {!pair && <BuyerTextEntry onUnauthorized={onUnauthorized} onSaved={() => void run(() => load())}/>}
       <fieldset disabled={busy}>
         {!pair && board && (
           <>
