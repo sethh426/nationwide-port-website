@@ -252,7 +252,9 @@
     "check": "server/propsignal.test.ts",
     "files": [
       "server/propsignal.ts",
-      "server/propsignal.sql"
+      "server/propsignal.sql",
+      "server/propsignal-mcp.ts",
+      "server/propsignal-oauth.sql"
     ]
   }
 }
