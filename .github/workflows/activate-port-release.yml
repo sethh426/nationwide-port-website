@@ -1,0 +1,45 @@
+name: Activate PORT private release
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/activate-port-release.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: port-private-activation
+  cancel-in-progress: false
+jobs:
+  activate:
+    runs-on: ubuntu-24.04
+    environment: production
+    steps:
+      - name: Wait for release verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          for attempt in $(seq 1 60); do
+            runs=$(gh api "repos/$REPO/actions/runs?head_sha=$COMMIT&event=push&per_page=100")
+            status=$(printf '%s' "$runs" | jq -r '[.workflow_runs[] | select(.name == "PORT private release package" or .name == "PORT intelligence validation" or .name == "Build and deploy PORT website")] | if any(.[]; .conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") then "failed" elif length == 3 and all(.[]; .conclusion == "success") then "ready" else "waiting" end')
+            if [ "$status" = ready ]; then exit 0; fi
+            if [ "$status" = failed ]; then echo "Release verification failed"; exit 1; fi
+            sleep 10
+          done
+          echo "Release verification did not finish"; exit 1
+      - name: Run existing VPS deployment controller
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+        run: |
+          set -eu
+          test -n "$VPS_SSH_KEY" && test -n "$VPS_KNOWN_HOSTS" && test -n "$VPS_HOST" && test -n "$VPS_USER"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" 'sudo -n systemctl start port-deploy.service && systemctl show port-deploy.service -p Result -p ExecMainStatus && readlink -f /opt/port-intelligence'
