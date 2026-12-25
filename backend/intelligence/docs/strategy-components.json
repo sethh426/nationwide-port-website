@@ -4,11 +4,14 @@
       1,
       2
     ],
-    "check": "server/buyer-intelligence.test.ts",
+    "check": "server/buyer-text.test.ts",
     "files": [
       "server/buyer-intelligence.ts",
       "server/buyer-review.ts",
-      "server/matching.ts"
+      "server/matching.ts",
+      "server/buyer-text.ts",
+      "server/buyer-tokenizer.ts",
+      "server/install-buyer-tokenizer.sh"
     ]
   },
   "Parcel provenance and eligibility": {

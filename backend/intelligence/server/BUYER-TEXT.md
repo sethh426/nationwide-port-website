@@ -16,3 +16,14 @@ local tokenization; no language-model inference endpoint or paid API is enabled.
 The production connection check reports whether the packaged tokenizer loads.
 The existing matching workflow retains buyer notes and requires review of
 additional restrictions. The intake does not create outreach or contracts.
+
+## Controls and rollback
+
+The authenticated admin endpoint limits request size and frequency. Previewing
+does not write records. Saving uses the existing encrypted buyer import and
+requires explicit confirmation for current demand. Tests cover token counts,
+ambiguous areas, opt-outs, tiered prices and unconfirmed saves.
+
+Measure token count per preview and the number of drafts held for review.
+If the intake fails, use the existing CSV workflow or roll back to the previous
+private release. No database migration is required.
