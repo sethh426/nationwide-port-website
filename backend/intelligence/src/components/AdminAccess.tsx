@@ -44,8 +44,9 @@ function NavIcon({ path }: { path: string }) {
 }
 
 export function AdminAccess() {
-  const [openProperties, setOpenProperties] = useState(false);
   const [view, setView] = useState<View>("overview");
+  const [visited, setVisited] = useState<Set<View>>(() => new Set(["overview"]));
+  const [propertiesRequest, setPropertiesRequest] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   const [secret, setSecret] = useState("");
@@ -54,6 +55,7 @@ export function AdminAccess() {
   const [authenticated, setAuthenticated] = useState(false);
   const onUnauthorized = useCallback(() => {
     setAuthenticated(false);
+    setVisited(new Set(["overview"])); setView("overview");
     setMessage("Session expired. Sign in again.");
   }, []);
 
@@ -67,7 +69,7 @@ export function AdminAccess() {
   useEffect(() => {
     if (!authenticated) return;
     const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("port-admin-lock") : null;
-    const lock = () => { setOpenProperties(false); setView("overview"); setMoreOpen(false); onUnauthorized(); };
+    const lock = () => { setView("overview"); setMoreOpen(false); onUnauthorized(); };
     if (channel) channel.onmessage = lock;
     let timer: ReturnType<typeof setTimeout>;
     const reset = () => {
@@ -83,6 +85,38 @@ export function AdminAccess() {
       channel?.close(); clearTimeout(timer);
       window.removeEventListener("pointerdown", reset);
       window.removeEventListener("keydown", reset);
+    };
+  }, [authenticated, onUnauthorized]);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    let controller: AbortController | undefined;
+    const cover = () => { document.documentElement.dataset.portPrivateHidden = "true"; };
+    const resume = async () => {
+      controller?.abort();
+      cover();
+      if (document.hidden) return;
+      const current = new AbortController();
+      controller = current;
+      try {
+        const response = await fetch("/api/admin/status", {
+          credentials: "same-origin", cache: "no-store", signal: current.signal,
+        });
+        if (!response.ok) throw Error("Session unavailable");
+        if (!current.signal.aborted) delete document.documentElement.dataset.portPrivateHidden;
+      } catch {
+        if (!current.signal.aborted) {
+          onUnauthorized();
+          delete document.documentElement.dataset.portPrivateHidden;
+        }
+      }
+    };
+    if (document.hidden) cover();
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      controller?.abort();
+      document.removeEventListener("visibilitychange", resume);
+      delete document.documentElement.dataset.portPrivateHidden;
     };
   }, [authenticated, onUnauthorized]);
 
@@ -106,7 +140,8 @@ export function AdminAccess() {
   }, [moreOpen]);
 
   function navigate(next: View, properties = false) {
-    setOpenProperties(properties);
+    if (properties) setPropertiesRequest(n => n + 1);
+    setVisited(previous => new Set(previous).add(next));
     setView(next);
     setMoreOpen(false);
     window.scrollTo({ top: 0 });
@@ -133,7 +168,7 @@ export function AdminAccess() {
     setBusy(true);
     try {
       await post("logout", {});
-      setAuthenticated(false); setView("overview"); setOpenProperties(false); setMoreOpen(false);
+      setAuthenticated(false); setView("overview"); setVisited(new Set(["overview"])); setMoreOpen(false);
       if (typeof BroadcastChannel === "function") {
         const bus = new BroadcastChannel("port-admin-lock"); bus.postMessage("lock"); bus.close();
       }
@@ -188,7 +223,8 @@ export function AdminAccess() {
             </div>
           </nav>
           <div className="port-content">
-            {view === "overview" ? <section className="port-console port-overview">
+            {/* Visited engines stay mounted so switching sections preserves their work. */}
+            <div hidden={view !== "overview"}><section className="port-console port-overview">
               <ReleaseCheck onUnauthorized={onUnauthorized} onNext={() => navigate("flow")}/>
               <section className="port-workflow" aria-labelledby="workflow-title">
                 <div className="port-section-heading"><div>
@@ -209,16 +245,35 @@ export function AdminAccess() {
                 </div>
               </section>
               <RevenueDashboard onUnauthorized={onUnauthorized}/>
-            </section> :
-              <>
-                <button className="port-back" onClick={() => navigate("overview")}><span aria-hidden="true">←</span> Overview</button>
-                {view === "propsignal" ? <PropSignalWorkspace onUnauthorized={onUnauthorized}/> :
-                  view === "flow" ? <AcquisitionFlow close={() => navigate("overview")} onUnauthorized={onUnauthorized}/> :
-                  view === "list" ? <ListReview onUnauthorized={onUnauthorized}/> :
-                  view === "records" ? <LiveRecords onUnauthorized={onUnauthorized} initialSection={openProperties ? "properties" : "inquiries"}/> :
-                  view === "discovery" ? <ParcelDiscovery onUnauthorized={onUnauthorized} onViewPipeline={() => navigate("records", true)}/> :
-                  view === "coverage" ? <NationalCoverage onUnauthorized={onUnauthorized}/> : <MasterPlan/>}
-              </>}
+            </section></div>
+            {visited.has("flow") && <div hidden={view !== "flow"}>
+              <button className="port-back" onClick={() => navigate("overview")}>← Overview</button>
+              <AcquisitionFlow close={() => navigate("overview")} onUnauthorized={onUnauthorized}/>
+            </div>}
+            {visited.has("discovery") && <div hidden={view !== "discovery"}>
+              <button className="port-back" onClick={() => navigate("overview")}>← Overview</button>
+              <ParcelDiscovery onUnauthorized={onUnauthorized} onViewPipeline={() => navigate("records", true)}/>
+            </div>}
+            {visited.has("records") && <div hidden={view !== "records"}>
+              <button className="port-back" onClick={() => navigate("overview")}>← Overview</button>
+              <LiveRecords onUnauthorized={onUnauthorized} propertiesRequest={propertiesRequest}/>
+            </div>}
+            {visited.has("list") && <div hidden={view !== "list"}>
+              <button className="port-back" onClick={() => navigate("overview")}>← Overview</button>
+              <ListReview onUnauthorized={onUnauthorized}/>
+            </div>}
+            {visited.has("propsignal") && <div hidden={view !== "propsignal"}>
+              <button className="port-back" onClick={() => navigate("overview")}>← Overview</button>
+              <PropSignalWorkspace onUnauthorized={onUnauthorized}/>
+            </div>}
+            {visited.has("coverage") && <div hidden={view !== "coverage"}>
+              <button className="port-back" onClick={() => navigate("overview")}>← Overview</button>
+              <NationalCoverage onUnauthorized={onUnauthorized}/>
+            </div>}
+            {visited.has("plan") && <div hidden={view !== "plan"}>
+              <button className="port-back" onClick={() => navigate("overview")}>← Overview</button>
+              <MasterPlan/>
+            </div>}
           </div>
         </>}
         <p className="port-session-message" role="status">{message}</p>
