@@ -24,44 +24,52 @@ export function releaseSummary(data: State, build: string | null) {
   return { label, same, writes, paused };
 }
 
+type Audit = {
+  database?: { status?: string };
+  apify?: { auth?: string; billingReviewed?: boolean };
+  buyers?: { activeBuyerRecords?: number; currentWithBudgetAndArea?: number; matches?: number | null };
+  docusign?: {
+    deliveryEnabled?: boolean;
+    templates?: Record<string, {
+      status?: string;
+      sellerRole?: boolean;
+      signatureTab?: boolean;
+      requiredTextTabsPresent?: boolean;
+    }>;
+  };
+};
+
 export function ReleaseCheck({
-  onUnauthorized,
+  onUnauthorized, onNext,
 }: {
   onUnauthorized: () => void;
+  onNext?: () => void;
 }) {
-  const [data, setData] = useState<State>(),
-    [error, setError] = useState(false),
-    [run, retry] = useState(0);
+  const [data, setData] = useState<State>();
+  const [error, setError] = useState(false);
+  const [run, retry] = useState(0);
+  const [audit, setAudit] = useState<Audit>();
+  const [checking, setChecking] = useState(false);
+  const [auditError, setAuditError] = useState(false);
   useEffect(() => {
     const c = new AbortController();
     setError(false);
     setData(undefined);
     fetch("/api/admin/release", {
-      credentials: "same-origin",
-      cache: "no-store",
-      signal: c.signal,
-    })
-      .then(async (r) => {
-        if (c.signal.aborted) return;
-        if (r.status === 401) {
-          onUnauthorized();
-          return;
-        }
-        if (!r.ok) throw Error();
-        const d: State = await r.json();
-        if (!d?.access || !Number.isFinite(Date.parse(d.checkedAt)))
-          throw Error();
-        if (!c.signal.aborted) setData(d);
-      })
-      .catch(() => {
-        if (!c.signal.aborted) setError(true);
-      });
+      credentials: "same-origin", cache: "no-store", signal: c.signal,
+    }).then(async r => {
+      if (c.signal.aborted) return;
+      if (r.status === 401) { onUnauthorized(); return; }
+      if (!r.ok) throw Error();
+      const d: State = await r.json();
+      if (!d?.access || !Number.isFinite(Date.parse(d.checkedAt))) throw Error();
+      if (!c.signal.aborted) setData(d);
+    }).catch(() => { if (!c.signal.aborted) setError(true); });
     return () => c.abort();
   }, [run, onUnauthorized]);
-  const [audit, setAudit] = useState<any>();
-  const [checking, setChecking] = useState(false);
-  const [auditError, setAuditError] = useState(false);
+
   async function checkConnections() {
+    if (checking) return;
     setChecking(true);
     setAudit(undefined);
     setAuditError(false);
@@ -72,86 +80,70 @@ export function ReleaseCheck({
       });
       if (r.status === 401) { onUnauthorized(); return; }
       if (!r.ok) throw Error();
-      setAudit(await r.json());
+      const result: Audit = await r.json();
+      if (!result || typeof result !== "object") throw Error();
+      setAudit(result);
     } catch { setAuditError(true); }
     finally { setChecking(false); }
   }
+
   const state = data && releaseSummary(data, app);
-  const flag = (v: boolean) =>
-    v === true ? "Enabled" : v === false ? "Off" : "Unknown";
-  const short = (value: string | null) =>
-    value && /^[a-f0-9]{40}$/.test(value) ? value.slice(0, 12) : "Unavailable";
+  const flag = (v: boolean) => v === true ? "Enabled" : v === false ? "Off" : "Unknown";
+  const short = (v: string | null) => v && /^[a-f0-9]{40}$/.test(v) ? v.slice(0, 12) : "Unavailable";
+  const needsReview = !!audit && (
+    audit.database?.status !== "connected" || audit.apify?.auth !== "Authenticated" ||
+    !audit.buyers?.currentWithBudgetAndArea
+  );
+
   return (
-    <details className="port-manager strategy-card">
-      <summary>
-        Production check ·{" "}
-        {state?.label ?? (error ? "Unavailable" : "Checking…")}
-      </summary>
-      {error && (
-        <p role="alert">
-          Unable to verify the private API and storage. Pause new acquisitions
-          until checked.
-        </p>
-      )}
-      {data && state && (
-        <>
-          <div className="strategy-row">
-            Admin build<b>{short(app)}</b>
-          </div>
-          <div className="strategy-row">
-            Running API<b>{short(data.commit)}</b>
-          </div>
-          <div className="strategy-row">
-            Storage and encryption check<b>Passed</b>
-          </div>
-          <div className="strategy-row">
-            Workflow database permissions
-            <b>{state.writes ? "Passed" : "Review required"}</b>
-          </div>
-          {!state.writes && (
-            <p>
-              Check the writable database, parcel inserts, inquiry updates and
-              activity records. Do not change permissions from this screen.
-            </p>
-          )}
-          <div className="strategy-row">
-            Florida discovery switch<b>{flag(data.discovery)}</b>
-          </div>
-          <div className="strategy-row">
-            Apify billing approval<b>{flag(data.paidFlag)}</b>
-          </div>
-          <div className="strategy-row">
-            Contract delivery switch<b>{flag(data.deliveryFlag)}</b>
-          </div>
-          <p>
-            {new Date(data.checkedAt).toLocaleString()} · Read-only check.
-            Verify a real buyer and parcel separately. No provider or delivery
-            tests run here.
-          </p>
-        </>
-      )}
-      <button disabled={checking} onClick={() => void checkConnections()}>
-        {checking ? "Checking live connections…" : "Verify live connections"}
-      </button>
-      {auditError && <p role="alert">Live connection check unavailable.</p>}
-      {audit && <section aria-live="polite">
-        <div className="strategy-row">Database <b>{audit.database?.status ?? "unverified"}</b></div>
-        <div className="strategy-row">Apify authentication <b>{audit.apify?.auth ?? "unverified"}</b></div>
-        <div className="strategy-row">Apify billing reviewed <b>{audit.apify?.billingReviewed ? "Yes" : "No"}</b></div>
-        <div className="strategy-row">Buyer records <b>{audit.buyers?.activeBuyerRecords ?? "unverified"}</b></div>
-        <div className="strategy-row">Current criteria with budget and area <b>{audit.buyers?.currentWithBudgetAndArea ?? "unverified"}</b></div>
-        <div className="strategy-row">Matched pairs <b>{audit.buyers?.matches ?? "unverified"}</b></div>
-        <div className="strategy-row">Contract delivery <b>{audit.docusign?.deliveryEnabled ? "Enabled" : "Off"}</b></div>
-        {Object.entries(audit.docusign?.templates ?? {}).map(([state, item]: [string, any]) =>
-          <div className="strategy-row" key={state}>DocuSign {state}
-            <b>{item.status === "readable" && item.sellerRole && item.signatureTab && item.requiredTextTabsPresent
-              ? "Template readable" : item.status === "readable" ? "Template needs review" : item.status}</b>
+    <section className="port-start-card" aria-labelledby="connection-title">
+      <div className="port-start-heading">
+        <small>WORKSPACE SETUP</small>
+        <h2 id="connection-title">Check live connections</h2>
+        <p>Verify the database, Apify, buyer records and contract settings before starting a pilot.</p>
+      </div>
+      <div className="port-start-actions">
+        <button className={audit && onNext ? "port-action-secondary" : "port-action-primary"} disabled={checking} onClick={() => void checkConnections()}>
+          {checking ? "Checking connections…" : audit ? "Verify again" : "Verify live connections"}
+        </button>
+        {audit && onNext && <button className="port-action-primary" onClick={onNext}>Next · Review buyers →</button>}
+      </div>
+      {auditError && <p role="alert">Connection check unavailable. Try again.</p>}
+      {audit && <div className="port-check-results" aria-live="polite">
+        <p className="port-check-note">{needsReview
+          ? "Some setup needs review. You can still review buyer records."
+          : "Connection check complete. Review the results before starting a pilot."}</p>
+        <div className="strategy-row">Database <b>{audit.database?.status ?? "Unverified"}</b></div>
+        <div className="strategy-row">Apify authentication <b>{audit.apify?.auth ?? "Unverified"}</b></div>
+        <div className="strategy-row">Apify billing reviewed <b>{audit.apify?.billingReviewed === undefined ? "Unverified" : audit.apify.billingReviewed ? "Yes" : "No"}</b></div>
+        <div className="strategy-row">Buyer records <b>{audit.buyers?.activeBuyerRecords ?? "Unverified"}</b></div>
+        <div className="strategy-row">Current buyer criteria <b>{audit.buyers?.currentWithBudgetAndArea ?? "Unverified"}</b></div>
+        <div className="strategy-row">Matched pairs <b>{audit.buyers?.matches ?? "Unverified"}</b></div>
+        <div className="strategy-row">Contract delivery <b>{audit.docusign?.deliveryEnabled === undefined ? "Unverified" : audit.docusign.deliveryEnabled ? "Enabled" : "Off"}</b></div>
+        {Object.entries(audit.docusign?.templates ?? {}).map(([region, item]) =>
+          <div className="strategy-row" key={region}>DocuSign {region}
+            <b>{item.status === "readable"
+              ? item.sellerRole && item.signatureTab && item.requiredTextTabsPresent ? "Template readable" : "Template needs review"
+              : item.status ?? "Unverified"}</b>
           </div>)}
         <p>Read-only check. No paid lookup or contract was created or sent.</p>
-      </section>}
-      <button disabled={!data && !error} onClick={() => retry((n) => n + 1)}>
-        Check again
-      </button>
-    </details>
+      </div>}
+      <details className="port-release-details">
+        <summary>Technical release details · {state?.label ?? (error ? "Unavailable" : "Checking…")}</summary>
+        {error && <p role="alert">Unable to verify the private API and storage. Pause new acquisitions until checked.</p>}
+        {data && state && <>
+          <div className="strategy-row">Admin build <b>{short(app)}</b></div>
+          <div className="strategy-row">Running API <b>{short(data.commit)}</b></div>
+          <div className="strategy-row">Storage and encryption check <b>Passed</b></div>
+          <div className="strategy-row">Workflow database permissions <b>{state.writes ? "Passed" : "Review required"}</b></div>
+          {!state.writes && <p>Check writable database access, parcel inserts, inquiry updates and activity records.</p>}
+          <div className="strategy-row">Florida discovery switch <b>{flag(data.discovery)}</b></div>
+          <div className="strategy-row">Apify billing approval <b>{flag(data.paidFlag)}</b></div>
+          <div className="strategy-row">Contract delivery switch <b>{flag(data.deliveryFlag)}</b></div>
+          <p>{new Date(data.checkedAt).toLocaleString()} · Read-only release check.</p>
+        </>}
+        <button className="port-action-secondary" disabled={!data && !error} onClick={() => retry(n => n + 1)}>Refresh release details</button>
+      </details>
+    </section>
   );
 }
