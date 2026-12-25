@@ -5,6 +5,8 @@ import { fingerprint } from "./dispatch.js";
 
 type Parcel = {
   listingId?: string;
+  areaEvidence?: unknown;
+  locationEvidence?: { municipality?: unknown; zip?: unknown };
   state: string;
   jurisdiction_id: string;
   assessment_id: string;
@@ -25,6 +27,10 @@ export function parcelFacts(p: Parcel): Facts {
   const record = toPropertyData({
     ...p,
     id: "id" in p ? String(p.id) : p.assessment_id,
+    evidence: p.state === "IN" && (p.areaEvidence || p.locationEvidence)
+      ? { ...p.evidence, record: { ...p.evidence.record,
+          ...(p.areaEvidence ? { acreage: p.areaEvidence } : {}), ...p.locationEvidence } }
+      : p.evidence,
   });
   return {
     state: record.state,
@@ -54,7 +60,7 @@ export function assessParcel(p: Saved, b: Buyer) {
     result.needs.push("Verify vacant residential use");
   if (!b.budget) result.needs.push("Verify buyer ceiling");
   if (!b.town && !b.zip) result.needs.push("Narrow demand to a town or ZIP");
-  if (!["FL", "MA"].includes(p.state))
+  if (!["FL", "MA", "IN"].includes(p.state))
     result.needs.push("Owner research unavailable in this state");
   const status = result.reject.length
     ? "Excluded"

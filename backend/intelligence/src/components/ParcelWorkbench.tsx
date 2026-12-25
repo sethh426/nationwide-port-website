@@ -429,6 +429,14 @@ export function ParcelWorkbench({
               onUnauthorized={onUnauthorized}
             />
           </details>
+          {row.state === "IN" && (!row.acres || !row.zip) && row.checks[0] && (
+            <button type="button" disabled={busy} onClick={() => void run(async (signal) => {
+              const check = row.checks[0];
+              const result = await call("indianaArea", { id: row.id, buyer: check.buyer, index: check.index }, signal);
+              await load(signal, filter, page);
+              setMessage(result.status);
+            })}>Refresh Indiana parcel details</button>
+          )}
           {row.listedAt && (
             <div>
               <p>
@@ -472,6 +480,11 @@ export function ParcelWorkbench({
                         listingStatus: data.get("listingStatus"),
                         listingCrossSource: data.get("listingCrossSource"),
                         offMarket: data.has("offMarket"),
+                        ...(row.state === "IN" ? { ownerReview: {
+                          record: data.get("ownerRecord"), crossRecord: data.get("ownerCrossRecord"),
+                          source: data.get("ownerSource"), crossSource: data.get("ownerCrossSource"),
+                          on: data.get("ownerOn"), confirmed: data.has("ownerConfirmed"),
+                        } } : {}),
                       },
                       signal,
                     );
@@ -510,8 +523,18 @@ export function ParcelWorkbench({
                   <input type="checkbox" name="offMarket" required /> I checked
                   this parcel and verified it is off market.
                 </label>
+                {row.state === "IN" && <fieldset>
+                  <legend>Indiana ownership records</legend>
+                  <p>Enter the owner shown on each independently reviewed record for this exact parcel.</p>
+                  <label>Owner on first record <input name="ownerRecord" required maxLength={150} /></label>
+                  <label>First record URL <input name="ownerSource" type="url" required maxLength={1000} /></label>
+                  <label>Owner on second record <input name="ownerCrossRecord" required maxLength={150} /></label>
+                  <label>Second record URL <input name="ownerCrossSource" type="url" required maxLength={1000} /></label>
+                  <label>Reviewed on <input name="ownerOn" type="date" required /></label>
+                  <label><input name="ownerConfirmed" type="checkbox" required /> Both records identify this parcel and the same current owner.</label>
+                </fieldset>}
                 <button disabled={busy}>
-                  Research owner and open seller record
+                  {row.state === "IN" ? "Open reviewed seller record" : "Research owner and open seller record"}
                 </button>
               </form>
             </details>

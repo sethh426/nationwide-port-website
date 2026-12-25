@@ -1,5 +1,6 @@
 import {describe,it,expect,vi} from "vitest";
 import {reviewSavedParcel} from "./saved-parcel-review.js";
+import {cadastralArea} from "./parcel-area.js";
 import type {DiscoveryPropertyV1} from "./property-data-adapter.js";
 const unknown={status:"unknown"} as const;
 const property:DiscoveryPropertyV1={version:1,candidateId:"saved-id",state:"IN",jurisdictionId:"18097",jurisdictionCodeSystem:"US_COUNTY_FIPS",assessmentId:"490633116020000901",address:unknown,municipality:unknown,acreage:unknown,useCode:unknown,assessedLandValue:unknown,reportedTotalJustValue:unknown,ownershipVerified:false,buildabilityVerified:false,availabilityVerified:false};
@@ -27,12 +28,13 @@ describe("saved parcel review",()=>{
 it("uses the saved pair's market and financial evidence without clearing unknown diligence", async () => {
   const now = new Date().toISOString();
   const source = "https://example.invalid/parcel";
-  const p = { ...property, acreage: { status: "reported" as const, value: 1, sourceUrl: source, retrievedAt: now } };
-  const subject = { parcelId: p.candidateId, marketId: "fixture", useClass: "residential", acres: 1, asOf: now };
+  const acres = cadastralArea({ kind: "parcel", rings: record.geometry.rings as [number, number][][] })!.acres;
+  const p = { ...property, acreage: { status: "reported" as const, value: acres, sourceUrl: source, retrievedAt: now } };
+  const subject = { parcelId: p.candidateId, marketId: "fixture", useClass: "residential", acres, asOf: now };
   const sales = Array.from({length: 5}, (_, i) => ({
     parcelId: "fixture-" + i, transactionId: "sale-" + i, marketId: "fixture", useClass: "residential",
     soldAt: new Date(Date.now() - 30 * 86400000).toISOString().slice(0,10), retrievedAt: now,
-    priceCents: 4000000 + i * 100000, acres: 1, distanceMiles: 0.5,
+    priceCents: 4000000 + i * 100000, acres, distanceMiles: 0.5,
     saleType: "closed" as const, armsLength: true, vacant: true, singleParcel: true, sourceUrl: source,
   }));
   const report = await reviewSavedParcel(p, new Set(), async () => response([record]), {
