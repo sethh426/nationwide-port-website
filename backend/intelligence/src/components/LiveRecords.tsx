@@ -17,8 +17,9 @@ const columns: Record<Section,string[]> = {
  revenue: ["id","status","amount"],
  automations: ["id","name","status","frequency"]
 };
-export function LiveRecords({onUnauthorized,initialSection="inquiries"}:{onUnauthorized:()=>void;initialSection?:Section}) {
- const [section,setSection]=useState<Section>(initialSection);
+export function LiveRecords({onUnauthorized,propertiesRequest=0}:{onUnauthorized:()=>void;propertiesRequest?:number}) {
+ const [section,setSection]=useState<Section>("inquiries");
+ useEffect(()=>{if(propertiesRequest>0){setSection("properties");setSearch("");setFilter("all");}},[propertiesRequest]);
  const [rows,setRows]=useState<Record<string,unknown>[]>([]);
  const [status,setStatus]=useState("Loading");
  const [refresh,setRefresh]=useState(0);
