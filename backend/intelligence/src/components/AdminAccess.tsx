@@ -1,3 +1,4 @@
+import { PropSignalWorkspace } from "./PropSignalWorkspace";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import { ReleaseCheck } from "./ReleaseCheck";
@@ -9,7 +10,7 @@ import { ParcelDiscovery } from "./ParcelDiscovery";
 import { NationalCoverage } from "./NationalCoverage";
 import { LiveRecords } from "./LiveRecords";
 
-type View = "overview" | "flow" | "discovery" | "records" | "list" | "coverage" | "plan";
+type View = "overview" | "flow" | "discovery" | "records" | "list" | "coverage" | "plan" | "propsignal";
 const titles: Record<View, string> = {
   overview: "Command center",
   flow: "Buyers & matches",
@@ -18,6 +19,7 @@ const titles: Record<View, string> = {
   list: "Seller review",
   coverage: "National coverage",
   plan: "Operational roadmap",
+  propsignal: "PropSignal intelligence",
 };
 const primary: { id: View; label: string; path: string }[] = [
   { id: "overview", label: "Overview", path: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z" },
@@ -25,7 +27,7 @@ const primary: { id: View; label: string; path: string }[] = [
   { id: "discovery", label: "Find land", path: "M12 21s7-5 7-12a7 7 0 1 0-14 0c0 7 7 12 7 12z M12 7v4 M10 9h4" },
   { id: "records", label: "Pipeline", path: "M4 6h16 M4 12h12 M4 18h8 M18 10v4 M16 12h4" },
 ];
-const moreItems: View[] = ["list", "coverage", "plan"];
+const moreItems: View[] = ["propsignal", "list", "coverage", "plan"];
 
 async function post(path: string, body: unknown) {
   const response = await fetch("/api/admin/" + path, {
@@ -210,7 +212,8 @@ export function AdminAccess() {
             </section> :
               <>
                 <button className="port-back" onClick={() => navigate("overview")}><span aria-hidden="true">←</span> Overview</button>
-                {view === "flow" ? <AcquisitionFlow close={() => navigate("overview")} onUnauthorized={onUnauthorized}/> :
+                {view === "propsignal" ? <PropSignalWorkspace onUnauthorized={onUnauthorized}/> :
+                  view === "flow" ? <AcquisitionFlow close={() => navigate("overview")} onUnauthorized={onUnauthorized}/> :
                   view === "list" ? <ListReview onUnauthorized={onUnauthorized}/> :
                   view === "records" ? <LiveRecords onUnauthorized={onUnauthorized} initialSection={openProperties ? "properties" : "inquiries"}/> :
                   view === "discovery" ? <ParcelDiscovery onUnauthorized={onUnauthorized} onViewPipeline={() => navigate("records", true)}/> :

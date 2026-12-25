@@ -51,7 +51,7 @@ jobs:
           PORT_DATA_KEY: 'abababababababababababababababababababababababababababababababab'
         run: |
           pnpm install --frozen-lockfile
-          for migration in netlify/database/migrations/*/migration.sql server/auth.sql server/inquiries.sql server/lead-management.sql server/parcel-candidates.sql; do
+          for migration in netlify/database/migrations/*/migration.sql server/auth.sql server/inquiries.sql server/lead-management.sql server/parcel-candidates.sql server/propsignal.sql; do
             psql -h localhost -U port_test -d port_test -v ON_ERROR_STOP=1 -f "$migration"
           done
           pnpm run build
