@@ -1,7 +1,7 @@
 import type { ParcelEvidence } from "../parcel-evidence.js";
 
-export const checks = ["parcelIdentity","acreage","zoningCompatibility","minimumLot","setbacks","legalAccess","utilities","waterSewer","septic","flood","wetlands","terrain","environment","easements","taxes","ownership","sellerAuthority","title","buyerDemand","assignmentPermission","jurisdictionReview"] as const;
-export type Check = typeof checks[number];
+import { checks, type Check } from "../../shared/site-fields.js";
+export { checks, type Check } from "../../shared/site-fields.js";
 export type Finding = { status: "unknown" | "conflicting" | "professional_review" } | {
   status: "reported" | "calculated" | "preliminary" | "verified";
   outcome: "pass" | "concern" | "fail";
