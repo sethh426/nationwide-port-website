@@ -36,6 +36,15 @@ jobs:
           if journal.returncode:
               journal = run(cmd)
           print("Journal access:", "available" if not journal.returncode else "unavailable")
+          print("Journal entries:", len(journal.stdout.splitlines()))
+          print("Noninteractive sudo:", "available" if run(["sudo", "-n", "true"]).returncode == 0 else "unavailable")
+          start = run(["systemctl", "show", "port-deploy.service", "-p", "ExecStart", "--value"]).stdout
+          match = re.search(r"path=(/[A-Za-z0-9_./-]+)", start)
+          print("Controller executable:", match.group(1) if match else "unknown")
+          commit = "0db9195e61b60552dbe7b37acbe9f63b21677786"
+          for label, path in [("prepared", "/opt/port-releases/" + commit), ("prepared-prefixed", "/opt/port-releases/release." + commit), ("approved", "/opt/port-releases/approved/" + commit)]:
+              result = run(["sudo", "-n", "test", "-e", path])
+              print(label + " commit:", "present" if result.returncode == 0 else "not confirmed")
           patterns = {
             "permission denied": r"permission denied|EACCES|not permitted",
             "authentication": r"authentication|unauthorized|forbidden|HTTP.?40[13]",
