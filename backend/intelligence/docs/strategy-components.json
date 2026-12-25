@@ -240,5 +240,19 @@
       "src/lib/transactions/contracts.ts",
       "src/lib/transactions/outreachGenerator.ts"
     ]
+  },
+  "PropSignal research only": {
+    "processes": [
+      3,
+      4,
+      5,
+      6,
+      11
+    ],
+    "check": "server/propsignal.test.ts",
+    "files": [
+      "server/propsignal.ts",
+      "server/propsignal.sql"
+    ]
   }
 }
