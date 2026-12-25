@@ -20,6 +20,7 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
 }) {
   const [text, setText] = useState("");
   const [reviews, setReviews] = useState<ModelReview[]>();
+  const [reviewed, setReviewed] = useState<number[]>([]);
   const [modelState, setModelState] = useState("on_demand");
   const abort = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -53,13 +54,16 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
     if (signature === lastSent.current) return;
     lastSent.current = signature;
     const rev = nextRevision();
+    const tooLarge = !!draft && (new TextEncoder().encode(signature).length > 28500 ||
+      ((draft as { preview?: Preview }).preview?.drafts.length ?? 0) > 30);
+    const savedDraft = tooLarge ? { ...(draft as object), preview: null } : draft;
     void fetch("/api/admin/buyer-draft", {
       method: "POST", credentials: "same-origin", cache: "no-store", keepalive,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ draft, revision: rev }),
+      body: JSON.stringify({ draft: savedDraft, revision: rev }),
     }).then(r => {
       if (!r.ok) throw Error("Draft could not be saved");
-      if (mounted.current && revision.current === rev) setDraftStatus(draft ? "Draft saved for this session" : "Draft cleared");
+      if (mounted.current && revision.current === rev) setDraftStatus(tooLarge ? "Text saved. Large review edits are not saved for recovery." : draft ? "Draft saved for this session" : "Draft cleared");
     }).catch(() => {
       if (revision.current === rev) {
         lastSent.current = "";
@@ -151,12 +155,27 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
   }
   function edit(index: number, key: keyof BuyerTextDraft, value: string | boolean) {
     if (!preview) return;
-    setConfirmed(false);
+    setConfirmed(false); setReviews(undefined);
+    setReviewed(r => r.filter(i => i !== index));
     setPreview({ ...preview, drafts: preview.drafts.map((d, i) => i === index ? { ...d, [key]: value } : d) });
+  }
+  function addTier(index: number) {
+    if (!preview || preview.drafts.length >= 30) return;
+    const original = preview.drafts[index];
+    const extra = { ...original, budget: "", minAcres: "", maxAcres: "", strictBudget: false,
+      tierLabel: undefined, blocked: true, notes: "Selected tier: enter condition\nSource: " + original.notes,
+      issues: ["Enter this tier's ceiling and conditions, then verify against the source."] };
+    setPreview({ ...preview, drafts: [...preview.drafts.slice(0, index + 1), extra, ...preview.drafts.slice(index + 1)] });
+    setReviewed([]); setReviews(undefined); setConfirmed(false);
+  }
+  function removeDraft(index: number) {
+    if (!preview || preview.drafts.length <= 1) return;
+    setPreview({ ...preview, drafts: preview.drafts.filter((_, i) => i !== index) });
+    setReviewed([]); setReviews(undefined); setConfirmed(false);
   }
   async function save() {
     if (!preview || !name.trim()) return;
-    if (confirmed && (!reference.trim() || !date || preview.drafts.some(d => d.blocked || !d.budget))) {
+    if (confirmed && (!reference.trim() || !date || preview.drafts.some((d, i) => !d.budget || (d.blocked && !reviewed.includes(i))))) {
       setError("Add the direct confirmation reference and date, and resolve all flagged rows.");
       return;
     }
@@ -173,7 +192,9 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
         };
         return headers.split(",").map(k => csvCell(row[k])).join(",");
       });
-      const result = await request("pipeline", { action: "import", csv: headers + "\n" + lines.join("\n") });
+      const csv = headers + "\n" + lines.join("\n");
+      if (csv.length > 30000) throw Error("These drafts exceed the import limit. Save smaller batches.");
+      const result = await request("pipeline", { action: "import", csv });
       if (result.issues?.length) {
         setMessage("Import needs review. " + result.issues.join(" · "));
         if (result.added) onSaved();
@@ -184,11 +205,11 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
       pending.current = null;
       if (timer.current) clearTimeout(timer.current);
       sendDraft(null, true);
-      setPreview(undefined); setReviews(undefined); setText(""); setName(""); setReference(""); setDate("");
+      setPreview(undefined); setReviews(undefined); setReviewed([]); setText(""); setName(""); setReference(""); setDate("");
       setConfirmed(false); onSaved();
     } catch (e) { failed(e); } finally { setBusy(false); }
   }
-  const blocked = !!preview?.drafts.some(d => d.blocked || !d.budget);
+  const blocked = !!preview?.drafts.some((d, i) => !d.budget || (d.blocked && !reviewed.includes(i)));
   return (
     <section className="buyer-text-entry" aria-labelledby="buyer-text-title">
       <div className="intake-heading">
@@ -224,7 +245,7 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
           <div className="intake-review-heading"><h4>Review areas</h4><span>{preview.drafts.length} areas</span></div>
           <p>Open an area to check or edit its details. Restrictions remain in each area's notes.</p>
           {preview.drafts.map((d, i) => <details key={i} className="buyer-text-row">
-            <summary><span>{d.area}</span><em>{d.blocked ? "Needs review" : "Review"}</em></summary>
+            <summary><span>{d.area}{d.tierLabel ? " · " + d.tierLabel : d.zip ? " · " + d.zip : ""}</span><em>{d.blocked && !reviewed.includes(i) ? "Needs review" : d.budget ? (d.strictBudget ? "Below " : "Up to ") + Number(d.budget).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }) : "Ceiling needed"}</em></summary>
             <fieldset>
             {reviews?.[i]?.status === "agrees" && <p>{reviews[i].detail}</p>}
             {d.issues.length > 0 && <ul>{d.issues.map(x => <li key={x}>{x}</li>)}</ul>}
@@ -244,6 +265,15 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
             <label>Source and restrictions
               <textarea rows={3} maxLength={2000} value={d.notes} onChange={e => edit(i, "notes", e.target.value)}/>
             </label>
+            {d.issues.some(x => x.includes("price") || x.includes("tier")) &&
+              <button type="button" onClick={() => addTier(i)}>Add another tier</button>}
+            {preview.drafts.length > 1 && <button type="button" onClick={() => removeDraft(i)}>Remove draft</button>}
+            {d.blocked && <label className="buyer-text-check">
+              <input type="checkbox" disabled={!/^\d+(?:\.\d{1,2})?$/.test(d.budget) || Number(d.budget) <= 0}
+                checked={reviewed.includes(i)} onChange={e => {
+                  setReviewed(r => e.target.checked ? [...r, i] : r.filter(n => n !== i)); setConfirmed(false);
+                }}/> I checked and corrected this row against the source.
+            </label>}
             </fieldset>
           </details>)}
           <details className="intake-advanced"><summary>Confirm directly with buyer (optional)</summary>
@@ -262,7 +292,7 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
           </details>
           <p>{blocked ? "Resolve flagged rows before confirming. You can save these as unconfirmed drafts." :
             "Unconfirmed criteria stay paused until reviewed."}</p>
-          <button type="button" onClick={() => { setPreview(undefined); setReviews(undefined); setConfirmed(false); }}>Back to text</button>
+          <button type="button" onClick={() => { setPreview(undefined); setReviews(undefined); setReviewed([]); setConfirmed(false); }}>Back to text</button>
           <button type="button" className="port-action-primary" disabled={!name.trim()} onClick={() => void save()}>
             {confirmed ? "Save confirmed criteria" : "Save unconfirmed drafts"}
           </button>
@@ -273,4 +303,5 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
     </section>
   );
 }
+
 

@@ -150,3 +150,7 @@
   .buyer-text-entry .acq-fields{grid-template-columns:1fr}
   .buyer-text-entry input:not([type=checkbox]),.buyer-text-entry textarea{font-size:16px}
 }
+
+.buyer-text-row summary em{font-style:normal;text-align:right}
+.buyer-text-row fieldset>button{margin:4px 8px 4px 0}
+.buyer-text-entry button:focus-visible,.buyer-text-entry summary:focus-visible{outline:2px solid #a6d9c2;outline-offset:3px}
