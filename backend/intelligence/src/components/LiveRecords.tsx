@@ -19,7 +19,9 @@ const columns: Record<Section,string[]> = {
 };
 export function LiveRecords({onUnauthorized,propertiesRequest=0}:{onUnauthorized:()=>void;propertiesRequest?:number}) {
  const [section,setSection]=useState<Section>("inquiries");
- useEffect(()=>{if(propertiesRequest>0){setSection("properties");setSearch("");setFilter("all");}},[propertiesRequest]);
+ const [visited,setVisited]=useState<Set<Section>>(()=>new Set(["inquiries"]));
+ function openSection(s:Section){setVisited(old=>new Set(old).add(s));setSection(s);setSearch("");setFilter("all");}
+ useEffect(()=>{if(propertiesRequest>0){setVisited(old=>new Set(old).add("properties"));setSection("properties");setSearch("");setFilter("all");}},[propertiesRequest]);
  const [rows,setRows]=useState<Record<string,unknown>[]>([]);
  const [status,setStatus]=useState("Loading");
  const [refresh,setRefresh]=useState(0);
@@ -49,10 +51,14 @@ export function LiveRecords({onUnauthorized,propertiesRequest=0}:{onUnauthorized
   <nav className="port-tabs">
    {sections.map((s,i)=><button key={s}
     aria-pressed={section===s}
-    onClick={()=>{setSection(s);setSearch("");setFilter("all");}}>
+    onClick={()=>openSection(s)}>
     {labels[i]}</button>)}
   </nav>
-  {section==="properties"?<SavedParcels onUnauthorized={onUnauthorized}/>:section==="buyers"?<BuyerIntelligence onUnauthorized={onUnauthorized}/>:section==="opportunities"?<DealWorkspace onUnauthorized={onUnauthorized}/>:section==="revenue"?<RevenueDashboard onUnauthorized={onUnauthorized}/>:<>
+  {visited.has("properties")&&<div className="port-record-panel" hidden={section!=="properties"}><SavedParcels onUnauthorized={onUnauthorized}/></div>}
+  {visited.has("buyers")&&<div className="port-record-panel" hidden={section!=="buyers"}><BuyerIntelligence onUnauthorized={onUnauthorized}/></div>}
+  {visited.has("opportunities")&&<div className="port-record-panel" hidden={section!=="opportunities"}><DealWorkspace onUnauthorized={onUnauthorized}/></div>}
+  {visited.has("revenue")&&<div className="port-record-panel" hidden={section!=="revenue"}><RevenueDashboard onUnauthorized={onUnauthorized}/></div>}
+  {(visited.has("inquiries")||visited.has("automations"))&&<div className="port-record-panel" hidden={section!=="inquiries"&&section!=="automations"}>
   {section==="inquiries"&&<div className="port-stats">
    {[
     ["Active leads (loaded)",activeRows.length],
@@ -112,6 +118,6 @@ export function LiveRecords({onUnauthorized,propertiesRequest=0}:{onUnauthorized
     </article>;
    })}
   </div>
-  <p className="port-muted">Stored records are not independently verified.</p></>}
+  <p className="port-muted">Stored records are not independently verified.</p></div>}
  </section>;
 }
