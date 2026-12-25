@@ -43,4 +43,9 @@ jobs:
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" 'sudo -n systemctl start port-deploy.service && systemctl show port-deploy.service -p Result -p ExecMainStatus && readlink -f /opt/port-intelligence'
+          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" '
+            systemctl --no-ask-password start port-deploy.service || echo "Manual start requires authorization"
+            systemctl show port-deploy.service -p ActiveState -p SubState -p Result -p ExecMainStatus
+            systemctl show port-deploy.timer -p ActiveState -p SubState -p NextElapseUSecRealtime
+            readlink -f /opt/port-intelligence
+          '
