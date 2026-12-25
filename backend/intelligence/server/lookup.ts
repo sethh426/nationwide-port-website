@@ -22,8 +22,9 @@ type Job = {
   numbers?: string[];
   clean?: boolean;
 };
-export const utcMonth =
-  "date_trunc('month',now() at time zone 'UTC') at time zone 'UTC'";
+// Cover a full monthly billing cycle regardless of its renewal day or DST.
+// Use the database clock for both the preview and the locked reservation.
+const ledgerLimit = 20000;
 export function monthlyLimit() {
   const raw = process.env.PORT_APIFY_BUDGET_CENTS ?? "450";
   return /^\d{1,3}$/.test(raw) ? Math.min(450, Number(raw)) : 0;
@@ -32,22 +33,27 @@ export function ownerIdentity(o: Owner) {
   return [o.firstName, o.lastName, o.city, o.state].map(normalize).join("|");
 }
 export function budgetState(
-  jobs: Pick<Job, "status" | "actualMicros" | "clean">[],
+  jobs: (Pick<Job, "status" | "actualMicros" | "clean"> & {
+    inWindow?: boolean;
+  })[],
 ) {
-  const limitCents = monthlyLimit(),
-    reservedCents = 5 * jobs.length;
-  let missing = 0,
+  const limitCents = monthlyLimit();
+  let reservedCents = 0,
+    missing = 0,
     over = 0,
     open = 0,
     knownMicros = 0;
   for (const j of jobs) {
+    // Only the window totals age out. Unresolved jobs still stop new starts.
+    const current = j.inWindow !== false;
+    if (current) reservedCents += 5;
     if (!Number.isSafeInteger(j.actualMicros) || j.actualMicros! < 0) missing++;
     else {
-      knownMicros += j.actualMicros!;
+      if (current) knownMicros += j.actualMicros!;
       if (j.actualMicros! > 50000) over++;
     }
     if (
-      !j.clean ||
+      j.clean !== true ||
       !["SUCCEEDED", "FAILED", "ABORTED", "TIMED-OUT"].includes(j.status)
     )
       open++;
@@ -56,7 +62,7 @@ export function budgetState(
     process.env.PORT_APIFY_BILLING_REVIEWED !== "true"
       ? "Confirm the provider hard limit and approved Actor pricing before any run"
       : reservedCents + 5 > limitCents
-        ? "Monthly reservation limit reached"
+        ? "Rolling 31-day reservation limit reached"
         : missing || open || over
           ? "Reconcile pending, unknown or over-limit provider charges and cleanup first"
           : null;
@@ -73,13 +79,20 @@ export function budgetState(
 }
 async function ledger(db: Pick<import("pg").PoolClient, "query">) {
   const entries = await db.query(
-    "SELECT id,payload FROM port_lead_activity WHERE action='apify_lookup' AND created_at>=" +
-      utcMonth,
+    `SELECT id, payload, created_at >= now() - interval '744 hours' AS in_window
+       FROM port_lead_activity WHERE action='apify_lookup' LIMIT $1`,
+    [ledgerLimit + 1],
   );
+  // Status is encrypted. Never infer that unexamined older rows are settled.
+  if (entries.rows.length > ledgerLimit)
+    throw new Hold(
+      "Review the complete lookup history before starting new runs",
+    );
   return budgetState(
-    entries.rows.map(
-      (item) => decryptRecord(item.payload, "activity:" + item.id) as Job,
-    ),
+    entries.rows.map((item) => ({
+      ...(decryptRecord(item.payload, "activity:" + item.id) as Job),
+      inWindow: item.in_window,
+    })),
   );
 }
 export async function provider() {

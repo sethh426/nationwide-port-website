@@ -259,6 +259,21 @@ test.skipIf(
       vi.stubEnv("PORT_APIFY_BILLING_REVIEWED", "true");
       const job = await pipeline(lookup);
       await expect(pipeline(lookup)).rejects.toThrow(/limit/);
+      const ageJob = (hours: number) =>
+        pool.query(
+          "UPDATE port_lead_activity SET created_at=now()-$2::int * interval '1 hour' WHERE id=$1",
+          [job.id, hours],
+        );
+      // An unfinished lookup still blocks paid starts after the window ends.
+      await ageJob(745);
+      expect(await pipeline({ action: "provider" })).toMatchObject({
+        reservedCents: 0,
+        open: 1,
+        missing: 1,
+        availableStarts: 0,
+      });
+      await expect(pipeline(lookup)).rejects.toThrow(/Reconcile/);
+      await ageJob(0);
       vi.stubEnv("PORT_APIFY_BUDGET_CENTS", "450");
       expect(await pipeline({ action: "provider" })).toMatchObject({
         open: 1,
@@ -268,6 +283,20 @@ test.skipIf(
       expect((await pipeline({ action: "poll", id: job.id })).status).toBe(
         "SUCCEEDED",
       );
+      // Check both sides of the 31-day boundary with the real locked ledger.
+      vi.stubEnv("PORT_APIFY_BUDGET_CENTS", "5");
+      await ageJob(743);
+      await expect(pipeline(lookup)).rejects.toThrow(
+        /31-day reservation limit/,
+      );
+      await ageJob(745);
+      expect(await pipeline({ action: "provider" })).toMatchObject({
+        reservedCents: 0,
+        knownMicros: 0,
+        availableStarts: 1,
+      });
+      await ageJob(0);
+      vi.stubEnv("PORT_APIFY_BUDGET_CENTS", "450");
       await expect(pipeline(lookup)).rejects.toThrow();
       expect(starts).toBe(1);
       expect(await pipeline({ action: "provider" })).toMatchObject({

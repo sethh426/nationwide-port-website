@@ -322,13 +322,14 @@ export function AcquisitionFlow({
               </button>
               {provider && (
                 <p>
-                  {provider.auth} · ${dollars(provider.reservedCents)} of $
-                  {dollars(provider.limitCents)}
-                  reserved ·{" "}
+                  {provider.auth} · Rolling 31 days · $
+                  {dollars(provider.reservedCents)} of $
+                  {dollars(provider.limitCents)} reserved · $
+                  {(provider.knownMicros / 1e6).toFixed(4)} reported
+                  <br />
                   {provider.sources.join(", ") || "No approved sources"}
                   <br />
-                  UTC month · ${(provider.knownMicros / 1e6).toFixed(4)}{" "}
-                  reported · {provider.missing} unknown charges ·{" "}
+                  All history · {provider.missing} unknown charges ·{" "}
                   {provider.open} unresolved runs · {provider.over} over limit
                   <br />
                   <strong>
