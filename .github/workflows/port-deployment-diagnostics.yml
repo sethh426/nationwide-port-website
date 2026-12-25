@@ -60,7 +60,7 @@ jobs:
                   with open(executable, errors="replace") as source:
                       lines = source.readlines()
                   for i, line in enumerate(lines, 1):
-                      tags = [name for name, pattern in patterns.items() if re.search(pattern, line, re.I)]
+                      tags = [word for word in ("approval", "approved", "artifact", "release", "checksum", "permission", "download", "failed", "health", "install") if re.search(word, line, re.I)]
                       if tags and re.search(r"exit|raise|return|if|echo|print|require", line):
                           print("Controller check:", i, ",".join(tags))
           patterns = {
