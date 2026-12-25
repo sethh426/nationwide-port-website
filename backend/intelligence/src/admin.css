@@ -278,3 +278,7 @@ body{background:var(--port-bg);color:var(--port-text);font-family:Inter,Geist,-a
 .port-start-card .strategy-row b{color:var(--port-text);font-weight:600}
 .port-start-card [role=alert]{color:#ffb4a8}
 .port-start-actions .port-action-primary{order:-1}
+
+/* Retain visited workspaces without exposing inactive panels. */
+.port-content > [hidden] { display: none !important; }
+html[data-port-private-hidden="true"] #root { visibility: hidden; }
