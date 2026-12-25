@@ -1,3 +1,4 @@
+import { ListingCheck } from "./StrategyReview";
 import React, { useEffect, useRef, useState } from "react";
 import type { parcelQueue } from "../../server/prospects";
 import { ParcelQualificationReview } from "./ParcelQualificationReview";
@@ -468,6 +469,8 @@ export function ParcelWorkbench({
                         revision: check.revision,
                         source: data.get("source"),
                         listingOn: data.get("listingOn"),
+                        listingStatus: data.get("listingStatus"),
+                        listingCrossSource: data.get("listingCrossSource"),
                         offMarket: data.has("offMarket"),
                       },
                       signal,
@@ -498,6 +501,7 @@ export function ParcelWorkbench({
                     maxLength={1000}
                   />
                 </label>
+                <ListingCheck />
                 <label>
                   Checked on
                   <input name="listingOn" type="date" required />

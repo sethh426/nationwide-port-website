@@ -86,6 +86,12 @@ it("scans sequentially, aggregates skipped reasons, and separates owner research
   fireEvent.change(screen.getByLabelText("Checked on"), {
     target: { value: "2026-01-01" },
   });
+  fireEvent.change(screen.getByLabelText(/Current listing review/), {
+    target: { value: "clear" },
+  });
+  fireEvent.change(screen.getByLabelText(/Second independent listing/), {
+    target: { value: "Other record" },
+  });
   fireEvent.click(screen.getByRole("checkbox", { name: /I checked/ }));
   fireEvent.click(screen.getByText("Research owner and open seller record"));
   await waitFor(() => expect(props.onCreated).toHaveBeenCalledWith(row, check));

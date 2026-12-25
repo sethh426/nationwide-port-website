@@ -68,14 +68,21 @@ export function SellerEvidence({
             <>
               <p>
                 {market.sales.length} qualifying sales · {market.on} ·{" "}
-                <a
-                  href={market.source}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  View source
-                </a>
+                {market.source && (
+                  <a
+                    href={market.source}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    View source
+                  </a>
+                )}
               </p>
+              {market.origin && (
+                <p>
+                  Reviewed import · {market.rejected?.length ?? 0} rejected rows
+                </p>
+              )}
               {market.range ? (
                 <p>
                   25th percentile {money(market.range.lowCents)} · Median{" "}

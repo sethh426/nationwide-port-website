@@ -28,6 +28,7 @@ test.skipIf(
       deposit: "50",
       inspection: "14",
       assignment: "Explicit review test",
+      assignmentApproved: true,
       confirmed: true,
       evidence: "Isolated test",
     };
@@ -100,8 +101,16 @@ test.skipIf(
           ownerCrossRecord: "test seller",
           ownerSource: "Assessor",
           ownerCrossSource: "Recorder",
+          parcelOn: today(),
           ownerOn: today(),
+          flCounty: "41",
+          listingStatus: "clear",
+          listingCrossSource: "Secondary record",
           listingSource: "Search record",
+          target: 100000,
+          reserve: 50000,
+          costOn: today(),
+          costSource: "Closing worksheet",
           listingOn: today(),
           intent: {
             position: "ready",
@@ -135,8 +144,66 @@ test.skipIf(
         await expect(
           pipeline({ ...bad, facts: { ...detail.facts, ...patch } }),
         ).rejects.toThrow();
+      const check = {
+        ...pair,
+        action: "qualify",
+        siteEvidence: "Survey record",
+        permissionOn: today(),
+        complianceEvidence: "Approved source",
+        permitted: true,
+        confirmed: true,
+        evidence: "Reviewed land",
+      };
+      await expect(
+        pipeline({ ...check, revision: detail.result.revision }),
+      ).rejects.toThrow();
+      const sales = Array.from({ length: 6 }, (_, i) => ({
+        parcelId: "lot-" + i,
+        transactionId: "sale-" + i,
+        marketId: "Area",
+        useClass: "000",
+        acres: 1.5,
+        distanceMiles: 0.5,
+        armsLength: true,
+        vacant: true,
+        singleParcel: true,
+        saleType: "closed",
+        priceCents: 3900000 + i * 1000,
+        soldAt: new Date(Date.now() - (40 + i * 32) * 86400000)
+          .toISOString()
+          .slice(0, 10),
+        retrievedAt: new Date().toISOString(),
+        sourceUrl: "https://example.invalid/sale/" + i,
+      }));
+      for (const dataset of [
+        {
+          checked: true,
+          marketId: "Area",
+          useClass: "000",
+          range: { lowCents: 4000000 },
+        },
+        { checked: false, marketId: "Area", useClass: "000", sales },
+      ]) {
+        await expect(
+          pipeline({
+            ...pair,
+            action: "importSales",
+            revision: detail.revision,
+            dataset,
+          }),
+        ).rejects.toThrow();
+      }
       await pipeline({
         ...pair,
+        action: "importSales",
+        revision: detail.revision,
+        dataset: { checked: true, marketId: "Area", useClass: "000", sales },
+      });
+      const revision = (await pipeline({ ...pair, action: "detail" })).result
+        .revision;
+      await pipeline({
+        ...check,
+        revision,
         action: "qualify",
         confirmed: true,
         evidence: "test only",
@@ -148,6 +215,7 @@ test.skipIf(
         pipeline({ ...pair, action: "draft", ...approved }),
       ).rejects.toThrow();
       vi.stubEnv("APIFY_TOKEN", "fixture");
+      vi.stubEnv("PORT_APIFY_BILLING_REVIEWED", "true");
       vi.stubEnv("PORT_APIFY_APPROVED", "AnyWho");
       let starts = 0;
       vi.stubGlobal(
@@ -162,6 +230,7 @@ test.skipIf(
                     data: {
                       id: "test123456789",
                       status: "SUCCEEDED",
+                      usageTotalUsd: 0.02,
                       defaultDatasetId: "dataset123456",
                     },
                   },
@@ -172,6 +241,7 @@ test.skipIf(
       const lookup = {
         ...pair,
         action: "lookup",
+        revision,
         authorized: true,
         source: "AnyWho",
         owner: {
@@ -185,14 +255,28 @@ test.skipIf(
       await expect(pipeline(lookup)).rejects.toThrow(/budget/);
       expect(starts).toBe(0);
       vi.stubEnv("PORT_APIFY_BUDGET_CENTS", "5");
+      vi.stubEnv("PORT_APIFY_BILLING_REVIEWED", "false");
+      await expect(pipeline(lookup)).rejects.toThrow(/pricing/);
+      vi.stubEnv("PORT_APIFY_BILLING_REVIEWED", "true");
       const job = await pipeline(lookup);
       await expect(pipeline(lookup)).rejects.toThrow(/limit/);
       vi.stubEnv("PORT_APIFY_BUDGET_CENTS", "450");
+      expect(await pipeline({ action: "provider" })).toMatchObject({
+        open: 1,
+        missing: 1,
+        availableStarts: 0,
+      });
       expect((await pipeline({ action: "poll", id: job.id })).status).toBe(
         "SUCCEEDED",
       );
       await expect(pipeline(lookup)).rejects.toThrow();
       expect(starts).toBe(1);
+      expect(await pipeline({ action: "provider" })).toMatchObject({
+        knownMicros: 20000,
+        missing: 0,
+        open: 0,
+        availableStarts: 89,
+      });
       expect(
         (await pipeline({ ...pair, action: "detail" })).jobs[0].clean,
       ).toBe(true);
@@ -222,8 +306,31 @@ test.skipIf(
         doNotContact: false,
         source: "test",
       });
+      const decision = {
+        ...pair,
+        action: "decision",
+        revision,
+        on: today(),
+        authorized: true,
+        evidence: "Review reference",
+      };
+      await expect(
+        pipeline({ ...decision, outcome: "accepted" }),
+      ).rejects.toThrow();
+      await pipeline({ ...decision, outcome: "presented" });
+      await pipeline({ ...decision, outcome: "accepted" });
       await pipeline({
         ...pair,
+        revision,
+        offerRef: "Offer file",
+        offerOn: today(),
+        offerExpires: "2099-01-01",
+        assignmentRef: "Written consent",
+        legalRef: "State review",
+        funds: 5000,
+        upfront: 0,
+        proofOfFunds: "Funding record",
+        operatorApproved: true,
         action: "economics",
         sellerPrice: 3000000,
         buyerOffer: 3600000,
@@ -266,6 +373,9 @@ test.skipIf(
           );
         }),
       );
+      await expect(
+        pipeline({ ...pair, action: "draft", ...approved, deposit: "50.01" }),
+      ).rejects.toThrow();
       expect(
         (await pipeline({ ...pair, action: "draft", ...approved })).envelope,
       ).toBe(envelope);
@@ -282,6 +392,79 @@ test.skipIf(
       expect((await pipeline(send)).status).toBe("sent");
       await expect(pipeline(send)).rejects.toThrow();
       expect(deliveries).toBe(1);
+      const { updateTransaction, saveDeal } = await import("./deal-engine.js");
+      const { revenueSummary } = await import("./revenue-summary.js");
+      const t = {
+        buyerId: pair.buyer,
+        sellerId: seller,
+        confirmed: true,
+        evidence: "Operator verified",
+        titleCompany: "Example",
+        closingDate: "2099-01-01",
+        receivedCents: null,
+      };
+      await expect(
+        saveDeal({
+          ...t,
+          stage: "closed",
+          sellerPrice: 1,
+          buyerOffer: 2,
+          costs: 0,
+        }),
+      ).rejects.toThrow();
+      await expect(
+        updateTransaction({ ...t, stage: "closed", receivedCents: 1 }),
+      ).rejects.toThrow();
+      await updateTransaction({
+        ...t,
+        stage: "under_contract",
+        signedContract: "Executed contract",
+        assignmentProof: "Assignment clause",
+        diligenceDue: today(),
+      });
+      await updateTransaction({
+        ...t,
+        stage: "title_review",
+        titleProof: "Title file",
+      });
+      await updateTransaction({
+        ...t,
+        stage: "closing_scheduled",
+        placementProof: "Assignment acceptance",
+        clearance: "Title clearance",
+        closingDate: today(),
+      });
+      const close = {
+        ...t,
+        stage: "closed",
+        closingDate: today(),
+        costRef: "Actual costs",
+        settlementRef: "Closing statement",
+        disbursementRef: "Receipt " + suffix,
+        receivedCents: 590000,
+        actualCosts: 50000,
+        withheld: 10000,
+        statementFee: 600000,
+      };
+      await expect(
+        updateTransaction({ ...close, receivedCents: 590001 }),
+      ).rejects.toThrow();
+      await expect(
+        updateTransaction({ ...close, disbursementRef: close.settlementRef }),
+      ).rejects.toThrow();
+      expect((await revenueSummary()).closedCount).toBe(0);
+      await updateTransaction(close);
+      await expect(updateTransaction(close)).rejects.toThrow();
+      expect(await revenueSummary()).toMatchObject({
+        receivedCents: 590000,
+        closedCount: 1,
+        realizedCents: 550000,
+        metrics: {
+          acceptance: { numerator: 1 },
+          contract: { numerator: 1 },
+          close: { numerator: 1 },
+        },
+      });
       const optOut = csv
         .split("\n")
         .map((r, i) => r + (i ? ",true" : ",doNotContact"))
@@ -408,10 +591,15 @@ test.skipIf(
         revision: checks[0].revision,
         offMarket: true,
         source: "isolated listing check",
+        listingStatus: "clear",
+        listingCrossSource: "Second test source",
         listingOn: today(),
       };
       for (const invalid of [
         { offMarket: false },
+        { listingStatus: "withdrawn" },
+        { listingStatus: "expired" },
+        { listingCrossSource: "isolated listing check" },
         { source: " " },
         { listingOn: "2001-01-01" },
         { revision: "old" },

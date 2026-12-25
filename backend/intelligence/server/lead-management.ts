@@ -105,7 +105,7 @@ export async function listLeadActivity(id:string) {
   throw new LeadInputError("Invalid lead ID");
 
  const result = await pool.query(
-  "SELECT id,action,payload,created_at FROM port_lead_activity WHERE inquiry_id=$1 AND action NOT IN ('apify_lookup','flow_facts','flow_send','flow_draft') ORDER BY created_at DESC LIMIT 100",
+  "SELECT id,action,payload,created_at FROM port_lead_activity WHERE inquiry_id=$1 AND action NOT IN ('apify_lookup','flow_facts','flow_sales','flow_send','flow_draft') ORDER BY created_at DESC LIMIT 100",
   [id]
  );
 

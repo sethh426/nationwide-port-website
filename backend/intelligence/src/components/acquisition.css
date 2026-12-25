@@ -92,3 +92,8 @@
 }
 .acq-signal p { margin: 4px 0; }
 .acq-signal b { white-space: nowrap; }
+.strategy-card {margin-block:18px;overflow-wrap:anywhere}
+.strategy-card summary {cursor:pointer;font-weight:650}
+.strategy-card .strategy-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-bottom:1px solid #304049;flex-wrap:wrap}
+.strategy-card .strategy-row b{color:#a3efd6;font-variant-numeric:tabular-nums}
+.strategy-card .strategy-row small{display:block;color:#b3c7cd;margin:4px 0 0}

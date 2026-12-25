@@ -1,4 +1,4 @@
-import { demandState } from "./evidence-policy.js";
+import { reference, demandState } from "./evidence-policy.js";
 import { floridaFields } from "./florida-fields.js";
 import { FLORIDA_SOURCE } from "./florida-source.js";
 import { reported } from "./parcel-evidence.js";
@@ -47,6 +47,8 @@ export function searchable(b: Buyer) {
   return (
     b.state === "FL" &&
     demandState(b) === "Current" &&
+    reference(b.source) &&
+    !!b.budget &&
     /^\d{5}$/.test(b.zip) &&
     /^(1[1-9]|[2-6]\d|7[0-7])$/.test(b.flCounty ?? "")
   );

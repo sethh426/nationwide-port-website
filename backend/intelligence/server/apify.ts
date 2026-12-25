@@ -120,7 +120,13 @@ export async function collect(run: string) {
           ),
         )
       : [];
-  return { numbers, status: String(r.status) };
+  const actualMicros =
+    typeof r.usageTotalUsd === "number" &&
+    r.usageTotalUsd >= 0 &&
+    r.usageTotalUsd <= 1e6
+      ? Math.ceil(r.usageTotalUsd * 1e6)
+      : null;
+  return { numbers, status: String(r.status), actualMicros };
 }
 export async function purge(run: string) {
   const r = (await api("actor-runs/" + id(run))).data;

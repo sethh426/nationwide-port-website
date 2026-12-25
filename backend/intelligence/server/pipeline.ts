@@ -1,4 +1,16 @@
 import {
+  canValue,
+  strategy,
+  evidenceRevision,
+  policyVersion,
+  sourcedRequest,
+  offerCurrent,
+  identity,
+  importSales,
+  demandReady,
+} from "./strategy.js";
+
+import {
   signalCounts,
   inquirySignal,
   recordIntent,
@@ -37,12 +49,7 @@ import {
   fingerprint,
   type Terms,
 } from "./dispatch.js";
-import {
-  validateDeal,
-  calculateSpread,
-  saveDeal,
-  updateTransaction,
-} from "./deal-engine.js";
+import { validateDeal, calculateSpread, saveDeal } from "./deal-engine.js";
 import { updateLead, updateSellerContact } from "./lead-management.js";
 import { enabled } from "./apify.js";
 import { createSellerProspect } from "./parcel-candidates.js";
@@ -210,7 +217,7 @@ async function snapshot(includeParcels = true) {
     ).rows;
     const logs = (
       await c.query(
-        "SELECT id,inquiry_id,action,payload,created_at FROM port_lead_activity WHERE action IN ('contact_updated','outreach_recorded','flow_review','flow_facts','flow_sales','flow_draft','flow_send','apify_lookup') ORDER BY created_at DESC,id LIMIT 20001",
+        "SELECT id,inquiry_id,action,payload,created_at FROM port_lead_activity WHERE action IN ('contact_updated','outreach_recorded','flow_review','flow_facts','flow_sales','buyer_decision','flow_draft','flow_send','apify_lookup') ORDER BY created_at DESC,id LIMIT 20001",
       )
     ).rows;
     const parcels = includeParcels
@@ -288,6 +295,8 @@ async function snapshot(includeParcels = true) {
                       checked: p.listingCheck.checked,
                       listingSource: p.listingCheck.source,
                       listingOn: p.listingCheck.listingOn,
+                      listingStatus: p.listingCheck.listingStatus,
+                      listingCrossSource: p.listingCheck.listingCrossSource,
                       offMarket: true,
                     }
                   : {}),
@@ -305,6 +314,7 @@ async function snapshot(includeParcels = true) {
                 offMarket: false,
               });
         if (parcel?.state === "FL") facts.flCounty = parcel.jurisdiction_id;
+        else if (parcel) facts.county = parcel.jurisdiction_id;
         const invalid =
           p.parcelCandidateId &&
           (!parcel ||
@@ -391,6 +401,16 @@ async function saveFacts(s: Seller, facts: Facts) {
 }
 function evaluate(b: Buyer, s: Seller, buyer: string) {
   const deal = s.m.deals?.find((x: any) => x.buyerId === buyer);
+  const locked = s.m.deals?.some(
+    (d: any) =>
+      d.buyerId !== buyer &&
+      [
+        "closed",
+        "under_contract",
+        "title_review",
+        "closing_scheduled",
+      ].includes(d.stage),
+  );
   const consistent =
     !deal ||
     ((deal.sellerPrice == null || deal.sellerPrice === s.facts.ask) &&
@@ -407,6 +427,8 @@ function evaluate(b: Buyer, s: Seller, buyer: string) {
     ].includes(deal.stage)
   )
     result.reject.push("Transaction already " + deal.stage);
+  if (locked)
+    result.reject.push("Another buyer already controls this opportunity");
   if (s.facts.intent?.position === "declined")
     result.reject.push("Seller declined");
   else if (!willing(s.facts))
@@ -426,12 +448,30 @@ function evaluate(b: Buyer, s: Seller, buyer: string) {
   if (!ownerChecked(s.facts, s.name))
     result.needs.push("Cross-check current owner against two records");
 
-  const reviewed = s.history.some(
+  const revision = evidenceRevision(b, s);
+  const lastDecision = s.history.find(
+    (x) =>
+      x.action === "buyer_decision" &&
+      x.buyer === buyer &&
+      x.revision === revision,
+  );
+  if (lastDecision?.outcome === "declined")
+    result.reject.push("Buyer declined this parcel");
+  const activeOffer =
+    deal?.revision === revision &&
+    offerCurrent(deal) &&
+    lastDecision?.outcome === "accepted" &&
+    lastDecision.eventId === deal.decisionId &&
+    recent(lastDecision.on, 30);
+  const gate = strategy(b, s, activeOffer ? deal.buyerOffer : undefined);
+  if (!gate.pass) result.needs.push(gate.reason);
+  const review = s.history.find(
     (x) =>
       x.action === "flow_review" &&
       x.buyer === buyer &&
-      x.signature === fingerprint([b, s.facts]),
+      x.signature === revision,
   );
+  const reviewed = !!review && gate.pass && recent(review.permissionOn, 7);
   if (!reviewed) result.needs.push("Record buyer-specific diligence");
   if (reviewed)
     result.needs = result.needs.filter(
@@ -451,18 +491,43 @@ function evaluate(b: Buyer, s: Seller, buyer: string) {
     ...result,
     deal,
     reviewed,
-    opportunity: opportunity(s, result.status === "Matched" && reviewed, deal),
+    revision,
+    activeOffer,
+    gate,
+    reviewId: review?.eventId,
+    opportunity: opportunity(
+      s,
+      result.status === "Matched" && reviewed,
+      activeOffer ? deal : undefined,
+    ),
   };
 }
 const latest = (s: Seller, type: string, buyer: string) =>
   s.history.find((x) => x.action === type && x.buyer === buyer);
 function termsFor(s: Seller, b: Buyer, buyer: string, v: any): Terms {
-  const { status, deal, reviewed } = evaluate(b, s, buyer);
+  const { status, deal, reviewed, revision, reviewId, activeOffer } = evaluate(
+    b,
+    s,
+    buyer,
+  );
   const contact = s.m.contact;
   if (
     status !== "Matched" ||
     !reviewed ||
     deal?.stage !== "contract_review" ||
+    deal.policy !== policyVersion ||
+    deal.revision !== revision ||
+    deal.reviewId !== reviewId ||
+    !activeOffer ||
+    s.history.find(
+      (x) =>
+        x.action === "buyer_decision" &&
+        x.buyer === buyer &&
+        x.revision === revision,
+    )?.outcome !== "accepted" ||
+    !offerCurrent(deal) ||
+    !strategy(b, s, deal.buyerOffer).pass ||
+    !willing(s.facts) ||
     !deal.buyerOffer ||
     !deal.sellerPrice ||
     deal.costs == null ||
@@ -486,7 +551,10 @@ function termsFor(s: Seller, b: Buyer, buyer: string, v: any): Terms {
   if (
     v.confirmed !== true ||
     !/^\d{1,8}(\.\d{1,2})?$/.test(v.deposit) ||
-    !/^\d{1,3}$/.test(v.inspection)
+    !/^\d{1,3}$/.test(v.inspection) ||
+    Number(v.inspection) < 1 ||
+    Math.round(Number(v.deposit) * 100) + deal.upfront > deal.funds ||
+    v.assignmentApproved !== true
   )
     throw new Hold("Confirm evidence, deposit and diligence period");
   return {
@@ -669,12 +737,23 @@ export async function pipeline(v: any): Promise<any> {
       throw new Hold(
         "Check the latest parcel and buyer criteria before researching ownership",
       );
-    if (v.offMarket !== true || !reference(v.source) || !recent(v.listingOn, 7))
+    if (
+      !demandReady(box) ||
+      v.offMarket !== true ||
+      !listingChecked({
+        listingSource: v.source,
+        listingOn: v.listingOn,
+        listingStatus: v.listingStatus,
+        listingCrossSource: v.listingCrossSource,
+      })
+    )
       throw new Hold("Verify off-market status before owner research");
     const result = await createSellerProspect(
       v.id,
       {
         source: get(v.source, 1000),
+        listingStatus: v.listingStatus,
+        listingCrossSource: v.listingCrossSource,
         listingOn: v.listingOn,
         checked: new Date().toISOString(),
         buyer: v.buyer,
@@ -701,6 +780,22 @@ export async function pipeline(v: any): Promise<any> {
       facts: s.facts,
       inquiry: s.inquiry,
       market: currentSales(s),
+      decision: s.history.find(
+        (x) =>
+          x.action === "buyer_decision" &&
+          x.buyer === buyer.id &&
+          x.revision === result.revision,
+      )?.outcome,
+      billingReviewed: process.env.PORT_APIFY_BILLING_REVIEWED === "true",
+      canEnrich:
+        process.env.PORT_APIFY_BILLING_REVIEWED === "true" &&
+        result.gate.pass &&
+        result.reviewed &&
+        !result.reject.length &&
+        !s.hasEmail &&
+        !s.m.contact?.email &&
+        !s.m.contact?.phone &&
+        !s.history.some((x) => x.action === "outreach_recorded"),
       revision: fingerprint(s.facts),
       comparisonEnabled: process.env.PORT_ENABLE_FL_DISCOVERY === "true",
       result,
@@ -716,32 +811,25 @@ export async function pipeline(v: any): Promise<any> {
       sources: enabled(),
       canSend: process.env.PORT_DS_SEND === "enabled",
     };
-  if (action === "compare") {
+  if (action === "compare" || action === "importSales") {
     if (
-      process.env.PORT_ENABLE_FL_DISCOVERY !== "true" ||
-      v.searchConsent !== true ||
       v.revision !== fingerprint(s.facts) ||
-      result.reject.length ||
-      !s.facts.offMarket ||
-      !listingChecked(s.facts) ||
-      !s.facts.owner ||
-      !ownerChecked(s.facts, s.name) ||
-      !willing(s.facts) ||
-      !s.facts.ask ||
-      s.facts.costs == null ||
-      result.needs.some(
-        (n) =>
-          ![
-            "Review additional buyer notes",
-            "Record buyer-specific diligence",
-            "Qualify seller in Pipeline",
-          ].includes(n),
-      )
+      !canValue(b, s) ||
+      result.reject.length
     )
       throw new Hold(
-        "Confirm the seller, price, costs, listing check and buyer fit before comparing sales",
+        "Verify current demand, parcel, listing and buyer fit first",
       );
-    const market = await compareSales(s.facts);
+    if (
+      action === "compare" &&
+      (process.env.PORT_ENABLE_FL_DISCOVERY !== "true" ||
+        v.searchConsent !== true)
+    )
+      throw new Hold("Confirm the Florida search scope");
+    const market =
+      action === "compare"
+        ? await compareSales(s.facts)
+        : importSales(s.facts, v.dataset);
     await event(s.id, "flow_sales", { market });
     return {
       status: market.range
@@ -749,31 +837,73 @@ export async function pipeline(v: any): Promise<any> {
         : "Insufficient comparable sales",
     };
   }
+  if (action === "decision") {
+    if (
+      !result.reviewed ||
+      result.reject.length ||
+      !willing(s.facts) ||
+      v.revision !== result.revision ||
+      !["presented", "accepted", "declined"].includes(v.outcome) ||
+      !reference(v.evidence) ||
+      !recent(v.on, 30) ||
+      v.authorized !== true
+    )
+      throw new Hold(
+        "Confirm current review, authority, date and parcel-specific buyer response",
+      );
+    const prior = s.history.find(
+      (x) =>
+        x.action === "buyer_decision" &&
+        x.buyer === buyer.id &&
+        x.revision === result.revision,
+    );
+    if (
+      v.outcome !== "presented" &&
+      (prior?.outcome !== "presented" || prior.on > v.on)
+    )
+      throw new Hold("Record the buyer presentation first");
+    await event(s.id, "buyer_decision", {
+      buyer: buyer.id,
+      revision: result.revision,
+      subject: identity(s.facts),
+      on: v.on,
+      evidence: v.evidence,
+      outcome: v.outcome,
+    });
+    return { status: "Buyer event recorded" };
+  }
   if (action === "qualify") {
     if (
-      !s.facts.owner ||
-      !s.facts.offMarket ||
-      !s.facts.source ||
+      !result.gate.pass ||
       result.reject.length ||
-      result.needs.some(
-        (n) =>
-          ![
-            "Record buyer-specific diligence",
-            "Reconcile price and costs with the current record",
-            "Record seller price and costs",
-            "Review additional buyer notes",
-            "Qualify seller in Pipeline",
-            "Obtain buyer ceiling",
-          ].includes(n),
-      ) ||
-      v.confirmed !== true
+      v.revision !== result.revision ||
+      v.confirmed !== true ||
+      !reference(v.evidence) ||
+      !reference(v.siteEvidence) ||
+      !reference(v.complianceEvidence) ||
+      v.permitted !== true ||
+      !recent(v.permissionOn, 7)
     )
-      throw new Hold("Check ownership, off-market evidence and all criteria");
-    const evidence = get(v.evidence, 1000);
+      throw new Hold(
+        "Complete all gates and record current site and permitted-use review",
+      );
     await event(s.id, "flow_review", {
       buyer: buyer.id,
-      signature: fingerprint([b, s.facts]),
-      evidence,
+      signature: result.revision,
+      subject: identity(s.facts),
+      index: v.index,
+      policy: policyVersion,
+      signal: result.gate.signal,
+      price: s.facts.ask,
+      costs: s.facts.costs,
+      target: s.facts.target,
+      reserve: s.facts.reserve,
+      downsideNet: result.gate.downsideNet,
+      lowerQuartile: s.market.range.lowCents,
+      permissionOn: v.permissionOn,
+      complianceEvidence: v.complianceEvidence,
+      siteEvidence: v.siteEvidence,
+      evidence: v.evidence,
     });
     if (s.status === "new" || s.status === "contacted")
       await updateLead({
@@ -792,6 +922,7 @@ export async function pipeline(v: any): Promise<any> {
       !f ||
       (f.flCounty &&
         (f.state !== "FL" || !/^(1[1-9]|[2-6]\d|7[0-7])$/.test(f.flCounty))) ||
+      (s.parcelId && f.state !== "FL" && f.county !== s.facts.county) ||
       (s.parcelId && (f.flCounty || "") !== (s.facts.flCounty || "")) ||
       !/^[A-Z]{2}$/.test(f.state) ||
       !/^\d{5}$|^$/.test(f.zip) ||
@@ -800,7 +931,7 @@ export async function pipeline(v: any): Promise<any> {
       typeof f.section !== "string" ||
       typeof f.acres !== "number" ||
       !(f.acres > 0 && f.acres < 1e8) ||
-      ![f.ask, f.costs].every(
+      ![f.ask, f.costs, f.target, f.reserve].every(
         (x) => x == null || (Number.isSafeInteger(x) && x >= 0 && x <= 1e11),
       ) ||
       (s.parcelId && (s.facts.apn !== f.apn || s.facts.state !== f.state))
@@ -827,6 +958,16 @@ export async function pipeline(v: any): Promise<any> {
       acres: f.acres,
       ask: f.ask,
       costs: f.costs,
+      ...(f.state !== "FL" && f.county ? { county: get(f.county, 100) } : {}),
+      target: f.target,
+      reserve: f.reserve,
+      costOn: f.costOn,
+      costSource: f.costSource ? get(f.costSource, 1000) : undefined,
+      listingStatus: f.listingStatus,
+      listingCrossSource: f.listingCrossSource
+        ? get(f.listingCrossSource, 1000)
+        : undefined,
+      parcelOn: typeof f.parcelOn === "string" ? f.parcelOn : undefined,
       source: get(f.source, 1000),
       ...(f.owner === true
         ? {
@@ -849,8 +990,28 @@ export async function pipeline(v: any): Promise<any> {
       throw new Hold(
         "Owner names must match this seller on two distinct current records",
       );
+    if (
+      facts.listingStatus &&
+      !["clear", "listed", "pending", "hold", "expired", "unknown"].includes(
+        facts.listingStatus,
+      )
+    )
+      throw new Hold("Check listing status");
+    if (
+      facts.intent &&
+      s.facts.intent &&
+      identity(facts) !== identity(s.facts) &&
+      facts.intent.source === s.facts.intent.source
+    )
+      throw new Hold("Record new evidence when changing parcel");
+    if (facts.offMarket && facts.listingStatus !== "clear")
+      throw new Hold(
+        "A withdrawn, pending or expired listing does not establish availability",
+      );
     if (facts.offMarket && !listingChecked(facts))
-      throw new Hold("Supply listing evidence checked within seven days");
+      throw new Hold(
+        "Confirm a clear status and two distinct listing sources checked within seven days",
+      );
     await saveFacts(s, facts);
     return { ok: true };
   }
@@ -875,35 +1036,107 @@ export async function pipeline(v: any): Promise<any> {
       !s.facts.source ||
       result.reject.length ||
       !result.reviewed ||
-      result.needs.some((x) => x !== "Record seller price and costs") ||
+      !result.gate.pass ||
+      !result.reviewId ||
+      v.revision !== result.revision ||
+      result.needs.some(
+        (n) =>
+          !(
+            sourcedRequest(s.facts) &&
+            n === "Confirm current seller interest and any quoted price"
+          ),
+      ) ||
       s.history.some((x) => x.action === "outreach_recorded") ||
       v.authorized !== true
     )
       throw new Hold(
         "Verify eligibility, source use and identity before lookup",
       );
-    return reserve(s.id, v.owner, v.source, async () => {
-      const fresh = await snapshot();
-      const activeBox = fresh.buyers.find((x) => x.id === buyer.id)?.boxes[
-        v.index
-      ];
-      const activeSeller = fresh.sellers.find((x) => x.id === s.id);
+    return reserve(
+      s.id,
+      v.owner,
+      v.source,
+      async () => {
+        const fresh = await snapshot();
+        const activeBox = fresh.buyers.find((x) => x.id === buyer.id)?.boxes[
+          v.index
+        ];
+        const activeSeller = fresh.sellers.find((x) => x.id === s.id);
+        if (
+          !activeBox ||
+          !activeSeller ||
+          activeSeller.hasEmail ||
+          activeSeller.m.contact?.email ||
+          fingerprint(activeBox) !== fingerprint(b) ||
+          fingerprint(activeSeller.facts) !== fingerprint(s.facts)
+        )
+          return false;
+        const live = evaluate(activeBox, activeSeller, buyer.id);
+        return (
+          live.reviewed &&
+          !live.reject.length &&
+          live.reviewId === result.reviewId &&
+          live.gate.pass &&
+          live.needs.every(
+            (n) =>
+              sourcedRequest(activeSeller.facts) &&
+              n === "Confirm current seller interest and any quoted price",
+          )
+        );
+      },
+      {
+        buyer: buyer.id,
+        subject: identity(s.facts)!,
+        reviewId: result.reviewId,
+      },
+    );
+  }
+  if (action === "sourcingCost") {
+    if (
+      !Number.isSafeInteger(v.cents) ||
+      v.cents <= 0 ||
+      v.cents > 1000000000 ||
+      !reference(v.receipt)
+    )
+      throw new Hold("Record the sourcing expense and receipt");
+    const c = await pool.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("SELECT pg_advisory_xact_lock(7721924)");
+      const records = (
+        await c.query(
+          "SELECT id,payload FROM port_lead_activity WHERE action='sourcing_cost'",
+        )
+      ).rows;
       if (
-        !activeBox ||
-        !activeSeller ||
-        activeSeller.hasEmail ||
-        activeSeller.m.contact?.email ||
-        fingerprint(activeBox) !== fingerprint(b) ||
-        fingerprint(activeSeller.facts) !== fingerprint(s.facts)
+        records.some(
+          (x) =>
+            clean(
+              (decryptRecord(x.payload, "activity:" + x.id) as any).receipt,
+            ) === clean(v.receipt),
+        )
       )
-        return false;
-      const live = evaluate(activeBox, activeSeller, buyer.id);
-      return (
-        live.reviewed &&
-        !live.reject.length &&
-        live.needs.every((n) => n === "Record seller price and costs")
+        throw new Hold("Receipt already recorded");
+      const id = randomUUID();
+      await c.query(
+        "INSERT INTO port_lead_activity(id,inquiry_id,action,payload) VALUES ($1,$2,'sourcing_cost',$3)",
+        [
+          id,
+          s.id,
+          encryptRecord(
+            { receipt: v.receipt, cents: v.cents },
+            "activity:" + id,
+          ),
+        ],
       );
-    });
+      await c.query("COMMIT");
+      return { status: "Sourcing expense recorded" };
+    } catch (e) {
+      await c.query("ROLLBACK");
+      throw e;
+    } finally {
+      c.release();
+    }
   }
   if (action === "contact") {
     if (
@@ -964,15 +1197,79 @@ export async function pipeline(v: any): Promise<any> {
       closing <= new Date().toISOString().slice(0, 10)
     )
       throw new Hold("Choose a future closing date");
-    await saveDeal(deal);
-    return updateTransaction({
-      ...ids,
-      titleCompany: title,
-      closingDate: closing,
-      receivedCents: null,
-      stage: "contract_review",
-      evidence: deal.evidence,
-    });
+    const current = strategy(b, s, deal.buyerOffer);
+    const decision = s.history.find(
+      (x) =>
+        x.action === "buyer_decision" &&
+        x.buyer === buyer.id &&
+        x.revision === result.revision,
+    );
+    if (!current.pass && current.maxSeller != null)
+      throw new Hold(
+        "Written offer misses the downside target. Maximum seller price is $" +
+          (current.maxSeller / 100).toFixed(2),
+      );
+    if (
+      !current.pass ||
+      !willing(s.facts) ||
+      !result.reviewId ||
+      !contactChecked(s.m.contact) ||
+      !s.m.contact?.email ||
+      v.revision !== result.revision ||
+      v.operatorApproved !== true ||
+      decision?.outcome !== "accepted" ||
+      !recent(decision.on, 30) ||
+      v.offerOn < decision.on
+    )
+      throw new Hold(
+        "Require current seller, verified email, approved buyer response and downside target",
+      );
+    return saveDeal(
+      deal,
+      {
+        policy: policyVersion,
+        subject: identity(s.facts)!,
+        revision: result.revision,
+        index: v.index,
+        reviewId: result.reviewId,
+        decisionId: decision.eventId,
+        titleCompany: title,
+        closingDate: closing,
+        offerRef: get(v.offerRef, 1000),
+        offerOn: v.offerOn,
+        offerExpires: v.offerExpires,
+        assignmentRef: get(v.assignmentRef, 1000),
+        legalRef: get(v.legalRef, 1000),
+        funds: v.funds,
+        upfront: v.upfront,
+        proofOfFunds: get(v.proofOfFunds, 1000),
+      },
+      async () => {
+        const snap = await snapshot(),
+          again = snap.sellers.find((x) => x.id === s.id),
+          box = snap.buyers.find((x) => x.id === buyer.id)?.boxes[v.index];
+        if (
+          !again ||
+          !box ||
+          !contactChecked(again.m.contact) ||
+          again.history.find(
+            (x) =>
+              x.action === "buyer_decision" &&
+              x.buyer === buyer.id &&
+              x.revision === result.revision,
+          )?.eventId !== decision.eventId
+        )
+          return false;
+        const live = evaluate(box, again, buyer.id);
+        return (
+          live.reviewed &&
+          live.reviewId === result.reviewId &&
+          !live.reject.length &&
+          live.revision === result.revision &&
+          strategy(box, again, deal.buyerOffer!).pass
+        );
+      },
+    );
   }
   if (action === "delivery" && delivery?.envelope) {
     const status = await deliveryStatus(delivery.state, delivery.envelope);
@@ -1079,4 +1376,47 @@ export async function pipeline(v: any): Promise<any> {
     return { status: record.status };
   }
   throw new Hold("Unknown action");
+}
+
+// All legacy read surfaces must use the same live evidence as Acquisitions.
+// Restrict the join to reviewed pairs. A paused buyer invalidates its contact shortcut.
+export async function reviewableSellers() {
+  const { buyers, sellers } = await snapshot();
+  const index = new Map(buyers.map((b) => [b.id, b.boxes]));
+  const ok = new Set<string>();
+  for (const s of sellers) {
+    if (
+      !contactChecked(s.m.contact) ||
+      s.history.some((x) => x.action === "outreach_recorded") ||
+      s.m.deals?.some((d: any) =>
+        [
+          "under_contract",
+          "title_review",
+          "closing_scheduled",
+          "closed",
+        ].includes(d.stage),
+      )
+    )
+      continue;
+    for (const event of s.history) {
+      if (event.action !== "flow_review" || event.policy !== policyVersion)
+        continue;
+      const box = index.get(event.buyer)?.[event.index];
+      if (!box || event.signature !== evidenceRevision(box, s)) continue;
+      const result = evaluate(box, s, event.buyer);
+      if (
+        result.reviewed &&
+        !result.reject.length &&
+        result.needs.every(
+          (n) =>
+            sourcedRequest(s.facts) &&
+            n === "Confirm current seller interest and any quoted price",
+        )
+      ) {
+        ok.add(s.id);
+        break;
+      }
+    }
+  }
+  return ok;
 }

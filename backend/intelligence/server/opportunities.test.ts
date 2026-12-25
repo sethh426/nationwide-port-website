@@ -25,6 +25,8 @@ const facts = (): Facts => ({
   section: "",
   offMarket: true,
   listingOn: today(),
+  listingStatus: "clear",
+  listingCrossSource: "Independent search",
   listingSource: "Search record",
   owner: true,
   ownerOn: today(),

@@ -1,4 +1,4 @@
-import {contactChecked} from "./evidence-policy.js";
+import { contactChecked } from "./evidence-policy.js";
 import { decryptRecord } from "./encryption.js";
 
 type Row = {
@@ -26,7 +26,11 @@ type Activity = {
   action: string;
   payload: string;
 };
-export function reviewList(rows: Row[], history: Activity[] = []) {
+export function reviewList(
+  rows: Row[],
+  history: Activity[] = [],
+  cleared?: ReadonlySet<string>,
+) {
   const blocked = new Set<string>();
   const heldIds = new Set<string>();
   const pastNumbers = new Map<string, Set<string>>();
@@ -84,7 +88,12 @@ export function reviewList(rows: Row[], history: Activity[] = []) {
     eligible = 0;
   for (const { row, contact, phone, prior } of records) {
     if (!["qualified", "matched"].includes(row.lead_status)) continue;
-    if (prior || contact?.doNotContact || blocked.has(phone)) {
+    if (
+      (cleared && !cleared.has(row.id)) ||
+      prior ||
+      contact?.doNotContact ||
+      blocked.has(phone)
+    ) {
       held++;
       continue;
     }

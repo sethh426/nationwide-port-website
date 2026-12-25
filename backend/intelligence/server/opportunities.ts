@@ -12,6 +12,7 @@ import {
 import { valueLand } from "./deal-intelligence/valuation.js";
 import { toPropertyData } from "./property-data-contract.js";
 import { pageCache } from "./page-cache.js";
+import { fingerprint } from "./dispatch.js";
 import { Hold } from "./lookup.js";
 import type { Facts } from "./matching.js";
 
@@ -46,7 +47,7 @@ export function inquirySignal(
   };
 }
 export type Intent = {
-  position: "ready" | "open" | "declined";
+  position: "ready" | "open" | "declined" | "request";
   on: string;
   source: string;
   ask?: number;
@@ -68,7 +69,7 @@ export function recordIntent(f: Facts, previous?: Facts): Intent | undefined {
       "Confirm the changed seller price and record its new reference",
     );
   if (
-    !["ready", "open", "declined"].includes(i.position) ||
+    !["ready", "open", "declined", "request"].includes(i.position) ||
     !recent(i.on, 30) ||
     !reference(i.source) ||
     (previous?.intent && i.on < previous.intent.on) ||
@@ -98,7 +99,7 @@ export function willing(f: Facts) {
 }
 
 export function parcelKey(f: Facts) {
-  return JSON.stringify([f.state, f.flCounty, f.apn, f.acres]);
+  return JSON.stringify([f.state, f.flCounty || f.county, f.apn, f.acres]);
 }
 async function readClosedSales(f: Facts, fetcher: typeof fetch) {
   const p = toPropertyData({
@@ -117,6 +118,7 @@ async function readClosedSales(f: Facts, fetcher: typeof fetch) {
   const market = await floridaSales(p, parcel, limited);
   const v = valueLand(market.subject, market.sales);
   return {
+    digest: fingerprint([parcelKey(f), v.comps, v.range]),
     key: parcelKey(f),
     on: today(),
     range: v.range,
@@ -133,7 +135,10 @@ async function readClosedSales(f: Facts, fetcher: typeof fetch) {
     ),
   };
 }
-export type ComparableReport = Awaited<ReturnType<typeof readClosedSales>>;
+export type ComparableReport = Awaited<ReturnType<typeof readClosedSales>> & {
+  origin?: string;
+  rejected?: { transactionId: string; reason: string }[];
+};
 const cache = pageCache<ComparableReport>(16, 600000);
 export async function compareSales(f: Facts, fetcher: typeof fetch = fetch) {
   if (

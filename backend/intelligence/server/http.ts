@@ -1,5 +1,5 @@
 import {releaseHealth} from "./release-health.js";
-import {pipeline} from "./pipeline.js";
+import {pipeline,reviewableSellers} from "./pipeline.js";
 import {Hold,reconcile} from "./lookup.js";
 import {validRequest,reviewAllowed} from "./admin-security.js";
 import {createHash} from "node:crypto";
@@ -120,7 +120,8 @@ const server = createServer(async (req, res) => {
         const result=await client.query("SELECT id,lead_status,management_payload,CASE WHEN lead_status IN ('qualified','matched') THEN payload END AS payload FROM port_inquiries WHERE role='landowner' ORDER BY updated_at DESC,id LIMIT 5001");
         const history=await client.query("SELECT a.id,a.inquiry_id,a.action,a.payload FROM port_lead_activity a JOIN port_inquiries i ON i.id=a.inquiry_id WHERE i.role='landowner' AND a.action IN ('contact_updated','outreach_recorded') LIMIT 10001");
         if(result.rows.length>5000 || history.rows.length>10000)throw Error("Review capacity exceeded");
-        report=reviewList(result.rows,history.rows);
+        const cleared=await reviewableSellers();
+        report=reviewList(result.rows,history.rows,cleared);
         await client.query("COMMIT");
       }catch(error){await client.query("ROLLBACK");throw error}
       finally{client.release()}
@@ -141,7 +142,7 @@ const server = createServer(async (req, res) => {
     if(path==="/api/admin/revenue-summary"&&req.method==="GET")return reply(200,await revenueSummary());
     if(path==="/api/admin/transactions"&&req.method==="POST"){
       let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>8192)return reply(413,{error:"Too large"});}
-      try{return reply(200,await updateTransaction(JSON.parse(raw)));}catch(e){if(e instanceof DealInputError||e instanceof SyntaxError)return reply(400,{error:"Invalid transaction update"});throw e;}
+      try{return reply(200,await updateTransaction(JSON.parse(raw)));}catch(e){if(e instanceof DealInputError||e instanceof SyntaxError)return reply(400,{error:e instanceof DealInputError&&e.message?e.message:"Invalid transaction update"});throw e;}
     }
     if(path==="/api/admin/deals"&&req.method==="POST"){
       let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>8192)return reply(413,{error:"Too large"});}

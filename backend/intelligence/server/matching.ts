@@ -128,6 +128,12 @@ export type Facts = Proof & {
   owner: boolean;
   source: string;
   checked: string;
+  parcelOn?: string;
+  county?: string;
+  target?: number;
+  reserve?: number;
+  costOn?: string;
+  costSource?: string;
   ask?: number;
   costs?: number;
 };

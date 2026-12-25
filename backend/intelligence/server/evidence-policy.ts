@@ -72,6 +72,8 @@ export function demandState(
 }
 export type Proof = {
   listingSource?: string;
+  listingStatus?: string;
+  listingCrossSource?: string;
   listingOn?: string;
   ownerSource?: string;
   ownerCrossSource?: string;
@@ -90,7 +92,11 @@ export function ownerChecked(f: Proof, recorded: string) {
   );
 }
 export function listingChecked(f: Proof) {
-  return recent(f.listingOn, 7) && reference(f.listingSource);
+  return (
+    f.listingStatus === "clear" &&
+    recent(f.listingOn, 7) &&
+    separate(f.listingSource, f.listingCrossSource)
+  );
 }
 export type ContactProof = {
   source?: string;

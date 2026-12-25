@@ -51,6 +51,7 @@ export function assessParcel(p: Saved, b: Buyer) {
     result.needs.push("Verify assessor identity");
   if (p.state === "FL" && label(r?.useCode) !== "000")
     result.needs.push("Verify vacant residential use");
+  if (!b.budget) result.needs.push("Verify buyer ceiling");
   if (!b.town && !b.zip) result.needs.push("Narrow demand to a town or ZIP");
   if (!["FL", "MA"].includes(p.state))
     result.needs.push("Owner research unavailable in this state");

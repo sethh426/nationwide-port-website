@@ -14,6 +14,7 @@ import {
 } from "./apify.js";
 export class Hold extends Error {}
 type Job = {
+  actualMicros?: number | null;
   source: Source;
   owner: Owner;
   run?: string;
@@ -23,9 +24,6 @@ type Job = {
 };
 export const utcMonth =
   "date_trunc('month',now() at time zone 'UTC') at time zone 'UTC'";
-const count =
-  "SELECT count(*)::int AS n FROM port_lead_activity WHERE action='apify_lookup' AND created_at>=" +
-  utcMonth;
 export function monthlyLimit() {
   const raw = process.env.PORT_APIFY_BUDGET_CENTS ?? "450";
   return /^\d{1,3}$/.test(raw) ? Math.min(450, Number(raw)) : 0;
@@ -33,12 +31,74 @@ export function monthlyLimit() {
 export function ownerIdentity(o: Owner) {
   return [o.firstName, o.lastName, o.city, o.state].map(normalize).join("|");
 }
-export async function provider() {
+export function budgetState(
+  jobs: Pick<Job, "status" | "actualMicros" | "clean">[],
+) {
+  const limitCents = monthlyLimit(),
+    reservedCents = 5 * jobs.length;
+  let missing = 0,
+    over = 0,
+    open = 0,
+    knownMicros = 0;
+  for (const j of jobs) {
+    if (!Number.isSafeInteger(j.actualMicros) || j.actualMicros! < 0) missing++;
+    else {
+      knownMicros += j.actualMicros!;
+      if (j.actualMicros! > 50000) over++;
+    }
+    if (
+      !j.clean ||
+      !["SUCCEEDED", "FAILED", "ABORTED", "TIMED-OUT"].includes(j.status)
+    )
+      open++;
+  }
+  const hold =
+    process.env.PORT_APIFY_BILLING_REVIEWED !== "true"
+      ? "Confirm the provider hard limit and approved Actor pricing before any run"
+      : reservedCents + 5 > limitCents
+        ? "Monthly reservation limit reached"
+        : missing || open || over
+          ? "Reconcile pending, unknown or over-limit provider charges and cleanup first"
+          : null;
   return {
-    auth: await probe(),
-    sources: enabled(),
-    reservedCents: 5 * (await pool.query(count)).rows[0].n,
-    limitCents: monthlyLimit(),
+    reservedCents,
+    limitCents,
+    knownMicros,
+    missing,
+    over,
+    open,
+    hold,
+    availableStarts: hold ? 0 : Math.floor((limitCents - reservedCents) / 5),
+  };
+}
+async function ledger(db: Pick<import("pg").PoolClient, "query">) {
+  const entries = await db.query(
+    "SELECT id,payload FROM port_lead_activity WHERE action='apify_lookup' AND created_at>=" +
+      utcMonth,
+  );
+  return budgetState(
+    entries.rows.map(
+      (item) => decryptRecord(item.payload, "activity:" + item.id) as Job,
+    ),
+  );
+}
+export async function provider() {
+  const auth = await probe(),
+    sources = enabled(),
+    state = await ledger(pool);
+  const hold =
+    state.hold ??
+    (auth !== "Authenticated"
+      ? auth
+      : !sources.length
+        ? "No approved sources"
+        : null);
+  return {
+    ...state,
+    auth,
+    sources,
+    hold,
+    availableStarts: hold ? 0 : state.availableStarts,
   };
 }
 export async function reserve(
@@ -46,19 +106,28 @@ export async function reserve(
   owner: Owner,
   source: Source,
   eligible: () => Promise<boolean>,
+  context: { buyer: string; subject: string; reviewId: string },
 ) {
   if (monthlyLimit() < 5) throw new Hold("Paid research disabled by budget");
+  if (process.env.PORT_APIFY_BILLING_REVIEWED !== "true")
+    throw new Hold(
+      "Confirm the provider hard limit and approved Actor pricing before any run",
+    );
   if (!enabled().includes(source) || (await probe()) !== "Authenticated")
     throw new Hold("Check Apify access and source approval");
   inputFor(source, owner);
   const c = await pool.connect(),
     id = randomUUID();
-  const job: Job = { owner, source, status: "Reserved" };
+  const job: Job = { owner, source, status: "Reserved", ...context };
   try {
     await c.query("BEGIN");
     await c.query("SELECT pg_advisory_xact_lock(7721917)");
-    if ((await c.query(count)).rows[0].n * 5 + 5 > monthlyLimit())
-      throw new Hold("Monthly reservation limit reached");
+    const { hold } = await ledger(c);
+    if (hold) throw new Hold(hold);
+    await c.query(
+      "SELECT id FROM port_inquiries WHERE id IN ($1,$2) ORDER BY id FOR UPDATE",
+      [seller, context.buyer],
+    );
     const row = (
       await c.query(
         "SELECT lead_status,management_payload FROM port_inquiries WHERE id=$1 AND role='landowner' FOR UPDATE",

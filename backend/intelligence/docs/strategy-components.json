@@ -1,0 +1,225 @@
+{
+  "Demand": {
+    "processes": [
+      1,
+      2
+    ],
+    "check": "server/buyer-intelligence.test.ts",
+    "files": [
+      "server/buyer-intelligence.ts",
+      "server/buyer-review.ts",
+      "server/matching.ts"
+    ]
+  },
+  "Parcel provenance and eligibility": {
+    "processes": [
+      3,
+      4
+    ],
+    "check": "server/prospects.test.ts",
+    "files": [
+      "server/discovery-batch.ts",
+      "server/florida-candidates.ts",
+      "server/florida-fields.ts",
+      "server/florida-query.ts",
+      "server/florida-search.ts",
+      "server/florida-source.ts",
+      "server/geographic-identity.ts",
+      "server/indiana-candidates.ts",
+      "server/indiana-query.ts",
+      "server/massachusetts-crosswalk.ts",
+      "server/massachusetts-jurisdiction.ts",
+      "server/massachusetts-query.ts",
+      "server/massachusetts-record.ts",
+      "server/massachusetts-source.ts",
+      "server/national-coverage.ts",
+      "server/national-expansion.ts",
+      "server/page-cache.ts",
+      "server/parcel-candidates.sql",
+      "server/parcel-candidates.ts",
+      "server/parcel-evidence.ts",
+      "server/parcel-registry.ts",
+      "server/parcel-source-candidates.ts",
+      "server/parcel-source.ts",
+      "server/property-data-contract.ts",
+      "server/prospects.ts",
+      "server/source-validation.ts",
+      "server/texas-query.ts",
+      "server/texas-source.ts",
+      "server/deal-intelligence/parcel-area.ts",
+      "server/deal-intelligence/property-data-adapter.ts"
+    ]
+  },
+  "Diligence evidence only": {
+    "processes": [
+      3,
+      6
+    ],
+    "check": "server/deal-intelligence/hazard-qualification.test.ts",
+    "files": [
+      "server/deal-intelligence/acquisition-review.ts",
+      "server/deal-intelligence/admin-review.ts",
+      "server/deal-intelligence/archive-cache.ts",
+      "server/deal-intelligence/hazard-findings.ts",
+      "server/deal-intelligence/hazard-qualification.ts",
+      "server/deal-intelligence/hazard-screen.ts",
+      "server/deal-intelligence/integration.ts",
+      "server/deal-intelligence/production-review.ts",
+      "server/deal-intelligence/qualification.ts",
+      "server/deal-intelligence/ranking.ts",
+      "server/deal-intelligence/readiness.ts",
+      "server/deal-intelligence/saved-parcel-review.ts",
+      "server/deal-intelligence/site-feasibility.ts",
+      "server/deal-intelligence/unified-review.ts"
+    ]
+  },
+  "Verified comparable sales": {
+    "processes": [
+      6
+    ],
+    "check": "server/deal-intelligence/valuation.test.ts",
+    "files": [
+      "server/deal-intelligence/florida-market.ts",
+      "server/deal-intelligence/indiana-sale-evidence.ts",
+      "server/deal-intelligence/sale-ingestion.ts",
+      "server/deal-intelligence/sales-batch.ts",
+      "server/deal-intelligence/sales-join.ts",
+      "server/deal-intelligence/sales-tsv.ts",
+      "server/deal-intelligence/sales-valuation.ts",
+      "server/deal-intelligence/valuation.ts"
+    ]
+  },
+  "Operator decisions and opportunity rules": {
+    "processes": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "check": "server/pipeline.integration.test.ts",
+    "files": [
+      "server/pipeline.ts",
+      "server/opportunities.ts",
+      "server/strategy.ts",
+      "server/evidence-policy.ts",
+      "server/deal-intelligence/economics.ts",
+      "server/deal-intelligence/price-stress.ts"
+    ]
+  },
+  "Enrichment and reservations": {
+    "processes": [
+      8
+    ],
+    "check": "server/strategy.test.ts",
+    "files": [
+      "server/lookup.ts",
+      "server/apify.ts"
+    ]
+  },
+  "Inquiry and contact history": {
+    "processes": [
+      5,
+      9
+    ],
+    "check": "server/seller-contact.test.ts",
+    "files": [
+      "server/inquiries.ts",
+      "server/inquiries.sql",
+      "server/lead-management.ts",
+      "server/lead-management.sql",
+      "server/list-review.ts",
+      "server/outreach-history.ts",
+      "../../server/land_inquiry.py"
+    ]
+  },
+  "Contracts, receipts and outcomes": {
+    "processes": [
+      7,
+      10,
+      11
+    ],
+    "check": "server/pipeline.integration.test.ts",
+    "files": [
+      "server/deal-engine.ts",
+      "server/dispatch.ts",
+      "server/revenue-summary.ts",
+      "server/scorecard.ts",
+      "server/read-model.ts"
+    ]
+  },
+  "Access, storage and release": {
+    "processes": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "check": "../../tests/test_release_guard.py",
+    "files": [
+      "server/admin-security.ts",
+      "server/auth.sql",
+      "server/auth.ts",
+      "server/encryption.ts",
+      "server/enrollment.ts",
+      "server/http.ts",
+      "server/release-health.ts",
+      "db/index.ts",
+      "db/schema.ts",
+      "../../deploy/backup-private-release.sh",
+      "../../deploy/guard-private-release.py",
+      "../../deploy/port-admin-zones.conf",
+      "../../deploy/port-inquiry-nginx-location.conf",
+      "../../deploy/port-inquiry-nginx-zones.conf",
+      "../../deploy/port-inquiry-storage.conf",
+      "../../deploy/port-inquiry.service",
+      "../../deploy/port-intelligence-nginx.conf",
+      "../../deploy/port-intelligence.service",
+      "../../deploy/prepare-intelligence-db.sh",
+      "../../deploy/recover-port-admin.sh",
+      "../../deploy/setup-inquiry.sh",
+      "../../deploy/validate-private-release.py",
+      "netlify/database/migrations/20261216171738_create_sentra_core_tables/migration.sql"
+    ]
+  },
+  "Isolated presentation, seed and simulation only": {
+    "processes": [
+      1,
+      5,
+      7,
+      9,
+      10,
+      11
+    ],
+    "check": "src/lib/intelligence/sentra.test.ts",
+    "files": [
+      "db/seed.ts",
+      "src/lib/automation/automationEngine.ts",
+      "src/lib/automation/complianceMatrix.ts",
+      "src/lib/automation/learningIntelligence.ts",
+      "src/lib/dashboard.ts",
+      "src/lib/data/seedData.ts",
+      "src/lib/intelligence/calculator.ts",
+      "src/lib/intelligence/demandRadar.ts",
+      "src/lib/intelligence/discovery.ts",
+      "src/lib/intelligence/matching.ts",
+      "src/lib/intelligence/ownerResolution.ts",
+      "src/lib/transactions/closingCoordinator.ts",
+      "src/lib/transactions/contracts.ts",
+      "src/lib/transactions/outreachGenerator.ts"
+    ]
+  }
+}

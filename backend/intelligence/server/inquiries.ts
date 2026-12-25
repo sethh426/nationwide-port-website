@@ -1,10 +1,4 @@
 import { randomUUID, timingSafeEqual, createHash } from "node:crypto";
-import {
-  contactChecked,
-  listingChecked,
-  ownerChecked,
-} from "./evidence-policy.js";
-import { willing } from "./opportunities.js";
 import { pool } from "../db/index.js";
 import { encryptRecord, decryptRecord } from "./encryption.js";
 const digest = (s: string) => createHash("sha256").update(s).digest();
@@ -42,29 +36,21 @@ export async function storeInquiry(input: unknown) {
 
 export async function listInquiries() {
   const r = await pool.query(
-    `SELECT i.* , a.id AS fact_id, a.payload AS evidence FROM
-  (SELECT id,role,payload,created_at,lead_status,management_payload,follow_up_date::text AS follow_up_date,updated_at FROM port_inquiries ORDER BY created_at DESC LIMIT 100) i
-  LEFT JOIN LATERAL (SELECT id,payload FROM port_lead_activity WHERE inquiry_id=i.id AND action='flow_facts' ORDER BY created_at DESC,id LIMIT 1) a ON true
-  ORDER BY i.created_at DESC`,
+    "SELECT id,role,payload,created_at,lead_status,management_payload,follow_up_date::text AS follow_up_date,updated_at FROM port_inquiries ORDER BY created_at DESC LIMIT 100",
   );
-
+  const eligible = r.rows.some(
+    (x) =>
+      x.role === "landowner" &&
+      ["qualified", "matched", "negotiating"].includes(x.lead_status),
+  )
+    ? await (await import("./pipeline.js")).reviewableSellers()
+    : new Set<string>();
   return r.rows.map((x) => {
     const p = decryptRecord(x.payload, "inquiry:" + x.id) as any;
     const management = x.management_payload
       ? (decryptRecord(x.management_payload, "management:" + x.id) as any)
       : { notes: "" };
-    const f = x.fact_id
-      ? (decryptRecord(x.evidence, "activity:" + x.fact_id) as any).facts
-      : null;
-    const reviewCurrent = !!(
-      f &&
-      f.offMarket &&
-      f.owner &&
-      listingChecked(f) &&
-      ownerChecked(f, p.name) &&
-      willing(f) &&
-      contactChecked(management.contact)
-    );
+    const reviewCurrent = eligible.has(x.id);
     return {
       ...p,
       reviewCurrent,

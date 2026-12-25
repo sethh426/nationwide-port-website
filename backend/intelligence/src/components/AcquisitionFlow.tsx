@@ -1,3 +1,9 @@
+import {
+  ListingCheck,
+  Screening,
+  PriceImport,
+  Decision,
+} from "./StrategyReview";
 import { Opportunity, SellerEvidence } from "./Opportunity";
 import { BuyerReview } from "./BuyerReview";
 import { ParcelWorkbench } from "./ParcelWorkbench";
@@ -34,9 +40,17 @@ function Fields({
           <input
             name={k}
             pattern={
-              ["ask", "sellerPrice", "costs", "buyerOffer", "deposit"].includes(
-                k,
-              )
+              [
+                "ask",
+                "sellerPrice",
+                "costs",
+                "buyerOffer",
+                "deposit",
+                "target",
+                "reserve",
+                "funds",
+                "upfront",
+              ].includes(k)
                 ? "[0-9]+([.][0-9]{1,2})?"
                 : undefined
             }
@@ -49,6 +63,11 @@ function Fields({
                 "listingOn",
                 "verifiedOn",
                 "intentOn",
+                "parcelOn",
+                "costOn",
+                "permissionOn",
+                "offerOn",
+                "offerExpires",
               ].includes(k)
                 ? "date"
                 : k === "email"
@@ -307,6 +326,18 @@ export function AcquisitionFlow({
                   {dollars(provider.limitCents)}
                   reserved ·{" "}
                   {provider.sources.join(", ") || "No approved sources"}
+                  <br />
+                  UTC month · ${(provider.knownMicros / 1e6).toFixed(4)}{" "}
+                  reported · {provider.missing} unknown charges ·{" "}
+                  {provider.open} unresolved runs · {provider.over} over limit
+                  <br />
+                  <strong>
+                    {provider.hold ||
+                      provider.availableStarts + " possible starts remaining"}
+                  </strong>
+                  <br />
+                  PORT activity only. Check the provider billing cycle and
+                  account limit separately.
                 </p>
               )}
             </details>
@@ -513,6 +544,7 @@ export function AcquisitionFlow({
             </p>
             <Opportunity item={d.result.opportunity} />
             <Reasons item={d.result} />
+            <Screening gate={d.result.gate} reviewed={d.result.reviewed} />
             <SellerEvidence
               inquiry={d.inquiry}
               market={d.market}
@@ -524,14 +556,19 @@ export function AcquisitionFlow({
                 })
               }
             />
+            <PriceImport
+              save={(dataset) =>
+                execute("importSales", { dataset, revision: d.revision })
+              }
+            />
             {!d.result.reviewed && (
               <p>
-                Before owner lookup or contract preparation, record your
-                diligence for this buyer in step 1.
+                Save parcel and listing facts first. Check closed sales before
+                confirming the economics or paying for contact research.
               </p>
             )}
             <details open={!facts.source || !d.result.reviewed}>
-              <summary>1 · Parcel and ownership</summary>
+              <summary>1 · Parcel, owner evidence and costs</summary>
               <form
                 onSubmit={(e) => {
                   const f = form(e);
@@ -547,6 +584,8 @@ export function AcquisitionFlow({
                         : undefined,
                       ...f,
                       acres: Number(f.acres),
+                      target: cents(f.target),
+                      reserve: cents(f.reserve),
                       ask: cents(f.ask),
                       costs: cents(f.costs),
                       offMarket: !!f.offMarket,
@@ -559,14 +598,20 @@ export function AcquisitionFlow({
                   labels={{
                     state: "State code",
                     flCounty: "Florida DOR county code",
+                    county: "County or jurisdiction outside Florida",
                     town: "Town",
                     zip: "ZIP",
                     section: "Section",
                     apn: "Parcel ID",
                     acres: "Acres",
                     ask: "Seller price USD",
-                    costs: "Costs USD",
-                    source: "Parcel source and date",
+                    costs: "Total expected deal costs USD",
+                    target: "Required profit USD",
+                    reserve: "Risk reserve USD",
+                    costSource: "Cost estimate reference",
+                    costOn: "Costs checked on",
+                    source: "Parcel source",
+                    parcelOn: "Parcel check date (30 days)",
                     listingSource:
                       "Listing search or direct confirmation reference",
                     listingOn: "Off-market check date (7 days)",
@@ -578,18 +623,27 @@ export function AcquisitionFlow({
                   }}
                   defaults={{
                     ...facts,
+                    target: dollars(facts.target),
+                    reserve: dollars(facts.reserve),
                     ask: dollars(facts.ask),
                     costs: dollars(facts.costs),
                   }}
                   required={["state", "apn", "acres", "source"]}
                 />
+                <ListingCheck
+                  status={facts.listingStatus}
+                  cross={facts.listingCrossSource}
+                />
                 <label>
-                  Latest direct seller response
+                  Latest seller evidence
                   <select
                     name="position"
                     defaultValue={facts.intent?.position ?? ""}
                   >
                     <option value="">Unknown</option>
+                    <option value="request">
+                      Dated owner request for offers · reply unconfirmed
+                    </option>
                     <option value="open">Open to discussion</option>
                     <option value="ready">Ready for an offer</option>
                     <option value="declined">Declined</option>
@@ -606,9 +660,9 @@ export function AcquisitionFlow({
                   }}
                 />
                 <p>
-                  Only use a direct response for this parcel and any quoted
-                  price. Leave the price blank if the owner has not quoted one.
-                  Record opt-outs in Contact research.
+                  A dated request needs an owner-supplied price. Never infer a
+                  price or willingness from an expired listing, a county record
+                  or a buyer ceiling. Record opt-outs in Contact research.
                 </p>
                 <label>
                   <input
@@ -632,13 +686,20 @@ export function AcquisitionFlow({
                 onSubmit={(e) => {
                   const f = form(e);
                   execute("qualify", {
-                    evidence: f.evidence,
+                    ...f,
+                    revision: d.result.revision,
+                    permitted: !!f.permitted,
                     confirmed: !!f.confirmed,
                   });
                 }}
               >
                 <Fields
-                  labels={{ evidence: "Qualification evidence" }}
+                  labels={{
+                    evidence: "Buyer restrictions and qualification evidence",
+                    siteEvidence: "Site diligence and hazard references",
+                    complianceEvidence: "Source rights and channel clearance",
+                    permissionOn: "Compliance review date",
+                  }}
                   required={["evidence"]}
                 />
                 <label>
@@ -646,11 +707,47 @@ export function AcquisitionFlow({
                   buyer restrictions, buildability, access, hazards, valuation
                   and seller eligibility
                 </label>
+                <label>
+                  <input type="checkbox" required name="permitted" /> I reviewed
+                  source rights, jurisdiction, permitted channel, suppression
+                  and applicable contact restrictions.
+                </label>
                 <button>Record qualification</button>
               </form>
             </details>
             <details>
               <summary>2 · Contact research</summary>
+              {!d.canEnrich && (
+                <p>
+                  Paid research is held while evidence is incomplete, a contact
+                  already exists or outreach was recorded.
+                </p>
+              )}
+              <details>
+                <summary>Record a sourcing expense</summary>
+                <form
+                  onSubmit={(e) => {
+                    const f = form(e);
+                    execute("sourcingCost", {
+                      cents: cents(f.expense),
+                      receipt: f.receipt,
+                    });
+                  }}
+                >
+                  <p>
+                    Exclude automatic lookup charges and any deal costs already
+                    recorded. Each receipt can be used once.
+                  </p>
+                  <Fields
+                    labels={{
+                      expense: "Other sourcing expense USD",
+                      receipt: "Unique receipt reference",
+                    }}
+                    required={["expense", "receipt"]}
+                  />
+                  <button>Record expense</button>
+                </form>
+              </details>
               {d.jobs.map((j: any) => (
                 <article key={j.id}>
                   {j.source} · {j.status} ·{" "}
@@ -676,6 +773,7 @@ export function AcquisitionFlow({
                   execute("lookup", {
                     owner,
                     source,
+                    revision: d.result.revision,
                     authorized: !!authorized,
                   });
                 }}
@@ -698,7 +796,13 @@ export function AcquisitionFlow({
                   <input required name="authorized" type="checkbox" /> Verified
                   owner identity and permitted commercial use
                 </label>
-                <button disabled={!d.sources.length}>
+                {!d.billingReviewed && (
+                  <p>
+                    Paid lookups paused. Confirm the account limit and Actor
+                    pricing.
+                  </p>
+                )}
+                <button disabled={!d.sources.length || !d.canEnrich}>
                   Run lookup · reserve $0.05
                 </button>
               </form>
@@ -736,11 +840,24 @@ export function AcquisitionFlow({
             </details>
             <details>
               <summary>3 · Verify economics and closing</summary>
+              <Decision
+                status={d.decision}
+                save={(values) =>
+                  execute("decision", {
+                    ...values,
+                    revision: d.result.revision,
+                  })
+                }
+              />
               <form
                 onSubmit={(e) => {
                   const f = form(e);
                   execute("economics", {
                     ...f,
+                    revision: d.result.revision,
+                    operatorApproved: !!f.operatorApproved,
+                    funds: cents(f.funds),
+                    upfront: cents(f.upfront),
                     sellerPrice: cents(f.sellerPrice),
                     buyerOffer: cents(f.buyerOffer),
                     costs: cents(f.costs),
@@ -755,14 +872,29 @@ export function AcquisitionFlow({
                     titleCompany: "Title company",
                     closingDate: "Closing",
                     evidence: "Evidence of offer, price and costs",
+                    offerRef: "Parcel-specific written offer",
+                    offerOn: "Offer date",
+                    offerExpires: "Offer expires",
+                    assignmentRef: "Assignment permission evidence",
+                    legalRef: "Jurisdiction and disclosure review",
+                    proofOfFunds: "Funding evidence",
+                    funds: "Cash available at signing USD",
+                    upfront: "Deal costs payable upfront USD",
                   }}
                   defaults={{
                     ...deal,
+                    funds: dollars(deal.funds),
+                    upfront: dollars(deal.upfront),
                     sellerPrice: dollars(deal.sellerPrice ?? facts.ask),
                     buyerOffer: dollars(deal.buyerOffer),
                     costs: dollars(deal.costs ?? facts.costs),
                   }}
                 />
+                <label>
+                  <input type="checkbox" required name="operatorApproved" /> I
+                  reviewed the written offer, seller authority, applicable law,
+                  disclosures, assignment terms and cash exposure.
+                </label>
                 <button>Check net and save for review</button>
               </form>
             </details>
@@ -786,6 +918,7 @@ export function AcquisitionFlow({
                       ) === "send";
                     execute(sending ? "send" : "draft", {
                       ...f,
+                      assignmentApproved: !!f.assignmentApproved,
                       confirmed: !!f.confirmed,
                     });
                   }}
@@ -810,6 +943,11 @@ export function AcquisitionFlow({
                     <input type="checkbox" required name="confirmed" /> Verified
                     seller agreement to receive this contract, lawful contact,
                     applicable disclosures and all terms
+                  </label>
+                  <label>
+                    <input name="assignmentApproved" type="checkbox" required />{" "}
+                    Verified approved assignment language and deposit funding
+                    against this exact draft.
                   </label>
                   <button value="draft">Create unsent DocuSign draft</button>
                   {d.draft && (
