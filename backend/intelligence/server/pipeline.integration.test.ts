@@ -2,6 +2,7 @@
 import { test, expect, vi } from "vitest";
 import { today } from "./evidence-policy.js";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 test.skipIf(
   process.env.PORT_INTEGRATION_TEST !== "1" ||
     !process.env.DATABASE_URL?.endsWith("/port_test"),
@@ -9,6 +10,7 @@ test.skipIf(
   "isolated seller through imported criteria to simulated approved delivery",
   async () => {
     const { pool } = await import("../db/index.js");
+    await pool.query(readFileSync("server/parcel-candidates.sql", "utf8"));
     const { pipeline } = await import("./pipeline.js");
     const { encryptRecord } = await import("./encryption.js");
     const seller = randomUUID(),
@@ -35,9 +37,6 @@ test.skipIf(
     let tabs: any[] = [],
       deliveries = 0;
     try {
-      await pool.query(
-        "CREATE TABLE IF NOT EXISTS port_parcel_candidates(id uuid PRIMARY KEY,assessment_id text,state text,status text,evidence jsonb,jurisdiction_id text,created_at timestamptz default now(),updated_at timestamptz default now(),unique(state,jurisdiction_id,assessment_id))",
-      );
       await pool.query(
         "INSERT INTO port_inquiries(id,role,payload) VALUES($1,'landowner',$2)",
         [
@@ -494,6 +493,7 @@ test.skipIf(
   "buyer ZIP scan to listing check and encrypted seller handoff is repeatable and gated",
   async () => {
     const { pool } = await import("../db/index.js");
+    await pool.query(readFileSync("server/parcel-candidates.sql", "utf8"));
     const { pipeline } = await import("./pipeline.js");
     const {
       createSellerProspect,
