@@ -10,6 +10,9 @@
       "server/buyer-review.ts",
       "server/matching.ts",
       "server/buyer-text.ts",
+      "server/buyer-model.ts",
+      "server/buyer-model-worker.mjs",
+      "server/buyer-model-smoke.mjs",
       "server/buyer-tokenizer.ts",
       "server/install-buyer-tokenizer.sh"
     ]
