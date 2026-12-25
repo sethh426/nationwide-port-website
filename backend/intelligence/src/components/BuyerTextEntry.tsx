@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { BuyerTextDraft } from "../../server/buyer-text";
 
+type ModelReview = { area: string; status: "agrees" | "review"; detail: string };
 type Preview = { tokenCount: number; tokenLimit: number; tokenizer: string; drafts: BuyerTextDraft[] };
 async function request(path: string, body: unknown) {
   const response = await fetch("/api/admin/" + path, {
@@ -18,6 +19,16 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
   onUnauthorized: () => void; onSaved: () => void;
 }) {
   const [text, setText] = useState("");
+  const [reviews, setReviews] = useState<ModelReview[]>();
+  const [modelState, setModelState] = useState("on_demand");
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/admin/buyer-model/status", { credentials: "same-origin", cache: "no-store", signal: controller.signal })
+      .then(r => r.ok ? r.json() : null).then(s => { if (s) setModelState(s.sufficientResources ? s.state : "resources_unavailable"); })
+      .catch(() => {});
+    return () => { controller.abort(); abort.current?.abort(); };
+  }, []);
   const [name, setName] = useState("");
   const [preview, setPreview] = useState<Preview>();
   const [reference, setReference] = useState("");
@@ -32,9 +43,39 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
     setError(msg);
   }
   async function extract() {
-    setBusy(true); setError(""); setMessage(""); setPreview(undefined); setConfirmed(false);
+    setBusy(true); setError(""); setMessage(""); setPreview(undefined); setReviews(undefined); setConfirmed(false);
     try { setPreview(await request("buyer-text/preview", { text })); }
     catch (e) { failed(e); } finally { setBusy(false); }
+  }
+  async function extractWithModel() {
+    setBusy(true); setError(""); setMessage(""); setPreview(undefined); setReviews(undefined); setConfirmed(false);
+    const controller = new AbortController();
+    abort.current = controller;
+    try {
+      const response = await request("buyer-model/review", { text });
+      setModelState(response.state);
+      for (let attempt = 0; attempt < 280; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 3000));
+        if (controller.signal.aborted) return;
+        const r = await fetch("/api/admin/buyer-model/jobs/" + response.id, {
+          credentials: "same-origin", cache: "no-store", signal: controller.signal,
+        });
+        const job = await r.json();
+        if (!r.ok) throw Error(job.error || "Model review unavailable");
+        setModelState(job.state);
+        if (job.state === "failed") throw Error(job.error || "Model review failed");
+        if (job.state === "complete") {
+          const checks: ModelReview[] = job.reviews;
+          setReviews(checks);
+          setPreview({ ...job.preview, drafts: job.preview.drafts.map((d: BuyerTextDraft, i: number) =>
+            checks[i]?.status === "agrees" ? d : { ...d, blocked: true,
+              issues: [...d.issues, checks[i]?.detail || "Model output could not be validated."] }) });
+          return;
+        }
+      }
+      throw Error("Model review timed out. Try source-based extraction.");
+    } catch (e) { if (!controller.signal.aborted) failed(e); }
+    finally { if (!controller.signal.aborted) { setBusy(false); setModelState("on_demand"); } }
   }
   function edit(index: number, key: keyof BuyerTextDraft, value: string | boolean) {
     if (!preview) return;
@@ -68,7 +109,7 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
       } else {
         setMessage(result.added + " new buyer records saved. " + (confirmed ? "Confirmation recorded." : "Demand remains unconfirmed."));
       }
-      setPreview(undefined); setText(""); setConfirmed(false); onSaved();
+      setPreview(undefined); setReviews(undefined); setText(""); setConfirmed(false); onSaved();
     } catch (e) { failed(e); } finally { setBusy(false); }
   }
   const blocked = !!preview?.drafts.some(d => d.blocked || !d.budget);
@@ -83,16 +124,24 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
         </label>
         <label>Buyer criteria
           <textarea value={text} maxLength={12000} rows={6} onChange={e => {
-            setText(e.target.value); setPreview(undefined); setConfirmed(false); setError(""); setMessage("");
+            setText(e.target.value); setPreview(undefined); setReviews(undefined); setConfirmed(false); setError(""); setMessage("");
           }} placeholder="Spring Hill, FL. Minimum 0.23 acres. Under $60,000."/>
         </label>
-        <button type="button" className="port-action-primary" disabled={!text.trim()} onClick={() => void extract()}>
-          {busy ? "Working…" : "Extract criteria"}
-        </button>
+        <div className="buyer-text-actions">
+          <button type="button" className="port-action-primary" disabled={!text.trim()} onClick={() => void extractWithModel()}>
+            {busy ? "Working…" : "Extract + Qwen review"}
+          </button>
+          <button type="button" disabled={!text.trim()} onClick={() => void extract()}>Extract criteria</button>
+        </div>
+        <p role="status">Qwen 0.5B · {modelState === "resources_unavailable" ? "Server resources unavailable" :
+          modelState === "loading" ? "Loading public model files…" :
+          modelState === "reviewing" ? "Reviewing privately…" :
+          modelState === "complete" ? "Review complete" : "Loads on demand on the PORT server"}. First use may take several minutes.</p>
         {preview && <div className="buyer-text-preview">
           <p role="status">Hugging Face {preview.tokenizer} tokenizer · {preview.tokenCount} / {preview.tokenLimit} tokens · local processing</p>
           {preview.drafts.map((d, i) => <fieldset key={i} className="buyer-text-row">
             <legend>{d.area}</legend>
+            {reviews?.[i]?.status === "agrees" && <p>{reviews[i].detail}</p>}
             {d.issues.length > 0 && <ul>{d.issues.map(x => <li key={x}>{x}</li>)}</ul>}
             <div className="acq-fields">
               {([

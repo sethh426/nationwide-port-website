@@ -121,6 +121,21 @@ const server = createServer(async (req, res) => {
       try{await requireSession(session)}catch{return reply(401,{error:"Unauthorized"})}
       return reply(200,state);
     }
+    if(path==="/api/admin/buyer-model/status" || path==="/api/admin/buyer-model/review" ||
+      /^\/api\/admin\/buyer-model\/jobs\/[a-f0-9]{48}$/.test(path || "")){
+      if(req.url!==path)return reply(400,{error:"Query parameters are not accepted"});
+      const {modelStatus,startModelReview,modelJob}=await import("./buyer-model.js");
+      const owner=createHash("sha256").update(session).digest("hex");
+      if(path==="/api/admin/buyer-model/status" && req.method==="GET")return reply(200,modelStatus());
+      if(path?.startsWith("/api/admin/buyer-model/jobs/") && req.method==="GET"){
+        const job=modelJob(path.split("/").at(-1)!,owner);
+        return job?reply(200,job):reply(404,{error:"Model review expired"});
+      }
+      if(path!=="/api/admin/buyer-model/review" || req.method!=="POST")return reply(405,{error:"Method not allowed"});
+      let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>32768)return reply(413,{error:"Text too large"});}
+      try{return reply(202,startModelReview(JSON.parse(raw)?.text,owner));}
+      catch(e){return reply(400,{error:e instanceof Error?e.message:"Model review unavailable"});}
+    }
     if(path==="/api/admin/buyer-text/preview"){
       if(req.method!=="POST" || req.url!==path)return reply(400,{error:"Use POST without query parameters"});
       const key="buyer-text:"+createHash("sha256").update(session).digest("hex");
@@ -329,3 +344,4 @@ server.listen(8788, "127.0.0.1");
 setInterval(()=>{void reconcile().catch(()=>console.warn('Lookup reconciliation unavailable'))},60000).unref();
 
 setInterval(() => { void pollMarkets().catch(() => console.warn("PropSignal polling unavailable")); }, 60 * 60000).unref();
+
