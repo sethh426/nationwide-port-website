@@ -56,6 +56,9 @@ import { updateLead, updateSellerContact } from "./lead-management.js";
 import { manualRecord, researchView, reviewRecord } from "./identity-review.js";
 import { createSellerProspect } from "./parcel-candidates.js";
 import { toPropertyData } from "./property-data-contract.js";
+import { indianaOwnerReview } from "./indiana-owner-review.js";
+import { indianaGeometry } from "./deal-intelligence/indiana-geometry.js";
+import { queryIndiana } from "./indiana-query.js";
 import { pairEvidence } from "./pair-diligence.js";
 import { reviewSavedParcel } from "./deal-intelligence/saved-parcel-review.js";
 import type { HazardSource } from "./deal-intelligence/hazard-screen.js";
@@ -225,7 +228,7 @@ async function snapshot(includeParcels = true) {
     ).rows;
     const logs = (
       await c.query(
-        "SELECT id,inquiry_id,action,payload,created_at FROM port_lead_activity WHERE action IN ('contact_updated','outreach_recorded','flow_review','flow_facts','flow_sales','buyer_decision','flow_draft','flow_send','apify_lookup','identity_record','identity_review') ORDER BY created_at DESC,id LIMIT 20001",
+        "SELECT id,inquiry_id,action,payload,created_at FROM port_lead_activity WHERE action IN ('contact_updated','outreach_recorded','flow_review','flow_facts','flow_sales','buyer_decision','flow_draft','flow_send','apify_lookup','identity_record','identity_review','parcel_geometry') ORDER BY created_at DESC,id LIMIT 20001",
       )
     ).rows;
     const parcels = includeParcels
@@ -246,6 +249,12 @@ async function snapshot(includeParcels = true) {
       addresses = new Set<string>();
     for (const r of logs) {
       const a = decryptRecord(r.payload, "activity:" + r.id) as any;
+      if (r.action === "parcel_geometry") {
+        const p = byId.get(a.parcelId);
+        if (p && p.state === "IN" && p.jurisdiction_id === a.jurisdiction &&
+            p.assessment_id === a.assessment && !p.areaEvidence)
+          { p.areaEvidence = a.acreage; p.locationEvidence = a.location; }
+      }
       if (a.contact?.doNotContact || a.outcome === "opted_out")
         blocked.add(r.inquiry_id);
       const list = events.get(r.inquiry_id) ?? [];
@@ -298,6 +307,16 @@ async function snapshot(includeParcels = true) {
           (parcel
             ? {
                 ...parcelFacts(parcel),
+                ...(parcel.state === "IN" && indianaOwnerReview(p.ownerProof && {
+                  record: p.ownerProof.ownerRecord, crossRecord: p.ownerProof.ownerCrossRecord,
+                  source: p.ownerProof.ownerSource, crossSource: p.ownerProof.ownerCrossSource,
+                  on: p.ownerProof.ownerOn, confirmed: true,
+                }) ? {
+                  ...p.ownerProof, owner: true,
+                  source: parcel.areaEvidence?.sourceUrl ?? parcel.evidence.record?.assessorPropertyId?.sourceUrl ?? "",
+                  checked: parcel.areaEvidence?.retrievedAt ?? parcel.evidence.record?.assessorPropertyId?.retrievedAt ?? "",
+                  parcelOn: (parcel.areaEvidence?.retrievedAt ?? parcel.evidence.record?.assessorPropertyId?.retrievedAt)?.slice(0, 10),
+                } : {}),
                 ...(p.listingCheck
                   ? {
                       source: p.listingCheck.source,
@@ -779,6 +798,29 @@ export async function pipeline(v: any): Promise<any> {
       sellerCount: sellers.length,
     };
   }
+  if (action === "indianaArea") {
+    const parcel = parcels.find((p) => p.id === v.id);
+    const box = buyers.find((b) => b.id === v.buyer)?.boxes[v.index];
+    if (!parcel || parcel.state !== "IN" || !box || box.state !== "IN" ||
+        !Number.isInteger(v.index) || process.env.PORT_ENABLE_IN_DISCOVERY !== "true")
+      throw new Hold("Select a current Indiana buyer and saved parcel");
+    const [result, location] = await Promise.all([
+      indianaGeometry(parcel.jurisdiction_id, parcel.assessment_id, parcel.id),
+      queryIndiana(parcel.jurisdiction_id, 0, fetch, parcel.assessment_id, true, true)
+        .then(r => r.records.length === 1 ? r.records[0] : null).catch(() => null),
+    ]);
+    if (!result) throw new Hold("Indiana boundary unavailable. Acreage remains unknown.");
+    const reported = (value: string | null | undefined) => value && location
+      ? { status: "reported", value, sourceUrl: location.sourceUrl, retrievedAt: location.retrievedAt }
+      : { status: "unknown" };
+    await event(v.buyer, "parcel_geometry", {
+      location: location ? { municipality: reported(location.city), zip: reported(location.zip) } : undefined,
+      parcelId: parcel.id, jurisdiction: parcel.jurisdiction_id, assessment: parcel.assessment_id,
+      acreage: { status: "reported", value: result.area.acres, sourceUrl: result.sourceUrl, retrievedAt: result.retrievedAt },
+      basis: "2025 cadastral polygon; not surveyed",
+    });
+    return { status: "Mapped acreage recorded · survey unverified" };
+  }
   if (action === "research" || action === "listed" || action === "recheck") {
     const parcel = parcels.find((p) => p.id === v.id);
     const box = buyers.find((b) => b.id === v.buyer)?.boxes[v.index];
@@ -823,6 +865,7 @@ export async function pipeline(v: any): Promise<any> {
       },
       parcel.evidence,
       parcel.listingId,
+      v.ownerReview,
     );
     if (!result) throw new Hold("Owner research unavailable");
     return result;

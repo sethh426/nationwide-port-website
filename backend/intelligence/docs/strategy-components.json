@@ -26,6 +26,7 @@
       "server/florida-source.ts",
       "server/geographic-identity.ts",
       "server/indiana-candidates.ts",
+      "server/deal-intelligence/indiana-geometry.ts",
       "server/indiana-query.ts",
       "server/massachusetts-crosswalk.ts",
       "server/massachusetts-jurisdiction.ts",
@@ -122,6 +123,7 @@
     "check": "server/owner-identity.test.ts",
     "files": [
       "server/owner-identity.ts",
+      "server/indiana-owner-review.ts",
       "server/identity-review.ts"
     ]
   },

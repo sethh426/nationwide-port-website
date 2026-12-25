@@ -5,6 +5,7 @@ import {
 import { floridaParcel, floridaSales } from "./florida-market.js";
 import { unifiedReview } from "./unified-review.js";
 import { cadastralArea } from "./parcel-area.js";
+import { indianaGeometry } from "./indiana-geometry.js";
 import type { ParcelGeometry } from "./hazard-qualification.js";
 import type { HazardSource } from "./hazard-screen.js";
 import type { Scenario } from "./economics.js";
@@ -16,8 +17,6 @@ export interface SavedPairEvidence {
   offerResolved: boolean;
   market?: { subject: Subject; sales: readonly LandSale[] };
 }
-const endpoint =
-  "https://gisdata.in.gov/server/rest/services/Hosted/Parcel_Boundaries_of_Indiana_2025/FeatureServer/0/query";
 export async function reviewSavedParcel(
   property: DiscoveryPropertyV1,
   enabled: ReadonlySet<HazardSource>,
@@ -28,68 +27,15 @@ export async function reviewSavedParcel(
   let geometry: ParcelGeometry | null = null,
     sourceUrl: string | null = null;
   let geometryStatus = "unsupported";
-  if (
-    property.state === "IN" &&
-    /^18\d{3}$/.test(property.jurisdictionId) &&
-    /^[0-9]{18}$/.test(property.assessmentId)
-  ) {
+  if (property.state === "IN") {
     geometryStatus = "unavailable";
-    try {
-      const url = new URL(endpoint);
-      url.search = new URLSearchParams({
-        f: "json",
-        where:
-          "county_fips = '" +
-          property.jurisdictionId +
-          "' AND state_parcel_id = '" +
-          property.assessmentId +
-          "'",
-        outFields: "state_parcel_id,county_fips",
-        returnGeometry: "true",
-        outSR: "4326",
-        resultRecordCount: "2",
-      }).toString();
-      const response = await fetcher(url, {
-        redirect: "error",
-        signal: AbortSignal.timeout(12000),
-      });
-      if (!response.ok || !response.body)
-        throw Error("Cadastral source unavailable");
-      const reader = response.body.getReader();
-      let size = 0;
-      const chunks: Uint8Array[] = [];
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          size += value.length;
-          if (size > 1000000) throw Error("Geometry size limit");
-          chunks.push(value);
-        }
-      } finally {
-        await reader.cancel();
-      }
-      const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-      const row = data.features?.[0];
-      if (
-        data.error ||
-        data.exceededTransferLimit ||
-        data.features?.length !== 1 ||
-        row.attributes?.state_parcel_id !== property.assessmentId ||
-        String(row.attributes?.county_fips) !== property.jurisdictionId ||
-        !Array.isArray(row.geometry?.rings)
-      )
-        throw Error("Ambiguous or mismatched geometry");
-      const candidate: ParcelGeometry = {
-        parcelId: property.candidateId,
-        geometry: { kind: "parcel", rings: row.geometry.rings },
-      };
-      if (!cadastralArea(candidate.geometry)) throw Error("Invalid area");
-      geometry = candidate;
-      sourceUrl = url.href;
+    const result = await indianaGeometry(property.jurisdictionId, property.assessmentId, property.candidateId, fetcher);
+    if (result) {
+      geometry = result.geometry;
+      sourceUrl = result.sourceUrl;
       geometryStatus = "reported";
-    } catch {
-      /* Failed source is not negative hazard evidence. */
+      property = { ...property, acreage: { status: "reported", value: result.area.acres,
+        sourceUrl: result.sourceUrl, retrievedAt: result.retrievedAt } };
     }
   }
   let vintage = geometry ? "2025" : null;
