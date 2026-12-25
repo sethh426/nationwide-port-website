@@ -3,13 +3,18 @@ name: Activate PORT private release
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/activate-port-release.yml']
+    paths:
+      - '.github/workflows/activate-port-release.yml'
+      - '.github/workflows/private-release.yml'
+      - 'backend/intelligence/**'
+      - 'server/land_inquiry.py'
+      - 'deploy/**'
 permissions:
   contents: read
   actions: read
 concurrency:
   group: port-private-activation
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   activate:
     runs-on: ubuntu-24.04
@@ -34,6 +39,7 @@ jobs:
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
           VPS_HOST: ${{ secrets.VPS_HOST }}
+          COMMIT: ${{ github.sha }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ secrets.VPS_PORT }}
         run: |
@@ -43,9 +49,14 @@ jobs:
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" '
-            systemctl --no-ask-password start port-deploy.service || echo "Manual start requires authorization"
-            systemctl show port-deploy.service -p ActiveState -p SubState -p Result -p ExecMainStatus
-            systemctl show port-deploy.timer -p ActiveState -p SubState -p NextElapseUSecRealtime
-            readlink -f /opt/port-intelligence
-          '
+          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" "bash -s -- '$COMMIT'" <<'REMOTE'
+          set -eu
+          commit="$1"
+          case "$commit" in *[!a-f0-9]*|'') exit 1;; esac
+          test "${#commit}" -eq 40
+          sudo -n systemctl start port-deploy.service
+          systemctl show port-deploy.service -p Result -p ExecMainStatus
+          active=$(readlink -f /opt/port-intelligence)
+          printf 'Active release: %s\n' "$active"
+          case "$active" in */release."$commit"/intelligence|*/"$commit"/intelligence) ;; *) echo "Expected release is not active"; exit 1;; esac
+          REMOTE
