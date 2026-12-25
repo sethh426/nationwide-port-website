@@ -86,6 +86,42 @@ export function AdminAccess() {
     };
   }, [authenticated, onUnauthorized]);
 
+  // Keep the workspace mounted when switching apps, while covering private data
+  // until the server confirms the session on return.
+  useEffect(() => {
+    if (!authenticated) return;
+    let controller: AbortController | undefined;
+    const cover = () => { document.documentElement.dataset.portPrivateHidden = "true"; };
+    const resume = async () => {
+      controller?.abort();
+      if (document.hidden) { cover(); return; }
+      cover();
+      const current = new AbortController();
+      controller = current;
+      try {
+        const response = await fetch("/api/admin/status", {
+          credentials: "same-origin", cache: "no-store", signal: current.signal,
+        });
+        if (!response.ok) throw Error("Session unavailable");
+        if (!current.signal.aborted) delete document.documentElement.dataset.portPrivateHidden;
+      } catch {
+        if (!current.signal.aborted) {
+          setOpenProperties(false); setView("overview"); setMoreOpen(false);
+          onUnauthorized();
+          delete document.documentElement.dataset.portPrivateHidden;
+        }
+      }
+    };
+    const visibility = () => { void resume(); };
+    if (document.hidden) cover();
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      controller?.abort();
+      document.removeEventListener("visibilitychange", visibility);
+      delete document.documentElement.dataset.portPrivateHidden;
+    };
+  }, [authenticated, onUnauthorized]);
+
   useEffect(() => {
     if (!moreOpen) return;
     const dismiss = (event: PointerEvent) => {
