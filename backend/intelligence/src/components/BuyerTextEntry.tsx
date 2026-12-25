@@ -207,7 +207,15 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
       sendDraft(null, true);
       setPreview(undefined); setReviews(undefined); setReviewed([]); setText(""); setName(""); setReference(""); setDate("");
       setConfirmed(false); onSaved();
-    } catch (e) { failed(e); } finally { setBusy(false); }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Request unavailable";
+      const row = /(?:Check buyer row|Buyer row) (\d+)/i.exec(msg);
+      if (row && preview.drafts[Number(row[1]) - 2]) {
+        const area = preview.drafts[Number(row[1]) - 2].area;
+        setError(area + " needs attention. " + (msg.split(" · ")[1] || "Check the price and acreage fields.") +
+          " Open this area to edit, then save again.");
+      } else failed(e);
+    } finally { setBusy(false); }
   }
   const blocked = !!preview?.drafts.some((d, i) => !d.budget || (d.blocked && !reviewed.includes(i)));
   return (
@@ -298,10 +306,11 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
           </button>
         </div>}
       </fieldset>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert" className="intake-error">{error}</p>}
       {message && <p role="status">{message}</p>}
     </section>
   );
 }
+
 
 

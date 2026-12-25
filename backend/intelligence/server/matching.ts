@@ -58,44 +58,42 @@ export function parseBuyers(csv: string) {
     throw new Hold("Use the template headers and 1–100 complete rows");
   return rows.map((r, i) => {
     try {
-      if (r.length !== h.length) throw Error();
+      const invalid = (reason: string): never => { throw new Hold("Buyer row " + (i + 2) + " · " + reason); };
+      if (r.length !== h.length) invalid("CSV column count does not match the header.");
       const v: Record<string, string> = Object.fromEntries(
         columns.split(",").map((k) => [k, r[h.indexOf(k)] ?? ""]),
       );
       const flag = (k: string) => {
-        if (!/^(true|false)?$/i.test(v[k])) throw Error();
+        if (!/^(true|false)?$/i.test(v[k])) invalid(k + " must be true or false.");
         return v[k].toLowerCase() === "true";
       };
       const num = (k: string) => {
         if (!v[k]) return null;
-        if (!/^\d+(\.\d{1,5})?$/.test(v[k])) throw Error();
+        if (!/^\d+(\.\d{1,5})?$/.test(v[k])) invalid(k + " must be a positive number with up to 5 decimal places.");
         return Number(v[k]);
       };
-      if (
-        (v.confirmedOn &&
-          (!dateValid(v.confirmedOn) ||
-            v.confirmedOn > today() ||
-            !flag("demandConfirmed"))) ||
-        (v.zip && !/^\d{5}$/.test(v.zip)) ||
-        (v.expires &&
-          (!/^\d{4}-\d\d-\d\d$/.test(v.expires) ||
-            new Date(v.expires).toISOString().slice(0, 10) !== v.expires)) ||
-        (v.flCounty &&
-          (v.state.toUpperCase() !== "FL" ||
-            !/^(1[1-9]|[2-6]\d|7[0-7])$/.test(v.flCounty))) ||
-        [v.section, v.excludedSections].some(
-          (list) => list && list.split("|").some((token) => !token.trim()),
-        ) ||
-        v.section.length > 120 ||
-        v.excludedSections.length > 500 ||
-        (v.budget && !/^\d+(\.\d{1,2})?$/.test(v.budget))
-      )
-        throw Error();
+      if (v.confirmedOn && (!dateValid(v.confirmedOn) || v.confirmedOn > today() || !flag("demandConfirmed")))
+        invalid("Use a valid, non-future confirmation date and confirm demand.");
+      if (v.zip && !/^\d{5}$/.test(v.zip)) invalid("ZIP must contain 5 digits.");
+      if (v.expires && (!/^\d{4}-\d\d-\d\d$/.test(v.expires) || !Number.isFinite(Date.parse(v.expires)) ||
+          new Date(v.expires).toISOString().slice(0, 10) !== v.expires)) invalid("Check the expiration date.");
+      if (v.flCounty && (v.state.toUpperCase() !== "FL" || !/^(1[1-9]|[2-6]\d|7[0-7])$/.test(v.flCounty)))
+        invalid("Check the Florida county code.");
+      if ([v.section, v.excludedSections].some(list => list && list.split("|").some(token => !token.trim())) ||
+          v.section.length > 120 || v.excludedSections.length > 500) invalid("Check allowed and excluded units.");
+      if (v.budget && !/^\d+(\.\d{1,2})?$/.test(v.budget)) invalid("Enter the ceiling in dollars without commas.");
+      if (!v.name || v.name.length > 150) invalid("Enter a buyer name (up to 150 characters).");
+      if (!v.source || v.source.length > 1000) invalid("Enter a source (up to 1,000 characters).");
+      if (v.notes.length > 2000) invalid("Source notes exceed 2,000 characters.");
+      if (v.town.length > 100) invalid("Town exceeds 100 characters.");
+      const min = num("minAcres"), max = num("maxAcres"), budget = num("budget");
+      if ([min, max, budget].some(n => n !== null && (n <= 0 || n > 1e9))) invalid("Acres and price must be positive.");
+      if (min !== null && max !== null && min > max) invalid("Minimum acres exceeds maximum acres.");
       const b = validateBuyer({
         ...v,
-        minAcres: num("minAcres"),
-        maxAcres: num("maxAcres"),
-        budget: num("budget"),
+        minAcres: min,
+        maxAcres: max,
+        budget,
         demandConfirmed: flag("demandConfirmed"),
         doNotContact: flag("doNotContact"),
       });
@@ -109,8 +107,9 @@ export function parseBuyers(csv: string) {
         ...(v.confirmedOn ? { confirmedOn: v.confirmedOn } : {}),
         ...(v.flCounty ? { flCounty: v.flCounty } : {}),
       };
-    } catch {
-      throw new Hold("Check buyer row " + (i + 2));
+    } catch (error) {
+      if (error instanceof Hold) throw error;
+      throw new Hold("Buyer row " + (i + 2) + " · Check buyer details and numeric limits.");
     }
   });
 }
@@ -277,3 +276,4 @@ export function match(
     status: reject.length ? "Excluded" : needs.length ? "Review" : "Matched",
   };
 }
+

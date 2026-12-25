@@ -91,7 +91,10 @@ function extract(text: string, area: Area): BuyerTextDraft {
     minAcres = exact[1]; maxAcres = exact[1];
     issues.push("Verify whether the stated lot size is exact or a minimum.");
   }
-  else if (sqft) minAcres = String(Number(sqft[1].replaceAll(",", "")) / 43560);
+  else if (sqft) {
+    // Round minimum acreage upward to the import precision so the minimum is never weakened.
+    minAcres = String(Math.ceil(Number(sqft[1].replaceAll(",", "")) / 43560 * 100000) / 100000);
+  }
   else if (/\b\d+(?:\.\d+)?\s*acres?\b|\b[\d,]+\s*(?:sq\.?\s*ft|square feet)\b/i.test(text))
     issues.push("Confirm the lot-size limits.");
   if (minAcres && (!Number.isFinite(+minAcres) || +minAcres <= 0 || +minAcres > 1000) ||
@@ -211,3 +214,4 @@ export function previewBuyerText(input: unknown) {
   return { tokenCount, tokenLimit: BUYER_TOKEN_LIMIT, tokenizer: "Qwen2.5-0.5B-Instruct",
     revision: TOKENIZER_REVISION, drafts };
 }
+

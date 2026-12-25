@@ -53,3 +53,11 @@ test("reject malformed records before importing", () => {
   ])
     expect(() => parseBuyers(v)).toThrow();
 });
+
+
+test("identifies the invalid field in the first data row", () => {
+  expect(() => parseBuyers(csv.replace("0.23", "0.229568411386593")))
+    .toThrow("Buyer row 2 · minAcres");
+  expect(() => parseBuyers(csv.replace("20000", "=1+1")))
+    .toThrow("Buyer row 2 · Enter the ceiling");
+});
