@@ -102,6 +102,14 @@ test.skipIf(
           ownerCrossSource: "Recorder",
           parcelOn: today(),
           ownerOn: today(),
+          mailing: {
+            firstName: "Test",
+            lastName: "Seller",
+            street: "101 Main Street",
+            city: "Test",
+            state: "FL",
+            zip: "33101",
+          },
           flCounty: "41",
           listingStatus: "clear",
           listingCrossSource: "Secondary record",
@@ -215,7 +223,11 @@ test.skipIf(
       ).rejects.toThrow();
       vi.stubEnv("APIFY_TOKEN", "fixture");
       vi.stubEnv("PORT_APIFY_BILLING_REVIEWED", "true");
-      vi.stubEnv("PORT_APIFY_APPROVED", "AnyWho");
+      vi.stubEnv("PORT_APIFY_APPROVED", "AnyWho,USPhoneBook,Whitepages");
+      vi.stubEnv(
+        "PORT_APIFY_ORIGINS",
+        "AnyWho=first.invalid,USPhoneBook=second.invalid,Whitepages=third.invalid",
+      );
       let starts = 0;
       vi.stubGlobal(
         "fetch",
@@ -224,7 +236,18 @@ test.skipIf(
           return new Response(
             JSON.stringify(
               url.includes("/items?")
-                ? [{ phone: "2025550101" }]
+                ? [
+                    {
+                      name: "Other Seller",
+                      phone: "2025550102",
+                      currentAddress: "101 Main St, Test, FL 33101",
+                    },
+                    {
+                      name: "Test Seller",
+                      phone: "2025550101",
+                      currentAddress: "101 Main St, Test, FL 33101",
+                    },
+                  ]
                 : {
                     data: {
                       id: "test123456789",
@@ -243,12 +266,7 @@ test.skipIf(
         revision,
         authorized: true,
         source: "AnyWho",
-        owner: {
-          firstName: "Test",
-          lastName: "Seller",
-          city: "Test",
-          state: "FL",
-        },
+        attempts: 0,
       };
       vi.stubEnv("PORT_APIFY_BUDGET_CENTS", "0");
       await expect(pipeline(lookup)).rejects.toThrow(/budget/);
@@ -305,9 +323,82 @@ test.skipIf(
         open: 0,
         availableStarts: 89,
       });
-      expect(
-        (await pipeline({ ...pair, action: "detail" })).jobs[0].clean,
-      ).toBe(true);
+      const getResearch = () => pipeline({ ...pair, action: "detail" });
+      const first = await getResearch();
+      expect(first.jobs[0].clean).toBe(true);
+      expect(first.resolution.grade).toBe("Moderate");
+      expect(JSON.stringify(first)).not.toContain("2025550102");
+      expect(first.sources).toEqual(["USPhoneBook", "Whitepages"]);
+      const second = { ...lookup, source: "USPhoneBook", attempts: 1 };
+      await expect(pipeline({ ...second, attempts: 0 })).rejects.toThrow();
+      await expect(
+        pipeline({ ...second, authorized: false }),
+      ).rejects.toThrow();
+      expect(starts).toBe(1);
+      const cross = await pipeline(second);
+      await pipeline({ action: "poll", id: cross.id });
+      expect(starts).toBe(2);
+      expect((await getResearch()).resolution.phone.candidates).toEqual([
+        {
+          value: "2025550101",
+          grade: "High",
+          independent: true,
+          sources: expect.arrayContaining(["AnyWho", "USPhoneBook"]),
+        },
+      ]);
+      expect((await getResearch()).contact).toBeUndefined();
+      await expect(
+        pipeline({ ...lookup, source: "Whitepages", attempts: 2 }),
+      ).rejects.toThrow();
+      expect(starts).toBe(2);
+      await pipeline({
+        ...pair,
+        action: "identityRecord",
+        revision,
+        authorized: true,
+        origin: "manual.invalid",
+        reference: "File review",
+        on: today(),
+        email: "other@example.invalid",
+        name: "Test Seller",
+        address: "101 Main St, Test, FL 33101",
+      });
+      const review = {
+        ...pair,
+        action: "identityReview",
+        revision,
+        authorized: true,
+        field: "phone",
+        value: "2025550101",
+        on: today(),
+        reference: "Direct confirmation",
+      };
+      await pipeline({ ...review, outcome: "confirmed" });
+      expect((await getResearch()).resolution.phone.candidates[0].grade).toBe(
+        "Confirmed",
+      );
+      const saveNumber = {
+        ...pair,
+        action: "contact",
+        phone: "2025550101",
+        email: "",
+        source: "Test source",
+        verified: false,
+        doNotContact: false,
+      };
+      await pipeline(saveNumber);
+      await pipeline({
+        ...review,
+        outcome: "wrong",
+        reference: "Wrong number reported",
+      });
+      const after = await getResearch();
+      expect(after.contact.phone).toBe("");
+      expect(after.resolution.phone.candidates).toEqual([]);
+      await expect(
+        pipeline({ ...saveNumber, phone: "+1 (202) 555-0101" }),
+      ).rejects.toThrow(/wrong party/);
+      expect(starts).toBe(2);
       await expect(
         pipeline({
           ...pair,

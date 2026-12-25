@@ -15,7 +15,7 @@ export async function revenueSummary() {
     ).rows;
     const logs = (
       await c.query(
-        "SELECT id,inquiry_id,action,payload,created_at FROM port_lead_activity WHERE action IN ('flow_review','outreach_recorded','flow_facts','buyer_decision','transaction_updated','deal_updated','apify_lookup','sourcing_cost') ORDER BY created_at,id LIMIT 20001",
+        "SELECT id,inquiry_id,action,payload,created_at FROM port_lead_activity WHERE action IN ('flow_review','outreach_recorded','flow_facts','buyer_decision','transaction_updated','deal_updated','apify_lookup','identity_review','sourcing_cost') ORDER BY created_at,id LIMIT 20001",
       )
     ).rows;
     if (rows.length > 5000 || logs.length > 20000)

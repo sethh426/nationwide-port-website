@@ -1,3 +1,4 @@
+import { wrongParty } from "./owner-identity.js";
 import { overlayListings, recordListing } from "./parcel-store.js";
 import {
   canValue,
@@ -52,7 +53,7 @@ import {
 } from "./dispatch.js";
 import { validateDeal, calculateSpread, saveDeal } from "./deal-engine.js";
 import { updateLead, updateSellerContact } from "./lead-management.js";
-import { enabled } from "./apify.js";
+import { manualRecord, researchView, reviewRecord } from "./identity-review.js";
 import { createSellerProspect } from "./parcel-candidates.js";
 
 const read = (r: any) => decryptRecord(r.payload, "inquiry:" + r.id) as any;
@@ -218,7 +219,7 @@ async function snapshot(includeParcels = true) {
     ).rows;
     const logs = (
       await c.query(
-        "SELECT id,inquiry_id,action,payload,created_at FROM port_lead_activity WHERE action IN ('contact_updated','outreach_recorded','flow_review','flow_facts','flow_sales','buyer_decision','flow_draft','flow_send','apify_lookup') ORDER BY created_at DESC,id LIMIT 20001",
+        "SELECT id,inquiry_id,action,payload,created_at FROM port_lead_activity WHERE action IN ('contact_updated','outreach_recorded','flow_review','flow_facts','flow_sales','buyer_decision','flow_draft','flow_send','apify_lookup','identity_record','identity_review') ORDER BY created_at DESC,id LIMIT 20001",
       )
     ).rows;
     const parcels = includeParcels
@@ -331,9 +332,8 @@ async function snapshot(includeParcels = true) {
             source: x.source,
             status: x.status,
             clean: x.clean,
-            numbers: (x.numbers ?? []).filter(
-              (n: string) => !dnc.has(n),
-            ) as string[],
+            date: x.at,
+            actualMicros: x.actualMicros,
           }));
         return {
           id: r.id,
@@ -341,6 +341,7 @@ async function snapshot(includeParcels = true) {
           property: p.property,
           inquiry: inquirySignal(p, r.created_at),
           hasEmail: !!p.email,
+          hasPhone: !!p.phone,
           factId: f?.eventId ?? null,
           market: history.find((x) => x.action === "flow_sales")?.market,
           facts,
@@ -392,6 +393,72 @@ async function saveFacts(s: Seller, facts: Facts) {
     await c.query(
       "INSERT INTO port_lead_activity(id,inquiry_id,action,payload,created_at) VALUES($1,$2,'flow_facts',$3,clock_timestamp())",
       [id, s.id, encryptRecord({ facts }, "activity:" + id)],
+    );
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK");
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+// Serialize evidence with contact edits, paid reservations and other reviews.
+async function saveIdentity(
+  s: Seller,
+  data: ReturnType<typeof manualRecord> | ReturnType<typeof reviewRecord>,
+) {
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    const row = (
+      await c.query(
+        "SELECT management_payload FROM port_inquiries WHERE id=$1 AND role='landowner' AND lead_status NOT IN ('converted','archived','disqualified') FOR UPDATE",
+        [s.id],
+      )
+    ).rows[0];
+    const latest = (
+      await c.query(
+        "SELECT id FROM port_lead_activity WHERE inquiry_id=$1 AND action IN ('identity_record','identity_review','flow_facts','contact_updated','outreach_recorded','apify_lookup') ORDER BY created_at DESC,id LIMIT 1",
+        [s.id],
+      )
+    ).rows[0];
+    const expected = s.history.find((e) =>
+      [
+        "identity_record",
+        "identity_review",
+        "flow_facts",
+        "contact_updated",
+        "outreach_recorded",
+        "apify_lookup",
+      ].includes(e.action),
+    );
+    if (!row || latest?.id !== expected?.eventId)
+      throw new Hold("Seller evidence changed. Reload before reviewing.");
+    const m = management({ ...row, id: s.id });
+    if (m.contact?.doNotContact) throw new Hold("Suppressed seller");
+    // Do not leave a previously saved wrong party eligible for a draft.
+    if ("outcome" in data && wrongParty(m.contact, data)) {
+      const contact = {
+        ...m.contact,
+        verified: false,
+        [data.field]: "",
+        crossPhone: "",
+        crossEmail: "",
+      };
+      await c.query(
+        "UPDATE port_inquiries SET management_payload=$2,updated_at=now() WHERE id=$1",
+        [s.id, encryptRecord({ ...m, contact }, "management:" + s.id)],
+      );
+    }
+    const id = randomUUID();
+    await c.query(
+      "INSERT INTO port_lead_activity(id,inquiry_id,action,payload,created_at) VALUES($1,$2,$3,$4,clock_timestamp())",
+      [
+        id,
+        s.id,
+        "record" in data ? "identity_record" : "identity_review",
+        encryptRecord(data, "activity:" + id),
+      ],
     );
     await c.query("COMMIT");
   } catch (e) {
@@ -762,6 +829,25 @@ export async function pipeline(v: any): Promise<any> {
   const result = evaluate(b, s, buyer.id);
   const last = latest(s, "flow_draft", buyer.id),
     delivery = s.history.find((x) => x.action === "flow_send");
+  const research = researchView(s, identity(s.facts), { dnc, addresses });
+  const canResearch =
+    !!research &&
+    result.gate.pass &&
+    result.reviewed &&
+    !result.reject.length &&
+    result.needs.every(
+      (n) =>
+        sourcedRequest(s.facts) &&
+        n === "Confirm current seller interest and any quoted price",
+    );
+  const canLookup =
+    canResearch &&
+    !s.hasEmail &&
+    !s.hasPhone &&
+    !s.m.contact?.email &&
+    !s.m.contact?.phone &&
+    ["qualified", "matched"].includes(s.status) &&
+    !s.history.some((x) => x.action === "outreach_recorded");
   if (action === "detail")
     return {
       name: s.name,
@@ -777,14 +863,13 @@ export async function pipeline(v: any): Promise<any> {
       )?.outcome,
       billingReviewed: process.env.PORT_APIFY_BILLING_REVIEWED === "true",
       canEnrich:
-        process.env.PORT_APIFY_BILLING_REVIEWED === "true" &&
-        result.gate.pass &&
-        result.reviewed &&
-        !result.reject.length &&
-        !s.hasEmail &&
-        !s.m.contact?.email &&
-        !s.m.contact?.phone &&
-        !s.history.some((x) => x.action === "outreach_recorded"),
+        canLookup &&
+        !research?.hold &&
+        process.env.PORT_APIFY_BILLING_REVIEWED === "true",
+      canResearch,
+      resolution: research?.resolution,
+      researchHold: research?.hold,
+      attempts: research?.attempts,
       revision: fingerprint(s.facts),
       comparisonEnabled: process.env.PORT_ENABLE_FL_DISCOVERY === "true",
       result,
@@ -797,7 +882,7 @@ export async function pipeline(v: any): Promise<any> {
       draft: last?.envelope,
       terms: last?.terms,
       evidence: last?.evidence,
-      sources: enabled(),
+      sources: research?.sources ?? [],
       canSend: process.env.PORT_DS_SEND === "enabled",
     };
   if (action === "compare" || action === "importSales") {
@@ -965,6 +1050,18 @@ export async function pipeline(v: any): Promise<any> {
             ownerSource: get(f.ownerSource, 1000),
             ownerCrossSource: get(f.ownerCrossSource, 1000),
             ownerOn: f.ownerOn,
+            ...(f.mailing
+              ? {
+                  mailing: {
+                    firstName: get(f.mailing.firstName, 70),
+                    lastName: get(f.mailing.lastName, 70),
+                    street: get(f.mailing.street, 120),
+                    city: get(f.mailing.city, 70),
+                    state: get(f.mailing.state, 2).toUpperCase(),
+                    zip: get(f.mailing.zip, 10),
+                  },
+                }
+              : {}),
           }
         : {}),
       ...(f.offMarket === true
@@ -1004,46 +1101,36 @@ export async function pipeline(v: any): Promise<any> {
     await saveFacts(s, facts);
     return { ok: true };
   }
+  if (action === "identityRecord" || action === "identityReview") {
+    if (!research || v.revision !== result.revision || result.reject.length)
+      throw new Hold("Recheck parcel and ownership before recording evidence");
+    if (action === "identityRecord") {
+      if (!canResearch)
+        throw new Hold("Complete the buyer and parcel checks first");
+      await saveIdentity(s, manualRecord(research, v, { dnc, addresses }));
+    } else {
+      await saveIdentity(s, reviewRecord(research, v));
+    }
+    return { ok: true };
+  }
   if (action === "lookup") {
-    const owner = v.owner;
     if (
-      !owner ||
-      typeof owner.firstName !== "string" ||
-      typeof owner.lastName !== "string" ||
-      ![owner.firstName, owner.lastName].every((n) =>
-        clean(s.name)
-          .split(/[^\p{L}]+/u)
-          .includes(clean(n)),
-      )
-    )
-      throw new Hold("Check first and last names against the recorded owner");
-    if (
-      s.hasEmail ||
-      s.m.contact?.email ||
+      !research ||
+      !canLookup ||
       !s.facts.offMarket ||
-      !s.facts.owner ||
       !s.facts.source ||
-      result.reject.length ||
-      !result.reviewed ||
-      !result.gate.pass ||
       !result.reviewId ||
       v.revision !== result.revision ||
-      result.needs.some(
-        (n) =>
-          !(
-            sourcedRequest(s.facts) &&
-            n === "Confirm current seller interest and any quoted price"
-          ),
-      ) ||
-      s.history.some((x) => x.action === "outreach_recorded") ||
       v.authorized !== true
     )
       throw new Hold(
-        "Verify eligibility, source use and identity before lookup",
+        "Verify eligibility, recorded mailing address and permitted use before lookup",
       );
+    // The authenticated evidence revision, never a submitted search string,
+    // determines which person the service can query.
     return reserve(
       s.id,
-      v.owner,
+      research.anchor,
       v.source,
       async () => {
         const fresh = await snapshot();
@@ -1055,11 +1142,27 @@ export async function pipeline(v: any): Promise<any> {
           !activeBox ||
           !activeSeller ||
           activeSeller.hasEmail ||
+          activeSeller.hasPhone ||
+          activeSeller.history.some((x) => x.action === "outreach_recorded") ||
           activeSeller.m.contact?.email ||
           fingerprint(activeBox) !== fingerprint(b) ||
           fingerprint(activeSeller.facts) !== fingerprint(s.facts)
         )
           return false;
+        const plan = researchView(
+          activeSeller,
+          identity(activeSeller.facts),
+          fresh,
+        );
+        if (
+          !plan ||
+          plan.anchor.key !== research.anchor.key ||
+          plan.attempts !== v.attempts ||
+          !plan.sources.includes(v.source)
+        )
+          throw new Hold(
+            plan?.hold || "Reload and review the next approved source",
+          );
         const live = evaluate(activeBox, activeSeller, buyer.id);
         return (
           live.reviewed &&

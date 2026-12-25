@@ -114,6 +114,16 @@
       "server/deal-intelligence/price-stress.ts"
     ]
   },
+  "Owner identity and contact corroboration": {
+    "processes": [
+      8
+    ],
+    "check": "server/owner-identity.test.ts",
+    "files": [
+      "server/owner-identity.ts",
+      "server/identity-review.ts"
+    ]
+  },
   "Enrichment and reservations": {
     "processes": [
       8

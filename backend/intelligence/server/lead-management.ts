@@ -1,3 +1,4 @@
+import { wrongParty, type Verdict } from "./owner-identity.js";
 import {contactChecked} from "./evidence-policy.js";
 import { randomUUID } from "node:crypto";
 import { pool } from "../db/index.js";
@@ -105,7 +106,7 @@ export async function listLeadActivity(id:string) {
   throw new LeadInputError("Invalid lead ID");
 
  const result = await pool.query(
-  "SELECT id,action,payload,created_at FROM port_lead_activity WHERE inquiry_id=$1 AND action NOT IN ('apify_lookup','flow_facts','flow_sales','flow_send','flow_draft') ORDER BY created_at DESC LIMIT 100",
+  "SELECT id,action,payload,created_at FROM port_lead_activity WHERE inquiry_id=$1 AND action NOT IN ('identity_record','identity_review','apify_lookup','flow_facts','flow_sales','flow_send','flow_draft') ORDER BY created_at DESC LIMIT 100",
   [id]
  );
 
@@ -144,6 +145,11 @@ export async function updateSellerContact(input:unknown){
  const management=old.management_payload?decryptRecord(old.management_payload,"management:"+id) as object:{notes:""};
  if(!contact.doNotContact && (management as {contact?:{doNotContact?:boolean}}).contact?.doNotContact)
   throw new LeadInputError("Opt-out cannot be removed by editing contact information");
+ if(!contact.doNotContact){
+   const reports=await client.query("SELECT id,payload FROM port_lead_activity WHERE inquiry_id=$1 AND action='identity_review'",[id]);
+   if(reports.rows.some(r=>wrongParty(contact,decryptRecord(r.payload,"activity:"+r.id) as Verdict)))
+     throw new LeadInputError("Previously identified as the wrong party");
+ }
  await client.query("UPDATE port_inquiries SET management_payload=$2,updated_at=now() WHERE id=$1",[id,encryptRecord({...management,contact},"management:"+id)]);
  const activityId=randomUUID();
  await client.query("INSERT INTO port_lead_activity(id,inquiry_id,action,payload) VALUES($1,$2,$3,$4)",[activityId,id,"contact_updated",encryptRecord({contact},"activity:"+activityId)]);

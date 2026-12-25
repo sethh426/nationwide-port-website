@@ -45,6 +45,11 @@ export function scorecard(rows: Row[], now = Date.now()) {
     realized = 0,
     expenses = 0;
   const offered = new Set<string>();
+  const paidCases = new Set<string>();
+  const reviews = new Map<
+    string,
+    { seller: string; outcome: string; grade: string }
+  >();
   for (const { seller, time, action, data: d, source } of [...rows].sort(
     (a, b) => a.time - b.time,
   )) {
@@ -129,7 +134,24 @@ export function scorecard(rows: Row[], now = Date.now()) {
         realized += d.statementFee - d.actualCosts;
       }
     }
+    if (
+      action === "identity_review" &&
+      d.key &&
+      d.value &&
+      ["phone", "email"].includes(d.field) &&
+      reference(d.reference) &&
+      ["confirmed", "wrong"].includes(d.outcome)
+    ) {
+      const id = JSON.stringify([seller, d.key, d.field, d.value]);
+      const previous = reviews.get(id);
+      reviews.set(id, {
+        seller,
+        outcome: d.outcome,
+        grade: previous?.grade ?? d.grade,
+      });
+    }
     if (action === "apify_lookup") {
+      paidCases.add(seller);
       starts++;
       if (!Number.isSafeInteger(d.actualMicros) || d.actualMicros < 0)
         unknownRuns++;
@@ -164,7 +186,30 @@ export function scorecard(rows: Row[], now = Date.now()) {
   const accepted = [...submitted.values()].filter(
     (v) => v === "accepted",
   ).length;
+  const decisionsByChannel = [...reviews.values()];
+  const confirmedPaid = new Set(
+    decisionsByChannel
+      .filter((r) => r.outcome === "confirmed" && paidCases.has(r.seller))
+      .map((r) => r.seller),
+  );
+  const errorRate = (grade?: string) => {
+    const group = decisionsByChannel.filter((r) => !grade || r.grade === grade);
+    return rate(
+      group.filter((r) => r.outcome === "wrong").length,
+      group.length,
+    );
+  };
   return {
+    identity: {
+      wrong: errorRate(),
+      high: errorRate("High"),
+      moderate: errorRate("Moderate"),
+      confirmedPaid: confirmedPaid.size,
+      costMicros:
+        unknownRuns || !confirmedPaid.size
+          ? null
+          : charges / confirmedPaid.size,
+    },
     confirmedRequests: rate(
       matureRequests.filter((x) => x.confirmed).length,
       matureRequests.length,

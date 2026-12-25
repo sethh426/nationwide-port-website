@@ -1,3 +1,4 @@
+import { assessRows, type Anchor } from "./owner-identity.js";
 export const actors = {
   AnyWho: "memo23~anywho-scraper",
   TruePeopleSearch: "memo23~truepeoplesearch-people-search-scraper",
@@ -14,7 +15,11 @@ export type Owner = {
 };
 export function enabled() {
   const allowed = process.env.PORT_APIFY_APPROVED?.split(",") ?? [];
-  return (Object.keys(actors) as Source[]).filter((s) => allowed.includes(s));
+  // Name searches on ThatsThem mask the phone, email and house number.
+  // Never buy a result that cannot meet the minimum evidence standard.
+  return (Object.keys(actors) as Source[]).filter(
+    (s) => s !== "ThatsThem" && allowed.includes(s),
+  );
 }
 const id = (v: unknown) => {
   if (typeof v !== "string" || !/^\w{10,40}$/.test(v))
@@ -79,54 +84,48 @@ export async function start(s: Source, o: Owner) {
   );
   return id(r.data.id);
 }
-export function candidates(rows: unknown[]) {
-  const numbers = new Set<string>();
-  for (const row of rows.slice(0, 2)) {
-    if (!row || typeof row !== "object") continue;
-    const v = row as Record<string, unknown>;
-    for (const field of [
-      v.phones,
-      v.phoneNumbers,
-      v.phone,
-      v.phoneNumber,
-      v.mobilePhones,
-      v.landlines,
-    ]) {
-      for (const item of Array.isArray(field) ? field : [field]) {
-        const raw =
-          typeof item === "string"
-            ? item
-            : (item?.number ?? item?.phoneNumber ?? item?.phone);
-        if (typeof raw !== "string") continue;
-        const n = raw.replace(/[ ().-]/g, "").replace(/^\+?1(?=\d{10}$)/, "");
-        if (/^[2-9]\d{2}[2-9]\d{6}$/.test(n)) numbers.add(n);
-      }
-    }
-  }
-  return [...numbers].slice(0, 4);
-}
-export async function collect(run: string) {
+export async function collect(run: string, anchor?: Anchor) {
   const r = (await api("actor-runs/" + id(run))).data;
   if (r.id !== run) throw Error("Wrong run");
   if (!["SUCCEEDED", "FAILED", "ABORTED", "TIMED-OUT"].includes(r.status))
     return null;
-  const numbers =
-    r.status === "SUCCEEDED"
-      ? candidates(
-          await api(
-            "datasets/" +
-              id(r.defaultDatasetId) +
-              "/items?limit=2&clean=true&fields=phones,phoneNumbers,phone,phoneNumber,mobilePhones,landlines",
-          ),
-        )
-      : [];
+  // Never import a pooled list or persist the raw provider response. Jobs
+  // predating identity binding still reconcile their cost and delete storage.
+  let finding;
+  if (anchor && r.status === "SUCCEEDED") {
+    const fields = [
+      "type",
+      "name",
+      "fullName",
+      "currentAddress",
+      "deceased",
+      "isDeceased",
+      "contactsSource",
+      "phones",
+      "phoneNumbers",
+      "phone",
+      "phoneNumber",
+      "mobilePhones",
+      "landlines",
+      "primaryPhone",
+      "emails",
+      "email",
+    ];
+    const rows = await api(
+      "datasets/" +
+        id(r.defaultDatasetId) +
+        "/items?limit=3&clean=true&fields=" +
+        fields.join(","),
+    );
+    finding = assessRows(anchor, Array.isArray(rows) ? rows : []);
+  }
   const actualMicros =
     typeof r.usageTotalUsd === "number" &&
     r.usageTotalUsd >= 0 &&
     r.usageTotalUsd <= 1e6
       ? Math.ceil(r.usageTotalUsd * 1e6)
       : null;
-  return { numbers, status: String(r.status), actualMicros };
+  return { finding, status: String(r.status), actualMicros };
 }
 export async function purge(run: string) {
   const r = (await api("actor-runs/" + id(run))).data;

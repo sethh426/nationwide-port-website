@@ -116,6 +116,7 @@ export function parseBuyers(csv: string) {
 }
 export type Buyer = ReturnType<typeof parseBuyers>[number];
 export type Facts = Proof & {
+  mailing?: import("./owner-identity.js").Mailing;
   intent?: import("./opportunities.js").Intent;
   state: string;
   town: string;
