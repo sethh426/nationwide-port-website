@@ -1,0 +1,37 @@
+name: PORT live connection audit
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/port-live-connections.yml'
+      - 'scripts/port-live-connections.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: port-live-connection-audit
+  cancel-in-progress: false
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read-only production connection checks
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+        run: |
+          set -eu
+          test -n "$VPS_SSH_KEY" && test -n "$VPS_KNOWN_HOSTS" && test -n "$VPS_HOST" && test -n "$VPS_USER"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=10 -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" \
+            'sudo -n python3 -' < scripts/port-live-connections.py
