@@ -1,4 +1,5 @@
-import { normalize, contactChecked } from "./evidence-policy.js";
+import { sourceOrigin, type Anchor, type Finding } from "./owner-identity.js";
+import { normalize, contactChecked, today } from "./evidence-policy.js";
 import { randomUUID } from "node:crypto";
 import { pool } from "../db/index.js";
 import { decryptRecord, encryptRecord } from "./encryption.js";
@@ -19,11 +20,17 @@ type Job = {
   owner: Owner;
   run?: string;
   status: string;
-  numbers?: string[];
+  numbers?: string[]; // Legacy cleanup checkpoint only
+  anchor?: Anchor;
+  origin?: string | null;
+  finding?: Finding;
+  collected?: boolean;
+  on?: string;
   clean?: boolean;
 };
-export const utcMonth =
-  "date_trunc('month',now() at time zone 'UTC') at time zone 'UTC'";
+// Cover a full monthly billing cycle regardless of its renewal day or DST.
+// Use the database clock for both the preview and the locked reservation.
+const ledgerLimit = 20000;
 export function monthlyLimit() {
   const raw = process.env.PORT_APIFY_BUDGET_CENTS ?? "450";
   return /^\d{1,3}$/.test(raw) ? Math.min(450, Number(raw)) : 0;
@@ -32,22 +39,27 @@ export function ownerIdentity(o: Owner) {
   return [o.firstName, o.lastName, o.city, o.state].map(normalize).join("|");
 }
 export function budgetState(
-  jobs: Pick<Job, "status" | "actualMicros" | "clean">[],
+  jobs: (Pick<Job, "status" | "actualMicros" | "clean"> & {
+    inWindow?: boolean;
+  })[],
 ) {
-  const limitCents = monthlyLimit(),
-    reservedCents = 5 * jobs.length;
-  let missing = 0,
+  const limitCents = monthlyLimit();
+  let reservedCents = 0,
+    missing = 0,
     over = 0,
     open = 0,
     knownMicros = 0;
   for (const j of jobs) {
+    // Only the window totals age out. Unresolved jobs still stop new starts.
+    const current = j.inWindow !== false;
+    if (current) reservedCents += 5;
     if (!Number.isSafeInteger(j.actualMicros) || j.actualMicros! < 0) missing++;
     else {
-      knownMicros += j.actualMicros!;
+      if (current) knownMicros += j.actualMicros!;
       if (j.actualMicros! > 50000) over++;
     }
     if (
-      !j.clean ||
+      j.clean !== true ||
       !["SUCCEEDED", "FAILED", "ABORTED", "TIMED-OUT"].includes(j.status)
     )
       open++;
@@ -56,7 +68,7 @@ export function budgetState(
     process.env.PORT_APIFY_BILLING_REVIEWED !== "true"
       ? "Confirm the provider hard limit and approved Actor pricing before any run"
       : reservedCents + 5 > limitCents
-        ? "Monthly reservation limit reached"
+        ? "Rolling 31-day reservation limit reached"
         : missing || open || over
           ? "Reconcile pending, unknown or over-limit provider charges and cleanup first"
           : null;
@@ -73,13 +85,20 @@ export function budgetState(
 }
 async function ledger(db: Pick<import("pg").PoolClient, "query">) {
   const entries = await db.query(
-    "SELECT id,payload FROM port_lead_activity WHERE action='apify_lookup' AND created_at>=" +
-      utcMonth,
+    `SELECT id, payload, created_at >= now() - interval '744 hours' AS in_window
+       FROM port_lead_activity WHERE action='apify_lookup' LIMIT $1`,
+    [ledgerLimit + 1],
   );
+  // Status is encrypted. Never infer that unexamined older rows are settled.
+  if (entries.rows.length > ledgerLimit)
+    throw new Hold(
+      "Review the complete lookup history before starting new runs",
+    );
   return budgetState(
-    entries.rows.map(
-      (item) => decryptRecord(item.payload, "activity:" + item.id) as Job,
-    ),
+    entries.rows.map((item) => ({
+      ...(decryptRecord(item.payload, "activity:" + item.id) as Job),
+      inWindow: item.in_window,
+    })),
   );
 }
 export async function provider() {
@@ -103,7 +122,7 @@ export async function provider() {
 }
 export async function reserve(
   seller: string,
-  owner: Owner,
+  anchor: Anchor,
   source: Source,
   eligible: () => Promise<boolean>,
   context: { buyer: string; subject: string; reviewId: string },
@@ -115,10 +134,19 @@ export async function reserve(
     );
   if (!enabled().includes(source) || (await probe()) !== "Authenticated")
     throw new Hold("Check Apify access and source approval");
+  const owner = anchor.owner;
   inputFor(source, owner);
   const c = await pool.connect(),
     id = randomUUID();
-  const job: Job = { owner, source, status: "Reserved", ...context };
+  const job: Job = {
+    owner,
+    anchor,
+    source,
+    origin: sourceOrigin(source),
+    on: today(),
+    status: "Reserved",
+    ...context,
+  };
   try {
     await c.query("BEGIN");
     await c.query("SELECT pg_advisory_xact_lock(7721917)");
@@ -152,14 +180,26 @@ export async function reserve(
         "SELECT id,payload,inquiry_id FROM port_lead_activity WHERE action='apify_lookup' AND created_at>now()-interval '30 days'",
       )
     ).rows;
+    let attempts = 0;
     for (const r of recent) {
       const prev = decryptRecord(r.payload, "activity:" + r.id) as Job;
       if (
-        (r.inquiry_id === seller ||
-          ownerIdentity(prev.owner) === ownerIdentity(owner)) &&
-        (prev.source === source || !prev.clean || !!prev.numbers?.length)
+        r.inquiry_id !== seller &&
+        ownerIdentity(prev.owner) !== ownerIdentity(owner)
+      )
+        continue;
+      // A second source is only for the same anchored case. Do not share
+      // contacts or repeat searches across possibly duplicate seller records.
+      if (
+        r.inquiry_id !== seller ||
+        prev.anchor?.key !== anchor.key ||
+        prev.source === source ||
+        !prev.clean ||
+        prev.status !== "SUCCEEDED"
       )
         throw new Hold("Check existing research before another lookup");
+      if (++attempts >= 3)
+        throw new Hold("Three searches used. Review manually.");
     }
     await c.query(
       "INSERT INTO port_lead_activity(id,inquiry_id,action,payload) VALUES($1,$2,'apify_lookup',$3)",
@@ -198,10 +238,10 @@ export async function poll(id: string) {
   if (!r) throw new Hold("Missing lookup");
   const job = decryptRecord(r.payload, "activity:" + id) as Job;
   if (!job.run || job.clean) return { status: job.status };
-  if (!job.numbers) {
-    const result = await collect(job.run);
+  if (!job.collected && !job.numbers) {
+    const result = await collect(job.run, job.anchor);
     if (!result) return { status: "Running" };
-    Object.assign(job, result);
+    Object.assign(job, result, { collected: true });
     await save(id, job);
   }
   await purge(job.run);

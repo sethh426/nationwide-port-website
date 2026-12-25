@@ -251,6 +251,20 @@ it("pauses all starts on billing uncertainty, excessive charges or unresolved cl
       expect(budgetState([{ ...done, ...patch }]).availableStarts).toBe(0);
     }
     expect(budgetState(Array(90).fill(done)).availableStarts).toBe(0);
+    const old = { ...done, inWindow: false };
+    expect(budgetState([old, done])).toMatchObject({
+      reservedCents: 5,
+      knownMicros: 20000,
+      availableStarts: 89,
+    });
+    for (const patch of [
+      { actualMicros: null },
+      { actualMicros: 50001 },
+      { clean: false },
+      { status: "Unknown start" },
+    ]) {
+      expect(budgetState([{ ...old, ...patch }]).availableStarts).toBe(0);
+    }
   } finally {
     vi.unstubAllEnvs();
   }

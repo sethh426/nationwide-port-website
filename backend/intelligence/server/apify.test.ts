@@ -1,10 +1,21 @@
+import { assessRows } from "./owner-identity";
 import { test, expect, vi, afterEach } from "vitest";
-import { inputFor, probe, start, collect, purge, candidates } from "./apify";
+import { inputFor, probe, start, collect, purge } from "./apify";
 const owner = {
   firstName: "Test",
   lastName: "Example",
   city: "Miami",
   state: "FL",
+};
+const anchor = {
+  owner,
+  key: "test",
+  fullName: "test example",
+  address: "10 main st miami fl 33101",
+};
+const profile = {
+  name: "Test Example",
+  currentAddress: "10 Main St, Miami, FL 33101",
 };
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -16,12 +27,13 @@ test("no unapproved calls or masked phone matches", async () => {
   expect(await probe()).toBe("Token missing");
   await expect(start("AnyWho", owner)).rejects.toThrow();
   expect(
-    candidates([
+    assessRows(anchor, [
       {
+        ...profile,
         phones: ["***5550101", "2025550101", { number: "+1 202-555-0101" }],
         relatives: ["2025550102"],
       },
-    ]),
+    ]).phones,
   ).toEqual(["2025550101"]);
   expect(inputFor("TruePeopleSearch", owner)).toMatchObject({
     fillMissingContacts: false,
@@ -37,7 +49,7 @@ test("bounded launch, poll, retrieve and clean up only run storage", async () =>
       new Response(
         JSON.stringify(
           url.includes("/items?")
-            ? [{ phone: "2025550101" }]
+            ? [{ ...profile, phone: "2025550101" }]
             : {
                 data: {
                   id,
@@ -52,7 +64,7 @@ test("bounded launch, poll, retrieve and clean up only run storage", async () =>
   expect(await probe()).toBe("Authenticated");
   expect(await start("AnyWho", owner)).toBe(id);
   expect(stub.mock.calls[1][0]).toContain("maxTotalChargeUsd=0.05");
-  expect((await collect(id))?.numbers).toEqual(["2025550101"]);
+  expect((await collect(id, anchor))?.finding?.phones).toEqual(["2025550101"]);
   await purge(id);
   expect(stub.mock.calls.filter((x) => x[1].method === "DELETE")).toHaveLength(
     2,

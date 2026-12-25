@@ -187,6 +187,9 @@ export function Scorecard({ data: m }: { data: ReturnType<typeof scorecard> }) {
     ["Parcel research responses", m.research],
     ["Willing among explicit decisions", m.willingness],
     ["Requests confirmed by owner within 30 days", m.confirmedRequests],
+    ["Wrong party among reviewed contacts", m.identity.wrong],
+    ["Wrong party among reviewed High matches", m.identity.high],
+    ["Wrong party among reviewed Moderate matches", m.identity.moderate],
     ["Buyer acceptance per presentation pair", m.acceptance],
     ["Signed rights per approved parcel", m.contract],
     ["Closings per signed parcel", m.close],
@@ -225,6 +228,20 @@ export function Scorecard({ data: m }: { data: ReturnType<typeof scorecard> }) {
         Median negotiated discount · {m.negotiations} signed parcels
         <b>{percent(m.discount)}</b>
       </div>
+      <div className="strategy-row">
+        Lookup spend per directly confirmed seller record ·{" "}
+        {m.identity.confirmedPaid} confirmed
+        <b>
+          {m.identity.costMicros == null
+            ? "—"
+            : "$" + (m.identity.costMicros / 1e6).toFixed(4)}
+        </b>
+      </div>
+      <p>
+        Includes all known lookup charges and counts each researched seller
+        record once. Contact error rates use only documented outcomes.
+        Unreviewed matches remain unknown.
+      </p>
       <div className="strategy-row">
         Documented sourcing cost per qualified parcel
         <b>{cash(m.costPerQualified)}</b>

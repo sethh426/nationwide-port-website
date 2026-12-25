@@ -1,3 +1,4 @@
+import { IdentityReview } from "./IdentityReview";
 import {
   ListingCheck,
   Screening,
@@ -179,13 +180,13 @@ export function AcquisitionFlow({
     document.addEventListener("visibilitychange", hide);
     return () => document.removeEventListener("visibilitychange", hide);
   }, []);
-  async function open(row: Pair) {
+  async function open(row: Pair, keepResearch = false) {
     const d = await call("detail", {
       seller: row.seller,
       buyer: row.buyer,
       index: row.index,
     });
-    setDetail(d);
+    setDetail({ ...d, keepResearch });
     select(row);
     setRefresh((x) => x + 1);
   }
@@ -203,7 +204,10 @@ export function AcquisitionFlow({
         msg("Contact suppressed");
         return;
       }
-      await open(pair);
+      await open(
+        pair,
+        ["lookup", "poll", "identityRecord", "identityReview"].includes(action),
+      );
       msg(result.status || result.envelope || "Saved and rechecked");
     });
   }
@@ -221,7 +225,17 @@ export function AcquisitionFlow({
             seller: pair.seller,
             index: pair.index,
           });
-          setDetail((prev: any) => ({ ...prev, jobs: update.jobs }));
+          setDetail((prev: any) => ({
+            ...prev,
+            jobs: update.jobs,
+            resolution: update.resolution,
+            sources: update.sources,
+            attempts: update.attempts,
+            canEnrich:
+              update.canEnrich &&
+              prev.result.revision === update.result.revision,
+            researchHold: update.researchHold,
+          }));
         });
     }, 30000);
     return () => clearInterval(timer);
@@ -322,13 +336,14 @@ export function AcquisitionFlow({
               </button>
               {provider && (
                 <p>
-                  {provider.auth} · ${dollars(provider.reservedCents)} of $
-                  {dollars(provider.limitCents)}
-                  reserved ·{" "}
+                  {provider.auth} · Rolling 31 days · $
+                  {dollars(provider.reservedCents)} of $
+                  {dollars(provider.limitCents)} reserved · $
+                  {(provider.knownMicros / 1e6).toFixed(4)} reported
+                  <br />
                   {provider.sources.join(", ") || "No approved sources"}
                   <br />
-                  UTC month · ${(provider.knownMicros / 1e6).toFixed(4)}{" "}
-                  reported · {provider.missing} unknown charges ·{" "}
+                  All history · {provider.missing} unknown charges ·{" "}
                   {provider.open} unresolved runs · {provider.over} over limit
                   <br />
                   <strong>
@@ -590,6 +605,23 @@ export function AcquisitionFlow({
                       costs: cents(f.costs),
                       offMarket: !!f.offMarket,
                       owner: !!f.owner,
+                      mailing: [
+                        f.ownerFirst,
+                        f.ownerLast,
+                        f.mailStreet,
+                        f.mailCity,
+                        f.mailState,
+                        f.mailZip,
+                      ].some(Boolean)
+                        ? {
+                            firstName: f.ownerFirst,
+                            lastName: f.ownerLast,
+                            street: f.mailStreet,
+                            city: f.mailCity,
+                            state: f.mailState,
+                            zip: f.mailZip,
+                          }
+                        : undefined,
                     },
                   });
                 }}
@@ -616,9 +648,9 @@ export function AcquisitionFlow({
                       "Listing search or direct confirmation reference",
                     listingOn: "Off-market check date (7 days)",
                     ownerRecord: "Recorded owner name",
-                    ownerSource: "First ownership record",
+                    ownerSource: "County ownership and mailing record",
                     ownerCrossRecord: "Name on independent record",
-                    ownerCrossSource: "Second ownership record",
+                    ownerCrossSource: "Independent deed or title record",
                     ownerOn: "Ownership cross-check date (30 days)",
                   }}
                   defaults={{
@@ -630,6 +662,32 @@ export function AcquisitionFlow({
                   }}
                   required={["state", "apn", "acres", "source"]}
                 />
+                <details open={!!facts.mailing}>
+                  <summary>Individual owner · recorded mailing address</summary>
+                  <p>
+                    Use the mailing record, including any apartment number. Only
+                    the name, city and state go into a paid query. Leave blank
+                    for manual ownership review.
+                  </p>
+                  <Fields
+                    labels={{
+                      ownerFirst: "Owner first name",
+                      ownerLast: "Owner last name",
+                      mailStreet: "Mailing street and unit",
+                      mailCity: "Mailing city",
+                      mailState: "Mailing state code",
+                      mailZip: "Mailing ZIP",
+                    }}
+                    defaults={{
+                      ownerFirst: facts.mailing?.firstName,
+                      ownerLast: facts.mailing?.lastName,
+                      mailStreet: facts.mailing?.street,
+                      mailCity: facts.mailing?.city,
+                      mailState: facts.mailing?.state,
+                      mailZip: facts.mailing?.zip,
+                    }}
+                  />
+                </details>
                 <ListingCheck
                   status={facts.listingStatus}
                   cross={facts.listingCrossSource}
@@ -715,9 +773,9 @@ export function AcquisitionFlow({
                 <button>Record qualification</button>
               </form>
             </details>
-            <details>
+            <details open={d.keepResearch}>
               <summary>2 · Contact research</summary>
-              {!d.canEnrich && (
+              {!d.canEnrich && !d.researchHold && d.billingReviewed && (
                 <p>
                   Paid research is held while evidence is incomplete, a contact
                   already exists or outreach was recorded.
@@ -748,64 +806,65 @@ export function AcquisitionFlow({
                   <button>Record expense</button>
                 </form>
               </details>
+              <IdentityReview
+                resolution={d.resolution}
+                execute={execute}
+                revision={d.result.revision}
+                canResearch={d.canResearch}
+              />
               {d.jobs.map((j: any) => (
                 <article key={j.id}>
-                  {j.source} · {j.status} ·{" "}
-                  {j.numbers
-                    .map((n: string) => "••• " + n.slice(-4))
-                    .join(", ")}
+                  {j.source} · {j.status} · {j.date?.slice(0, 10)} ·{" "}
+                  {j.actualMicros == null
+                    ? "Cost pending"
+                    : "$" + (j.actualMicros / 1e6).toFixed(5)}
                   {!j.clean && (
                     <button onClick={() => execute("poll", { id: j.id })}>
                       Check results and clean up
                     </button>
                   )}
-                  {j.numbers.length > 0 && (
-                    <details>
-                      <summary>Review unverified candidates</summary>
-                      {j.numbers.join(", ")}
-                    </details>
-                  )}
                 </article>
               ))}
-              <form
-                onSubmit={(e) => {
-                  const { authorized, source, ...owner } = form(e);
-                  execute("lookup", {
-                    owner,
-                    source,
-                    revision: d.result.revision,
-                    authorized: !!authorized,
-                  });
-                }}
-              >
-                <Fields
-                  labels={{
-                    firstName: "First name",
-                    lastName: "Last name",
-                    city: "Mailing city",
-                    state: "Mailing state",
+              {d.researchHold && <p>{d.researchHold}</p>}
+              {!d.billingReviewed && (
+                <p>Paid lookups paused pending billing review.</p>
+              )}
+              {d.canEnrich && !d.sources.length && (
+                <p>No additional approved source.</p>
+              )}
+              {d.canEnrich && d.sources.length > 0 && (
+                <form
+                  key={d.attempts}
+                  onSubmit={(e) => {
+                    const { authorized, source } = form(e);
+                    execute("lookup", {
+                      source,
+                      attempts: d.attempts,
+                      revision: d.result.revision,
+                      authorized: !!authorized,
+                    });
                   }}
-                  required={["firstName", "lastName", "city", "state"]}
-                />
-                <select name="source">
-                  {d.sources.map((x: string) => (
-                    <option key={x}>{x}</option>
-                  ))}
-                </select>
-                <label>
-                  <input required name="authorized" type="checkbox" /> Verified
-                  owner identity and permitted commercial use
-                </label>
-                {!d.billingReviewed && (
-                  <p>
-                    Paid lookups paused. Confirm the account limit and Actor
-                    pricing.
-                  </p>
-                )}
-                <button disabled={!d.sources.length || !d.canEnrich}>
-                  Run lookup · reserve $0.05
-                </button>
-              </form>
+                >
+                  <label>
+                    {d.attempts === 0
+                      ? "First source"
+                      : d.attempts === 1
+                        ? "Cross-check with another source"
+                        : "Third source for conflicting records"}
+                    <select name="source" required>
+                      {d.sources.map((x: string) => (
+                        <option key={x}>{x}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <input required name="authorized" type="checkbox" /> I
+                    checked the owner, permitted use and pricing for this single
+                    search
+                  </label>
+                  <button>Run one lookup · reserve $0.05</button>
+                </form>
+              )}
               <form
                 onSubmit={(e) => {
                   const f = form(e);
