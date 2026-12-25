@@ -13,3 +13,11 @@ describe("land valuation",()=>{
  it("rejects future sales",()=>expect(valueLand(subject,[...sales.slice(0,4),{...sales[4],soldAt:"2027-01-01"}]).range).toBeNull());
  it("rejects insecure provenance",()=>expect(valueLand(subject,[...sales.slice(0,4),{...sales[4],sourceUrl:"http://example.invalid"}]).range).toBeNull());
 });
+it("rejects impossible dates, duplicate parcel aliases and pending prices",()=>{
+ for(const extra of [{soldAt:"2026-02-30"},{parcelId:" PARCEL-0 "},{saleType:"pending" as const,priceCents:999999999}])
+ expect(valueLand(subject,[...sales.slice(0,4),{...sales[4],...extra}]).range).toBeNull();
+});
+it("does not move the lower quartile based on one exceptionally high sale",()=>{
+ const prices=sales.map((row,i)=>({...row,distanceMiles:.5,soldAt:"2026-0"+(i+4)+"-01",priceCents:i===4?99999999:1000000}));
+ expect(valueLand({...subject,basis:"similar_lot"},prices).range?.lowCents).toBe(1000000);
+});

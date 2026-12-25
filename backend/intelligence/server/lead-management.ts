@@ -1,3 +1,4 @@
+import {contactChecked} from "./evidence-policy.js";
 import { randomUUID } from "node:crypto";
 import { pool } from "../db/index.js";
 import { encryptRecord, decryptRecord } from "./encryption.js";
@@ -104,7 +105,7 @@ export async function listLeadActivity(id:string) {
   throw new LeadInputError("Invalid lead ID");
 
  const result = await pool.query(
-  "SELECT id,action,payload,created_at FROM port_lead_activity WHERE inquiry_id=$1 ORDER BY created_at DESC LIMIT 100",
+  "SELECT id,action,payload,created_at FROM port_lead_activity WHERE inquiry_id=$1 AND action NOT IN ('apify_lookup','flow_facts','flow_sales','flow_send','flow_draft') ORDER BY created_at DESC LIMIT 100",
   [id]
  );
 
@@ -123,7 +124,14 @@ export function validateSellerContact(input:unknown){
  if(typeof v.phone!=="string"||v.phone.length>32||typeof v.email!=="string"||v.email.length>254||typeof v.source!=="string"||v.source.length>1000||typeof v.verified!=="boolean"||typeof v.doNotContact!=="boolean")throw new LeadInputError("Invalid contact");
  const phone=v.phone.replace(/[ ()-]/g,""),email=v.email.trim(),source=v.source.trim();
  if(phone&&!/^\+?\d{7,15}$/.test(phone)||email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||v.verified&&(!source||(!phone&&!email)))throw new LeadInputError("Invalid contact evidence");
- return {id:v.id,phone,email,source,verified:v.verified,doNotContact:v.doNotContact};
+ const contact={id:v.id,phone,email,source,verified:v.verified,doNotContact:v.doNotContact};
+ if(!v.verified||v.doNotContact)return contact;
+ const proof={...contact,crossSource:typeof v.crossSource==="string"?v.crossSource.trim():"",
+   verifiedOn:typeof v.verifiedOn==="string"?v.verifiedOn:"",
+   crossPhone:phone&&typeof v.crossPhone==="string"?v.crossPhone:"",
+   crossEmail:email&&typeof v.crossEmail==="string"?v.crossEmail:""};
+ if(!contactChecked(proof))throw new LeadInputError("Independently corroborate each contact channel");
+ return proof;
 }
 export async function updateSellerContact(input:unknown){
  const {id,...contact}=validateSellerContact(input);
@@ -134,6 +142,8 @@ export async function updateSellerContact(input:unknown){
  if(!old){await client.query("ROLLBACK");return null;}
  if(old.lead_status==="converted")throw new LeadInputError("Converted lead locked");
  const management=old.management_payload?decryptRecord(old.management_payload,"management:"+id) as object:{notes:""};
+ if(!contact.doNotContact && (management as {contact?:{doNotContact?:boolean}}).contact?.doNotContact)
+  throw new LeadInputError("Opt-out cannot be removed by editing contact information");
  await client.query("UPDATE port_inquiries SET management_payload=$2,updated_at=now() WHERE id=$1",[id,encryptRecord({...management,contact},"management:"+id)]);
  const activityId=randomUUID();
  await client.query("INSERT INTO port_lead_activity(id,inquiry_id,action,payload) VALUES($1,$2,$3,$4)",[activityId,id,"contact_updated",encryptRecord({contact},"activity:"+activityId)]);

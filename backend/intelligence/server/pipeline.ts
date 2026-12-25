@@ -1,0 +1,1411 @@
+import { overlayListings, recordListing } from "./parcel-store.js";
+import {
+  canValue,
+  strategy,
+  evidenceRevision,
+  policyVersion,
+  sourcedRequest,
+  offerCurrent,
+  identity,
+  importSales,
+  demandReady,
+} from "./strategy.js";
+
+import {
+  signalCounts,
+  inquirySignal,
+  recordIntent,
+  willing,
+  opportunity,
+  currentSales,
+  compareSales,
+} from "./opportunities.js";
+import { demandCard, reviewDemand } from "./buyer-review.js";
+import {
+  contactChecked,
+  ownerChecked,
+  listingChecked,
+  reference,
+  recent,
+} from "./evidence-policy.js";
+import { assessParcel, parcelFacts, parcelQueue } from "./prospects.js";
+import { saveSearchPage } from "./discovery-batch.js";
+import { floridaBounds, searchable } from "./florida-search.js";
+import { randomUUID } from "node:crypto";
+import { pool } from "../db/index.js";
+import { decryptRecord, encryptRecord } from "./encryption.js";
+import { Hold, provider, poll, reserve } from "./lookup.js";
+import {
+  columns,
+  parseBuyers,
+  match,
+  type Facts,
+  type Buyer,
+} from "./matching.js";
+import {
+  deliveryStatus,
+  draft,
+  verifyDraft,
+  send,
+  fingerprint,
+  type Terms,
+} from "./dispatch.js";
+import { validateDeal, calculateSpread, saveDeal } from "./deal-engine.js";
+import { updateLead, updateSellerContact } from "./lead-management.js";
+import { enabled } from "./apify.js";
+import { createSellerProspect } from "./parcel-candidates.js";
+
+const read = (r: any) => decryptRecord(r.payload, "inquiry:" + r.id) as any;
+const management = (r: any) =>
+  r.management_payload
+    ? (decryptRecord(r.management_payload, "management:" + r.id) as any)
+    : {};
+const clean = (s: any) =>
+  String(s ?? "")
+    .trim()
+    .toLowerCase();
+function phone(s: any) {
+  return String(s ?? "")
+    .replace(/\D/g, "")
+    .replace(/^1(?=\d{10}$)/, "");
+}
+const key = (b: any) => clean(b.email) || clean(b.name) + "|" + phone(b.phone);
+const active = (r: any) =>
+  !["archived", "disqualified", "converted"].includes(r.lead_status);
+const get = (v: any, n = 150) => {
+  if (typeof v !== "string" || !v.trim() || v.length > n)
+    throw new Hold("Complete required fields");
+  return v.trim();
+};
+async function event(seller: string, action: string, data: object) {
+  const id = randomUUID();
+  await pool.query(
+    "INSERT INTO port_lead_activity(id,inquiry_id,action,payload) VALUES($1,$2,$3,$4)",
+    [id, seller, action, encryptRecord(data, "activity:" + id)],
+  );
+  return id;
+}
+async function importList(csv: string, commit: boolean) {
+  const buyers = parseBuyers(csv),
+    c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    await c.query("SELECT pg_advisory_xact_lock(7721901)");
+    const old = (
+      await c.query(
+        "SELECT id,payload,management_payload,lead_status FROM port_inquiries WHERE role='builder' FOR UPDATE",
+      )
+    ).rows;
+    const saved = old.map((r) => ({ r, p: read(r), m: management(r) }));
+    const ids: string[] = [],
+      issues: string[] = [];
+    let added = 0;
+    const groups = new Map<string, Buyer[]>();
+    for (const b of buyers) {
+      const k = key(b);
+      const group = groups.get(k) ?? [];
+      if (
+        group.some(
+          (x) =>
+            clean(x.name) !== clean(b.name) ||
+            x.doNotContact !== b.doNotContact,
+        )
+      )
+        throw new Hold("Resolve conflicting buyer identities or opt-outs");
+      if (!group.some((x) => fingerprint(x) === fingerprint(b))) group.push(b);
+      groups.set(k, group);
+    }
+    for (const [k, boxes] of groups) {
+      const b = boxes[0];
+      const existing = saved.find(
+        ({ p }) =>
+          key(p.buyer ?? p) === k ||
+          (clean(p.name) === clean(b.name) && p.buyer?.state === b.state) ||
+          (b.phone && phone(p.buyer?.phone) === phone(b.phone)),
+      );
+      if (existing) {
+        if (
+          b.doNotContact &&
+          key(existing.p.buyer ?? existing.p) === k &&
+          clean(existing.p.name) === clean(b.name)
+        ) {
+          if (commit) {
+            const m = {
+              ...existing.m,
+              contact: { ...existing.m.contact, doNotContact: true },
+            };
+            await c.query(
+              "UPDATE port_inquiries SET management_payload=$2,updated_at=now() WHERE id=$1",
+              [existing.r.id, encryptRecord(m, "management:" + existing.r.id)],
+            );
+            const eventId = randomUUID();
+            await c.query(
+              "INSERT INTO port_lead_activity(id,inquiry_id,action,payload) VALUES($1,$2,'contact_updated',$3)",
+              [
+                eventId,
+                existing.r.id,
+                encryptRecord({ contact: m.contact }, "activity:" + eventId),
+              ],
+            );
+          }
+          issues.push(b.name + " · opt-out on existing record");
+          continue;
+        }
+        if (
+          !active(existing.r) ||
+          existing.m.contact?.doNotContact ||
+          existing.p.buyer?.doNotContact ||
+          b.doNotContact ||
+          !existing.p.buyer ||
+          key(existing.p.buyer) !== k ||
+          fingerprint(existing.p.boxes ?? [existing.p.buyer]) !==
+            fingerprint(boxes)
+        ) {
+          issues.push(
+            b.name + " · existing or suppressed record, review manually",
+          );
+          continue;
+        }
+        ids.push(existing.r.id);
+        continue;
+      }
+      if (b.doNotContact) {
+        issues.push(b.name + " · opted out");
+      }
+      const id = randomUUID(),
+        p = {
+          name: b.name,
+          email: b.email,
+          property: [b.town, b.state].filter(Boolean).join(", "),
+          details: b.notes,
+          origin: "buyer_research",
+          buyer: b,
+          boxes,
+        };
+      if (commit)
+        await c.query(
+          "INSERT INTO port_inquiries(id,role,payload) VALUES($1,'builder',$2)",
+          [id, encryptRecord(p, "inquiry:" + id)],
+        );
+      if (!b.doNotContact) ids.push(id);
+      added++;
+    }
+    await c.query("COMMIT");
+    return {
+      rows: buyers.length,
+      added,
+      issues,
+      ids: commit ? ids : [],
+      names: [...groups.values()].map(
+        (g) => g[0].name + " · " + g.length + " criteria",
+      ),
+    };
+  } catch (e) {
+    await c.query("ROLLBACK");
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+async function snapshot(includeParcels = true) {
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const rows = (
+      await c.query(
+        "SELECT id,role,payload,created_at,management_payload,lead_status,follow_up_date::text AS follow_up FROM port_inquiries ORDER BY updated_at DESC LIMIT 5001",
+      )
+    ).rows;
+    const logs = (
+      await c.query(
+        "SELECT id,inquiry_id,action,payload,created_at FROM port_lead_activity WHERE action IN ('contact_updated','outreach_recorded','flow_review','flow_facts','flow_sales','buyer_decision','flow_draft','flow_send','apify_lookup') ORDER BY created_at DESC,id LIMIT 20001",
+      )
+    ).rows;
+    const parcels = includeParcels
+      ? (
+          await c.query(
+            "SELECT id,jurisdiction_id,assessment_id,state,status,evidence FROM port_parcel_candidates LIMIT 5001",
+          )
+        ).rows
+      : [];
+    if (parcels.length) await overlayListings(c, parcels);
+    if (rows.length > 5000 || logs.length > 20000 || parcels.length > 5000)
+      throw new Hold("Capacity reached · no partial matching");
+    await c.query("COMMIT");
+    const byId = new Map(parcels.map((r) => [r.id, r]));
+    const events = new Map<string, any[]>(),
+      blocked = new Set<string>(),
+      dnc = new Set<string>(),
+      addresses = new Set<string>();
+    for (const r of logs) {
+      const a = decryptRecord(r.payload, "activity:" + r.id) as any;
+      if (a.contact?.doNotContact || a.outcome === "opted_out")
+        blocked.add(r.inquiry_id);
+      const list = events.get(r.inquiry_id) ?? [];
+      list.push({ ...a, action: r.action, eventId: r.id, at: r.created_at });
+      events.set(r.inquiry_id, list);
+    }
+    const people = rows.map((r) => ({
+      r,
+      m: management(r),
+      p: read(r),
+      history: events.get(r.id) ?? [],
+    }));
+    for (const { r, m, p, history } of people) {
+      if (m.contact?.doNotContact || p.buyer?.doNotContact) blocked.add(r.id);
+      if (blocked.has(r.id)) {
+        for (const con of [
+          p,
+          p.buyer,
+          m.contact,
+          ...history.map((x) => x.contact),
+        ]) {
+          if (con?.phone) dnc.add(phone(con.phone));
+          if (con?.email) addresses.add(clean(con.email));
+        }
+      }
+    }
+    const ok = people.filter(
+      ({ r, m, p }) =>
+        active(r) &&
+        !blocked.has(r.id) &&
+        ![m.contact, p, p.buyer].some(
+          (x) =>
+            x && (dnc.has(phone(x.phone)) || addresses.has(clean(x.email))),
+        ),
+    );
+    const buyers = ok
+      .filter((x) => x.r.role === "builder" && x.p.buyer)
+      .map((x) => ({
+        id: x.r.id,
+        name: x.p.name,
+        boxes: (x.p.boxes ?? [x.p.buyer]) as Buyer[],
+      }));
+    const sellers = ok
+      .filter((x) => x.r.role === "landowner")
+      .map(({ r, p, m, history }) => {
+        const parcel = byId.get(p.parcelCandidateId);
+        const f = history.find((x) => x.action === "flow_facts");
+        const facts: Facts =
+          f?.facts ??
+          (parcel
+            ? {
+                ...parcelFacts(parcel),
+                ...(p.listingCheck
+                  ? {
+                      source: p.listingCheck.source,
+                      checked: p.listingCheck.checked,
+                      listingSource: p.listingCheck.source,
+                      listingOn: p.listingCheck.listingOn,
+                      listingStatus: p.listingCheck.listingStatus,
+                      listingCrossSource: p.listingCheck.listingCrossSource,
+                      offMarket: true,
+                    }
+                  : {}),
+              }
+            : {
+                state: "",
+                town: "",
+                zip: "",
+                section: "",
+                apn: "",
+                acres: null,
+                source: "",
+                checked: "",
+                owner: false,
+                offMarket: false,
+              });
+        if (parcel?.state === "FL") facts.flCounty = parcel.jurisdiction_id;
+        else if (parcel) facts.county = parcel.jurisdiction_id;
+        const invalid =
+          p.parcelCandidateId &&
+          (!parcel ||
+            parcel.evidence.listedAt ||
+            ["archived", "rejected"].includes(parcel.status) ||
+            parcel.state !== facts.state ||
+            parcel.assessment_id !== facts.apn);
+        const jobs = history
+          .filter((x) => x.action === "apify_lookup")
+          .map((x) => ({
+            id: x.eventId,
+            source: x.source,
+            status: x.status,
+            clean: x.clean,
+            numbers: (x.numbers ?? []).filter(
+              (n: string) => !dnc.has(n),
+            ) as string[],
+          }));
+        return {
+          id: r.id,
+          name: p.name,
+          property: p.property,
+          inquiry: inquirySignal(p, r.created_at),
+          hasEmail: !!p.email,
+          factId: f?.eventId ?? null,
+          market: history.find((x) => x.action === "flow_sales")?.market,
+          facts,
+          m,
+          history,
+          jobs,
+          invalid,
+          status: r.lead_status,
+          followUp: r.follow_up ?? null,
+          parcelId: p.parcelCandidateId,
+        };
+      })
+      .filter((s) => !s.invalid);
+    const linked = new Set(people.map((x) => x.p.parcelCandidateId));
+    return {
+      buyers,
+      sellers,
+      parcels: parcels.filter(
+        (p) =>
+          !linked.has(p.id) && !["archived", "rejected"].includes(p.status),
+      ),
+      dnc,
+      addresses,
+    };
+  } catch (e) {
+    await c.query("ROLLBACK");
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+type Seller = Awaited<ReturnType<typeof snapshot>>["sellers"][number];
+// Serialize competing submissions so a stale browser cannot overwrite a refusal.
+async function saveFacts(s: Seller, facts: Facts) {
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    const record = await c.query(
+      "SELECT id FROM port_inquiries WHERE role='landowner' AND id=$1 AND lead_status NOT IN ('archived','disqualified','converted') FOR UPDATE",
+      [s.id],
+    );
+    const last = await c.query(
+      "SELECT id FROM port_lead_activity WHERE inquiry_id=$1 AND action='flow_facts' ORDER BY created_at DESC,id LIMIT 1",
+      [s.id],
+    );
+    if (!record.rowCount || (last.rows[0]?.id ?? null) !== s.factId)
+      throw new Hold("Seller changed. Reload before saving facts.");
+    const id = randomUUID();
+    await c.query(
+      "INSERT INTO port_lead_activity(id,inquiry_id,action,payload,created_at) VALUES($1,$2,'flow_facts',$3,clock_timestamp())",
+      [id, s.id, encryptRecord({ facts }, "activity:" + id)],
+    );
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK");
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+function evaluate(b: Buyer, s: Seller, buyer: string) {
+  const deal = s.m.deals?.find((x: any) => x.buyerId === buyer);
+  const locked = s.m.deals?.some(
+    (d: any) =>
+      d.buyerId !== buyer &&
+      [
+        "closed",
+        "under_contract",
+        "title_review",
+        "closing_scheduled",
+      ].includes(d.stage),
+  );
+  const consistent =
+    !deal ||
+    ((deal.sellerPrice == null || deal.sellerPrice === s.facts.ask) &&
+      (deal.costs == null || deal.costs === s.facts.costs));
+  const result = match(b, s.facts, consistent ? deal : undefined);
+  if (
+    !consistent &&
+    [
+      "cancelled",
+      "closed",
+      "under_contract",
+      "title_review",
+      "closing_scheduled",
+    ].includes(deal.stage)
+  )
+    result.reject.push("Transaction already " + deal.stage);
+  if (locked)
+    result.reject.push("Another buyer already controls this opportunity");
+  if (s.facts.intent?.position === "declined")
+    result.reject.push("Seller declined");
+  else if (!willing(s.facts))
+    result.needs.push("Confirm current seller interest and any quoted price");
+  if (
+    s.inquiry &&
+    ["Listed", "Under contract"].includes(s.inquiry.listed) &&
+    (!listingChecked(s.facts) || s.facts.listingOn! <= s.inquiry.date)
+  )
+    result.reject.push(
+      "Reported listed or under contract · recheck after inquiry date",
+    );
+  if (!consistent)
+    result.needs.push("Reconcile price and costs with the current record");
+  if (!listingChecked(s.facts))
+    result.needs.push("Refresh listing evidence within 7 days");
+  if (!ownerChecked(s.facts, s.name))
+    result.needs.push("Cross-check current owner against two records");
+
+  const revision = evidenceRevision(b, s);
+  const lastDecision = s.history.find(
+    (x) =>
+      x.action === "buyer_decision" &&
+      x.buyer === buyer &&
+      x.revision === revision,
+  );
+  if (lastDecision?.outcome === "declined")
+    result.reject.push("Buyer declined this parcel");
+  const activeOffer =
+    deal?.revision === revision &&
+    offerCurrent(deal) &&
+    lastDecision?.outcome === "accepted" &&
+    lastDecision.eventId === deal.decisionId &&
+    recent(lastDecision.on, 30);
+  const gate = strategy(b, s, activeOffer ? deal.buyerOffer : undefined);
+  if (!gate.pass) result.needs.push(gate.reason);
+  const review = s.history.find(
+    (x) =>
+      x.action === "flow_review" &&
+      x.buyer === buyer &&
+      x.signature === revision,
+  );
+  const reviewed = !!review && gate.pass && recent(review.permissionOn, 7);
+  if (!reviewed) result.needs.push("Record buyer-specific diligence");
+  if (reviewed)
+    result.needs = result.needs.filter(
+      (x) => x !== "Review additional buyer notes",
+    );
+  if (!["qualified", "matched", "negotiating"].includes(s.status))
+    result.needs.push("Qualify seller in Pipeline");
+  if (reviewed)
+    result.reasons.push("Buyer restrictions and parcel diligence reviewed");
+  if (s.facts.apn) result.reasons.push("Parcel " + s.facts.apn);
+  result.status = result.reject.length
+    ? "Excluded"
+    : result.needs.length
+      ? "Review"
+      : "Matched";
+  return {
+    ...result,
+    deal,
+    reviewed,
+    revision,
+    activeOffer,
+    gate,
+    reviewId: review?.eventId,
+    opportunity: opportunity(
+      s,
+      result.status === "Matched" && reviewed,
+      activeOffer ? deal : undefined,
+    ),
+  };
+}
+const latest = (s: Seller, type: string, buyer: string) =>
+  s.history.find((x) => x.action === type && x.buyer === buyer);
+function termsFor(s: Seller, b: Buyer, buyer: string, v: any): Terms {
+  const { status, deal, reviewed, revision, reviewId, activeOffer } = evaluate(
+    b,
+    s,
+    buyer,
+  );
+  const contact = s.m.contact;
+  if (
+    status !== "Matched" ||
+    !reviewed ||
+    deal?.stage !== "contract_review" ||
+    deal.policy !== policyVersion ||
+    deal.revision !== revision ||
+    deal.reviewId !== reviewId ||
+    !activeOffer ||
+    s.history.find(
+      (x) =>
+        x.action === "buyer_decision" &&
+        x.buyer === buyer &&
+        x.revision === revision,
+    )?.outcome !== "accepted" ||
+    !offerCurrent(deal) ||
+    !strategy(b, s, deal.buyerOffer).pass ||
+    !willing(s.facts) ||
+    !deal.buyerOffer ||
+    !deal.sellerPrice ||
+    deal.costs == null ||
+    !(calculateSpread(deal)! > 0) ||
+    !deal.evidence ||
+    !deal.titleCompany ||
+    !deal.closingDate ||
+    deal.closingDate <= new Date().toISOString().slice(0, 10)
+  )
+    throw new Hold(
+      "Verify offer, positive net, title company, future closing and contract review stage",
+    );
+  if (
+    !contactChecked(contact) ||
+    !contact.source ||
+    !contact.email ||
+    !s.facts.owner ||
+    !s.facts.offMarket
+  )
+    throw new Hold("Verify seller, recipient and off-market evidence");
+  if (
+    v.confirmed !== true ||
+    !/^\d{1,8}(\.\d{1,2})?$/.test(v.deposit) ||
+    !/^\d{1,3}$/.test(v.inspection) ||
+    Number(v.inspection) < 1 ||
+    Math.round(Number(v.deposit) * 100) + deal.upfront > deal.funds ||
+    v.assignmentApproved !== true
+  )
+    throw new Hold("Confirm evidence, deposit and diligence period");
+  return {
+    state: s.facts.state,
+    name: get(s.name),
+    email: get(contact.email, 254),
+    parcel: s.facts.apn,
+    property: get(s.property, 300),
+    price: (deal.sellerPrice / 100).toFixed(2),
+    title: deal.titleCompany,
+    closing: deal.closingDate,
+    deposit: v.deposit,
+    inspection: v.inspection,
+    assignment: get(v.assignment, 500),
+  };
+}
+export async function pipeline(v: any): Promise<any> {
+  if (!v || typeof v.action !== "string") throw new Hold("Invalid action");
+  const action = v.action;
+  if (action === "provider") return provider();
+  if (action === "poll") return poll(get(v.id));
+  if (["preview", "import"].includes(action))
+    return importList(v.csv, action === "import");
+  const { buyers, sellers, parcels, dnc, addresses } = await snapshot(
+    action !== "bounds" && action !== "discover",
+  );
+  if (action === "reviewDemand") {
+    if (!buyers.some((b) => b.id === v.buyer))
+      throw new Hold("Buyer unavailable");
+    return reviewDemand(v);
+  }
+  if (action === "bounds" || action === "discover") {
+    const box = buyers.find((b) => b.id === v.buyer)?.boxes[v.index];
+    if (
+      v.searchConsent !== true ||
+      !box ||
+      v.revision !== fingerprint(box) ||
+      process.env.PORT_ENABLE_FL_DISCOVERY !== "true" ||
+      !Number.isInteger(v.index) ||
+      !searchable(box)
+    )
+      throw new Hold("Florida search unavailable for these criteria");
+    return action === "bounds"
+      ? floridaBounds(box)
+      : saveSearchPage(box, v.cursor);
+  }
+  if (action === "board" || action === "parcels") {
+    if (
+      !Array.isArray(v.ids) ||
+      v.ids.some((id: unknown) => typeof id !== "string")
+    )
+      throw new Hold("Select a list");
+    const selected = buyers.filter(
+      (b) => v.all === true || v.ids.includes(b.id),
+    );
+    const confirmations = selected.flatMap((b) =>
+      b.boxes.map((box, index) => demandCard(box, b.id, index)),
+    );
+    if (action === "parcels") {
+      const queue = parcelQueue(parcels, selected, v.filter, v.page, v.query);
+      const markets = selected.flatMap((b) =>
+        b.boxes.flatMap((box, index) =>
+          searchable(box)
+            ? [
+                {
+                  buyer: b.id,
+                  revision: fingerprint(box),
+                  index,
+                  name: b.name,
+                  zip: box.zip,
+                  county: box.flCounty,
+                  min: box.minAcres,
+                  max: box.maxAcres,
+                  section: box.section,
+                  exclude: box.excludedSections,
+                  town: box.town,
+                },
+              ]
+            : [],
+        ),
+      );
+      return {
+        ...queue,
+        markets,
+        enabled: process.env.PORT_ENABLE_FL_DISCOVERY === "true",
+      };
+    }
+    const discounted = new Set<string>();
+    const matches: any[] = [],
+      counts = { Priority: 0, Matched: 0, Review: 0, Excluded: 0 };
+    if (
+      selected.reduce((n, b) => n + b.boxes.length, 0) * sellers.length >
+      50000
+    )
+      return {
+        columns,
+        confirmations,
+        buyers: buyers.map(({ id, name }) => ({ id, name })),
+        counts,
+        total: 0,
+        matches: [],
+        sellerCount: sellers.length,
+        warning: "Select a buyer to stay under 50,000 comparisons.",
+      };
+    for (const b of selected)
+      for (const [index, box] of b.boxes.entries())
+        for (const s of sellers) {
+          const result = evaluate(box, s, b.id);
+          counts[result.status as keyof typeof counts]++;
+          if (result.opportunity.tier <= 1) discounted.add(s.id);
+          const priority =
+            result.status !== "Excluded" && result.opportunity.tier <= 3;
+          if (priority) counts.Priority++;
+          if (
+            !v.filter ||
+            v.filter === result.status ||
+            (v.filter === "Priority" && priority)
+          )
+            matches.push({
+              seller: s.id,
+              buyer: b.id,
+              name: s.name,
+              property: s.property,
+              buyerName: b.name,
+              index,
+              ...result,
+              deal: undefined,
+            });
+        }
+    matches.sort(
+      (a, b) =>
+        a.opportunity.tier - b.opportunity.tier ||
+        b.opportunity.asOf.localeCompare(a.opportunity.asOf) ||
+        a.seller.localeCompare(b.seller) ||
+        a.buyer.localeCompare(b.buyer) ||
+        a.index - b.index,
+    );
+    const page = Number.isInteger(v.page) && v.page >= 0 ? v.page : 0;
+    return {
+      columns,
+      confirmations,
+      buyers: buyers.map(({ id, name }) => ({ id, name })),
+      counts,
+      signals: signalCounts(sellers, discounted),
+      total: matches.length,
+      matches: matches.slice(page * 30, page * 30 + 30),
+      sellerCount: sellers.length,
+    };
+  }
+  if (action === "research" || action === "listed" || action === "recheck") {
+    const parcel = parcels.find((p) => p.id === v.id);
+    const box = buyers.find((b) => b.id === v.buyer)?.boxes[v.index];
+    if (!parcel || !box || !Number.isInteger(v.index))
+      throw new Hold("Parcel or criteria no longer available");
+    const check = assessParcel(parcel, box);
+    if (action !== "research") {
+      const listed = action === "listed";
+      if (
+        v.revision !== check.revision ||
+        (listed ? check.status !== "Check listing" : !parcel.evidence.listedAt)
+      )
+        throw new Hold("Reload the parcel before changing its listing status");
+      return recordListing(parcel, v.buyer, listed);
+    }
+    if (check.status !== "Check listing" || check.revision !== v.revision)
+      throw new Hold(
+        "Check the latest parcel and buyer criteria before researching ownership",
+      );
+    if (
+      !demandReady(box) ||
+      v.offMarket !== true ||
+      !listingChecked({
+        listingSource: v.source,
+        listingOn: v.listingOn,
+        listingStatus: v.listingStatus,
+        listingCrossSource: v.listingCrossSource,
+      })
+    )
+      throw new Hold("Verify off-market status before owner research");
+    const result = await createSellerProspect(
+      v.id,
+      {
+        source: get(v.source, 1000),
+        listingStatus: v.listingStatus,
+        listingCrossSource: v.listingCrossSource,
+        listingOn: v.listingOn,
+        checked: new Date().toISOString(),
+        buyer: v.buyer,
+        index: v.index,
+        revision: check.revision,
+      },
+      parcel.evidence,
+      parcel.listingId,
+    );
+    if (!result) throw new Hold("Owner research unavailable");
+    return result;
+  }
+  const s = sellers.find((x) => x.id === v.seller),
+    buyer = buyers.find((x) => x.id === v.buyer),
+    b = buyer?.boxes[v.index];
+  if (!s || !buyer || !Number.isInteger(v.index) || !b)
+    throw new Hold("Pair missing or suppressed");
+  const result = evaluate(b, s, buyer.id);
+  const last = latest(s, "flow_draft", buyer.id),
+    delivery = s.history.find((x) => x.action === "flow_send");
+  if (action === "detail")
+    return {
+      name: s.name,
+      property: s.property,
+      facts: s.facts,
+      inquiry: s.inquiry,
+      market: currentSales(s),
+      decision: s.history.find(
+        (x) =>
+          x.action === "buyer_decision" &&
+          x.buyer === buyer.id &&
+          x.revision === result.revision,
+      )?.outcome,
+      billingReviewed: process.env.PORT_APIFY_BILLING_REVIEWED === "true",
+      canEnrich:
+        process.env.PORT_APIFY_BILLING_REVIEWED === "true" &&
+        result.gate.pass &&
+        result.reviewed &&
+        !result.reject.length &&
+        !s.hasEmail &&
+        !s.m.contact?.email &&
+        !s.m.contact?.phone &&
+        !s.history.some((x) => x.action === "outreach_recorded"),
+      revision: fingerprint(s.facts),
+      comparisonEnabled: process.env.PORT_ENABLE_FL_DISCOVERY === "true",
+      result,
+      criteria: b,
+      jobs: s.jobs,
+      parcelId: s.parcelId,
+      status: s.status,
+      contact: s.m.contact,
+      delivery: delivery?.status,
+      draft: last?.envelope,
+      terms: last?.terms,
+      evidence: last?.evidence,
+      sources: enabled(),
+      canSend: process.env.PORT_DS_SEND === "enabled",
+    };
+  if (action === "compare" || action === "importSales") {
+    if (
+      v.revision !== fingerprint(s.facts) ||
+      !canValue(b, s) ||
+      result.reject.length
+    )
+      throw new Hold(
+        "Verify current demand, parcel, listing and buyer fit first",
+      );
+    if (
+      action === "compare" &&
+      (process.env.PORT_ENABLE_FL_DISCOVERY !== "true" ||
+        v.searchConsent !== true)
+    )
+      throw new Hold("Confirm the Florida search scope");
+    const market =
+      action === "compare"
+        ? await compareSales(s.facts)
+        : importSales(s.facts, v.dataset);
+    await event(s.id, "flow_sales", { market });
+    return {
+      status: market.range
+        ? "Closed sales checked"
+        : "Insufficient comparable sales",
+    };
+  }
+  if (action === "decision") {
+    if (
+      !result.reviewed ||
+      result.reject.length ||
+      !willing(s.facts) ||
+      v.revision !== result.revision ||
+      !["presented", "accepted", "declined"].includes(v.outcome) ||
+      !reference(v.evidence) ||
+      !recent(v.on, 30) ||
+      v.authorized !== true
+    )
+      throw new Hold(
+        "Confirm current review, authority, date and parcel-specific buyer response",
+      );
+    const prior = s.history.find(
+      (x) =>
+        x.action === "buyer_decision" &&
+        x.buyer === buyer.id &&
+        x.revision === result.revision,
+    );
+    if (
+      v.outcome !== "presented" &&
+      (prior?.outcome !== "presented" || prior.on > v.on)
+    )
+      throw new Hold("Record the buyer presentation first");
+    await event(s.id, "buyer_decision", {
+      buyer: buyer.id,
+      revision: result.revision,
+      subject: identity(s.facts),
+      on: v.on,
+      evidence: v.evidence,
+      outcome: v.outcome,
+    });
+    return { status: "Buyer event recorded" };
+  }
+  if (action === "qualify") {
+    if (
+      !result.gate.pass ||
+      result.reject.length ||
+      v.revision !== result.revision ||
+      v.confirmed !== true ||
+      !reference(v.evidence) ||
+      !reference(v.siteEvidence) ||
+      !reference(v.complianceEvidence) ||
+      v.permitted !== true ||
+      !recent(v.permissionOn, 7)
+    )
+      throw new Hold(
+        "Complete all gates and record current site and permitted-use review",
+      );
+    await event(s.id, "flow_review", {
+      buyer: buyer.id,
+      signature: result.revision,
+      subject: identity(s.facts),
+      index: v.index,
+      policy: policyVersion,
+      signal: result.gate.signal,
+      price: s.facts.ask,
+      costs: s.facts.costs,
+      target: s.facts.target,
+      reserve: s.facts.reserve,
+      downsideNet: result.gate.downsideNet,
+      lowerQuartile: s.market.range.lowCents,
+      permissionOn: v.permissionOn,
+      complianceEvidence: v.complianceEvidence,
+      siteEvidence: v.siteEvidence,
+      evidence: v.evidence,
+    });
+    if (s.status === "new" || s.status === "contacted")
+      await updateLead({
+        id: s.id,
+        status: "qualified",
+        notes: s.m.notes ?? "",
+        followUpDate: s.followUp,
+      });
+    return { ok: true };
+  }
+  if (action === "facts") {
+    const f = v.facts;
+    if (v.revision !== fingerprint(s.facts))
+      throw new Hold("Seller changed. Reload before saving facts.");
+    if (
+      !f ||
+      (f.flCounty &&
+        (f.state !== "FL" || !/^(1[1-9]|[2-6]\d|7[0-7])$/.test(f.flCounty))) ||
+      (s.parcelId && f.state !== "FL" && f.county !== s.facts.county) ||
+      (s.parcelId && (f.flCounty || "") !== (s.facts.flCounty || "")) ||
+      !/^[A-Z]{2}$/.test(f.state) ||
+      !/^\d{5}$|^$/.test(f.zip) ||
+      typeof f.apn !== "string" ||
+      typeof f.town !== "string" ||
+      typeof f.section !== "string" ||
+      typeof f.acres !== "number" ||
+      !(f.acres > 0 && f.acres < 1e8) ||
+      ![f.ask, f.costs, f.target, f.reserve].every(
+        (x) => x == null || (Number.isSafeInteger(x) && x >= 0 && x <= 1e11),
+      ) ||
+      (s.parcelId && (s.facts.apn !== f.apn || s.facts.state !== f.state))
+    )
+      throw new Hold(
+        "Check state, ZIP, acreage, costs and saved parcel identity",
+      );
+    if (
+      s.facts.intent &&
+      (s.facts.apn !== f.apn.trim() ||
+        s.facts.state !== f.state ||
+        (s.facts.flCounty || "") !== (f.flCounty || "")) &&
+      f.intent?.position &&
+      f.intent.source === s.facts.intent.source
+    )
+      throw new Hold("Record new seller evidence for a changed parcel");
+    const facts: Facts = {
+      state: f.state,
+      ...(f.flCounty ? { flCounty: f.flCounty } : {}),
+      zip: f.zip,
+      town: f.town.trim(),
+      apn: get(f.apn, 300),
+      section: f.section.trim(),
+      acres: f.acres,
+      ask: f.ask,
+      costs: f.costs,
+      ...(f.state !== "FL" && f.county ? { county: get(f.county, 100) } : {}),
+      target: f.target,
+      reserve: f.reserve,
+      costOn: f.costOn,
+      costSource: f.costSource ? get(f.costSource, 1000) : undefined,
+      listingStatus: f.listingStatus,
+      listingCrossSource: f.listingCrossSource
+        ? get(f.listingCrossSource, 1000)
+        : undefined,
+      parcelOn: typeof f.parcelOn === "string" ? f.parcelOn : undefined,
+      source: get(f.source, 1000),
+      ...(f.owner === true
+        ? {
+            ownerRecord: get(f.ownerRecord, 300),
+            ownerCrossRecord: get(f.ownerCrossRecord, 300),
+            ownerSource: get(f.ownerSource, 1000),
+            ownerCrossSource: get(f.ownerCrossSource, 1000),
+            ownerOn: f.ownerOn,
+          }
+        : {}),
+      ...(f.offMarket === true
+        ? { listingOn: f.listingOn, listingSource: get(f.listingSource, 1000) }
+        : {}),
+      offMarket: f.offMarket === true,
+      owner: f.owner === true,
+      checked: new Date().toISOString(),
+    };
+    facts.intent = recordIntent(f, s.facts);
+    if (facts.owner && !ownerChecked(facts, s.name))
+      throw new Hold(
+        "Owner names must match this seller on two distinct current records",
+      );
+    if (
+      facts.listingStatus &&
+      !["clear", "listed", "pending", "hold", "expired", "unknown"].includes(
+        facts.listingStatus,
+      )
+    )
+      throw new Hold("Check listing status");
+    if (
+      facts.intent &&
+      s.facts.intent &&
+      identity(facts) !== identity(s.facts) &&
+      facts.intent.source === s.facts.intent.source
+    )
+      throw new Hold("Record new evidence when changing parcel");
+    if (facts.offMarket && facts.listingStatus !== "clear")
+      throw new Hold(
+        "A withdrawn, pending or expired listing does not establish availability",
+      );
+    if (facts.offMarket && !listingChecked(facts))
+      throw new Hold(
+        "Confirm a clear status and two distinct listing sources checked within seven days",
+      );
+    await saveFacts(s, facts);
+    return { ok: true };
+  }
+  if (action === "lookup") {
+    const owner = v.owner;
+    if (
+      !owner ||
+      typeof owner.firstName !== "string" ||
+      typeof owner.lastName !== "string" ||
+      ![owner.firstName, owner.lastName].every((n) =>
+        clean(s.name)
+          .split(/[^\p{L}]+/u)
+          .includes(clean(n)),
+      )
+    )
+      throw new Hold("Check first and last names against the recorded owner");
+    if (
+      s.hasEmail ||
+      s.m.contact?.email ||
+      !s.facts.offMarket ||
+      !s.facts.owner ||
+      !s.facts.source ||
+      result.reject.length ||
+      !result.reviewed ||
+      !result.gate.pass ||
+      !result.reviewId ||
+      v.revision !== result.revision ||
+      result.needs.some(
+        (n) =>
+          !(
+            sourcedRequest(s.facts) &&
+            n === "Confirm current seller interest and any quoted price"
+          ),
+      ) ||
+      s.history.some((x) => x.action === "outreach_recorded") ||
+      v.authorized !== true
+    )
+      throw new Hold(
+        "Verify eligibility, source use and identity before lookup",
+      );
+    return reserve(
+      s.id,
+      v.owner,
+      v.source,
+      async () => {
+        const fresh = await snapshot();
+        const activeBox = fresh.buyers.find((x) => x.id === buyer.id)?.boxes[
+          v.index
+        ];
+        const activeSeller = fresh.sellers.find((x) => x.id === s.id);
+        if (
+          !activeBox ||
+          !activeSeller ||
+          activeSeller.hasEmail ||
+          activeSeller.m.contact?.email ||
+          fingerprint(activeBox) !== fingerprint(b) ||
+          fingerprint(activeSeller.facts) !== fingerprint(s.facts)
+        )
+          return false;
+        const live = evaluate(activeBox, activeSeller, buyer.id);
+        return (
+          live.reviewed &&
+          !live.reject.length &&
+          live.reviewId === result.reviewId &&
+          live.gate.pass &&
+          live.needs.every(
+            (n) =>
+              sourcedRequest(activeSeller.facts) &&
+              n === "Confirm current seller interest and any quoted price",
+          )
+        );
+      },
+      {
+        buyer: buyer.id,
+        subject: identity(s.facts)!,
+        reviewId: result.reviewId,
+      },
+    );
+  }
+  if (action === "sourcingCost") {
+    if (
+      !Number.isSafeInteger(v.cents) ||
+      v.cents <= 0 ||
+      v.cents > 1000000000 ||
+      !reference(v.receipt)
+    )
+      throw new Hold("Record the sourcing expense and receipt");
+    const c = await pool.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("SELECT pg_advisory_xact_lock(7721924)");
+      const records = (
+        await c.query(
+          "SELECT id,payload FROM port_lead_activity WHERE action='sourcing_cost'",
+        )
+      ).rows;
+      if (
+        records.some(
+          (x) =>
+            clean(
+              (decryptRecord(x.payload, "activity:" + x.id) as any).receipt,
+            ) === clean(v.receipt),
+        )
+      )
+        throw new Hold("Receipt already recorded");
+      const id = randomUUID();
+      await c.query(
+        "INSERT INTO port_lead_activity(id,inquiry_id,action,payload) VALUES ($1,$2,'sourcing_cost',$3)",
+        [
+          id,
+          s.id,
+          encryptRecord(
+            { receipt: v.receipt, cents: v.cents },
+            "activity:" + id,
+          ),
+        ],
+      );
+      await c.query("COMMIT");
+      return { status: "Sourcing expense recorded" };
+    } catch (e) {
+      await c.query("ROLLBACK");
+      throw e;
+    } finally {
+      c.release();
+    }
+  }
+  if (action === "contact") {
+    if (
+      v.doNotContact === true &&
+      s.m.contact?.phone &&
+      phone(v.phone) !== phone(s.m.contact.phone)
+    )
+      throw new Hold("Keep the existing number when recording opt-out");
+    if (dnc.has(phone(v.phone)) || addresses.has(clean(v.email)))
+      throw new Hold("Suppressed contact");
+    return updateSellerContact({
+      id: s.id,
+      email: v.email,
+      phone: v.phone,
+      verified: v.verified,
+      crossEmail: v.crossEmail,
+      crossPhone: v.crossPhone,
+      crossSource: v.crossSource,
+      verifiedOn: v.verifiedOn,
+      doNotContact: v.doNotContact,
+      source: v.source,
+    });
+  }
+  if (action === "economics") {
+    if (
+      !result.reviewed ||
+      result.reject.length ||
+      result.needs.some(
+        (n) => n !== "Reconcile price and costs with the current record",
+      )
+    )
+      throw new Hold("Complete parcel review for this buyer first");
+    const ids = { sellerId: s.id, buyerId: buyer.id };
+    const deal = validateDeal({ ...v, ...ids });
+    if (
+      !deal.sellerPrice ||
+      deal.sellerPrice !== s.facts.ask ||
+      deal.costs !== s.facts.costs ||
+      !deal.buyerOffer ||
+      deal.costs === null ||
+      calculateSpread(deal)! <= 0 ||
+      !b.budget ||
+      deal.buyerOffer > Math.round(b.budget * 100) ||
+      (b.strictBudget && deal.buyerOffer === Math.round(b.budget * 100)) ||
+      (result.deal &&
+        !["research", "offer_discussion", "contract_review"].includes(
+          result.deal.stage,
+        ))
+    )
+      throw new Hold(
+        "Check recorded offer, buyer ceiling, costs and positive net",
+      );
+    const closing = get(v.closingDate),
+      title = get(v.titleCompany, 120);
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(closing) ||
+      new Date(closing).toISOString().slice(0, 10) !== closing ||
+      closing <= new Date().toISOString().slice(0, 10)
+    )
+      throw new Hold("Choose a future closing date");
+    const current = strategy(b, s, deal.buyerOffer);
+    const decision = s.history.find(
+      (x) =>
+        x.action === "buyer_decision" &&
+        x.buyer === buyer.id &&
+        x.revision === result.revision,
+    );
+    if (!current.pass && current.maxSeller != null)
+      throw new Hold(
+        "Written offer misses the downside target. Maximum seller price is $" +
+          (current.maxSeller / 100).toFixed(2),
+      );
+    if (
+      !current.pass ||
+      !willing(s.facts) ||
+      !result.reviewId ||
+      !contactChecked(s.m.contact) ||
+      !s.m.contact?.email ||
+      v.revision !== result.revision ||
+      v.operatorApproved !== true ||
+      decision?.outcome !== "accepted" ||
+      !recent(decision.on, 30) ||
+      v.offerOn < decision.on
+    )
+      throw new Hold(
+        "Require current seller, verified email, approved buyer response and downside target",
+      );
+    return saveDeal(
+      deal,
+      {
+        policy: policyVersion,
+        subject: identity(s.facts)!,
+        revision: result.revision,
+        index: v.index,
+        reviewId: result.reviewId,
+        decisionId: decision.eventId,
+        titleCompany: title,
+        closingDate: closing,
+        offerRef: get(v.offerRef, 1000),
+        offerOn: v.offerOn,
+        offerExpires: v.offerExpires,
+        assignmentRef: get(v.assignmentRef, 1000),
+        legalRef: get(v.legalRef, 1000),
+        funds: v.funds,
+        upfront: v.upfront,
+        proofOfFunds: get(v.proofOfFunds, 1000),
+      },
+      async () => {
+        const snap = await snapshot(),
+          again = snap.sellers.find((x) => x.id === s.id),
+          box = snap.buyers.find((x) => x.id === buyer.id)?.boxes[v.index];
+        if (
+          !again ||
+          !box ||
+          !contactChecked(again.m.contact) ||
+          again.history.find(
+            (x) =>
+              x.action === "buyer_decision" &&
+              x.buyer === buyer.id &&
+              x.revision === result.revision,
+          )?.eventId !== decision.eventId
+        )
+          return false;
+        const live = evaluate(box, again, buyer.id);
+        return (
+          live.reviewed &&
+          live.reviewId === result.reviewId &&
+          !live.reject.length &&
+          live.revision === result.revision &&
+          strategy(box, again, deal.buyerOffer!).pass
+        );
+      },
+    );
+  }
+  if (action === "delivery" && delivery?.envelope) {
+    const status = await deliveryStatus(delivery.state, delivery.envelope);
+    return { status };
+  }
+  if (action === "draft" || action === "send") {
+    if (delivery)
+      throw new Hold("Delivery already reserved. Check DocuSign status.");
+    const terms = termsFor(s, b, buyer.id, v);
+    const evidence = get(v.evidence, 1200);
+    const signature = fingerprint([
+      terms,
+      s.facts,
+      b,
+      result.deal,
+      evidence,
+      buyer.id,
+      v.index,
+    ]);
+    if (action === "draft") {
+      const id = randomUUID(),
+        envelope = await draft(terms, id),
+        revision = await verifyDraft(terms, envelope);
+      await event(s.id, "flow_draft", {
+        envelope,
+        revision,
+        terms,
+        signature,
+        buyer: buyer.id,
+        evidence,
+      });
+      return { envelope };
+    }
+    if (
+      !last ||
+      last.signature !== signature ||
+      v.approve !== last.envelope ||
+      v.recipient !== terms.email ||
+      process.env.PORT_DS_SEND !== "enabled" ||
+      Date.now() - new Date(last.at).getTime() > 86400000
+    )
+      throw new Hold(
+        "Review a current unchanged draft and confirm the recipient",
+      );
+    if ((await verifyDraft(terms, last.envelope)) !== last.revision)
+      throw new Hold("DocuSign draft changed");
+    const c = await pool.connect();
+    const id = randomUUID(),
+      record = {
+        buyer: buyer.id,
+        envelope: last.envelope,
+        state: terms.state,
+        signature,
+        status: "Reserved · verify in DocuSign",
+      };
+    try {
+      await c.query("BEGIN");
+      await c.query(
+        "SELECT id FROM port_inquiries WHERE id IN ($1,$2) ORDER BY id FOR UPDATE",
+        [s.id, buyer.id],
+      );
+      if (
+        (
+          await c.query(
+            "SELECT 1 FROM port_lead_activity WHERE inquiry_id=$1 AND (action='flow_send' OR id<>$2 AND created_at>=(SELECT created_at FROM port_lead_activity WHERE id=$2 AND inquiry_id=$1) AND action<>'apify_lookup')",
+            [s.id, last.eventId],
+          )
+        ).rowCount
+      )
+        throw new Hold("Record changed or delivery already started");
+      const fresh = await snapshot(),
+        current = fresh.sellers.find((x) => x.id === s.id),
+        box = fresh.buyers.find((x) => x.id === buyer.id)?.boxes[v.index];
+      if (
+        !current ||
+        !box ||
+        fingerprint([
+          termsFor(current, box, buyer.id, v),
+          current.facts,
+          box,
+          evaluate(box, current, buyer.id).deal,
+          evidence,
+          buyer.id,
+          v.index,
+        ]) !== signature
+      )
+        throw new Hold("Review changes before sending");
+      await c.query(
+        "INSERT INTO port_lead_activity(id,inquiry_id,action,payload) VALUES($1,$2,'flow_send',$3)",
+        [id, s.id, encryptRecord(record, "activity:" + id)],
+      );
+      await c.query("COMMIT");
+    } catch (e) {
+      await c.query("ROLLBACK");
+      throw e;
+    } finally {
+      c.release();
+    }
+    record.status = await send(terms, last.envelope);
+    await pool.query("UPDATE port_lead_activity SET payload=$2 WHERE id=$1", [
+      id,
+      encryptRecord(record, "activity:" + id),
+    ]);
+    return { status: record.status };
+  }
+  throw new Hold("Unknown action");
+}
+
+// All legacy read surfaces must use the same live evidence as Acquisitions.
+// Restrict the join to reviewed pairs. A paused buyer invalidates its contact shortcut.
+export async function reviewableSellers() {
+  const { buyers, sellers } = await snapshot();
+  const index = new Map(buyers.map((b) => [b.id, b.boxes]));
+  const ok = new Set<string>();
+  for (const s of sellers) {
+    if (
+      !contactChecked(s.m.contact) ||
+      s.history.some((x) => x.action === "outreach_recorded") ||
+      s.m.deals?.some((d: any) =>
+        [
+          "under_contract",
+          "title_review",
+          "closing_scheduled",
+          "closed",
+        ].includes(d.stage),
+      )
+    )
+      continue;
+    for (const event of s.history) {
+      if (event.action !== "flow_review" || event.policy !== policyVersion)
+        continue;
+      const box = index.get(event.buyer)?.[event.index];
+      if (!box || event.signature !== evidenceRevision(box, s)) continue;
+      const result = evaluate(box, s, event.buyer);
+      if (
+        result.reviewed &&
+        !result.reject.length &&
+        result.needs.every(
+          (n) =>
+            sourcedRequest(s.facts) &&
+            n === "Confirm current seller interest and any quoted price",
+        )
+      ) {
+        ok.add(s.id);
+        break;
+      }
+    }
+  }
+  return ok;
+}

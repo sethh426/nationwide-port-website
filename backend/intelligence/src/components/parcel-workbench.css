@@ -1,0 +1,208 @@
+.acq .parcel-switch,
+.parcel-desk .parcel-groups,
+.parcel-desk .parcel-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 16px 0;
+}
+.acq .parcel-switch button,
+.parcel-desk .parcel-groups button {
+  border: 1px solid #31434e;
+  background: #13212a;
+  color: #c0cdd4;
+  margin: 0;
+  font-weight: 600;
+  min-width: 0;
+}
+.acq .parcel-switch button[aria-pressed="true"],
+.parcel-desk .parcel-groups button[aria-pressed="true"] {
+  background: #1a3933;
+  color: #9df3d5;
+  border-color: #4e9982;
+}
+.parcel-desk .parcel-source {
+  padding: clamp(14px, 3vw, 26px);
+  border: 1px solid #32574e;
+  border-radius: 14px;
+  background: linear-gradient(120deg, #132c29, #111d25 80%);
+  margin: 0 0 30px;
+}
+.parcel-desk .parcel-caption {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  font-weight: 650;
+  color: #8bd9c1;
+}
+.acq .parcel-desk h3 {
+  font-size: clamp(21px, 3vw, 27px);
+  letter-spacing: -0.035em;
+  margin: 6px 0 12px;
+}
+.acq .parcel-desk h4 {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+  margin: 5px 0;
+}
+.parcel-desk .parcel-chips,
+.parcel-desk .parcel-toolbar,
+.parcel-desk .parcel-top,
+.parcel-desk .parcel-reason {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.parcel-desk .parcel-chips,
+.parcel-desk .parcel-toolbar {
+  justify-content: flex-start;
+  color: #a4b7c2;
+  font-size: 13px;
+}
+.parcel-desk .parcel-chips span {
+  background: #263a41;
+  color: #d5e7eb;
+  border-radius: 6px;
+  padding: 5px 9px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.acq .parcel-desk .parcel-start {
+  background: #91e7cc;
+  color: #112a24;
+  font-weight: 650;
+}
+.parcel-desk .parcel-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 0;
+}
+.parcel-desk .parcel-stats div {
+  font-size: 12px;
+  color: #b7c6ce;
+  padding: 12px 4px;
+  border-top: 1px solid #35504e;
+}
+.parcel-desk .parcel-stats b,
+.parcel-desk .parcel-groups b {
+  font-size: 25px;
+  font-variant-numeric: tabular-nums;
+  display: block;
+  letter-spacing: -0.04em;
+}
+.parcel-desk .parcel-stats b {
+  color: #eef8f7;
+}
+.parcel-desk .parcel-stats div:nth-child(2) b {
+  color: #86e4c2;
+}
+.parcel-desk .parcel-groups {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.parcel-desk .parcel-groups button {
+  font-size: 13px;
+  text-align: left;
+  padding: 12px;
+}
+.parcel-desk .parcel-groups b {
+  margin-top: 4px;
+}
+.parcel-desk .parcel-top > div {
+  min-width: 0;
+}
+.parcel-desk .parcel-size {
+  text-align: right;
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.parcel-desk .parcel-size small {
+  display: block;
+  margin-top: 5px;
+}
+.acq .parcel-desk article {
+  background: #101b24;
+  padding: clamp(14px, 2vw, 22px);
+}
+.acq .parcel-desk article details {
+  border: none;
+  border-top: 1px solid #2d404b;
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 13px 0 4px;
+}
+.parcel-desk .parcel-reason,
+.parcel-desk .parcel-check {
+  border-top: 1px solid #2d404b;
+  padding: 10px 0;
+  font-size: 14px;
+}
+.parcel-desk .parcel-reason b {
+  color: #ffcd8b;
+}
+.parcel-desk summary {
+  font-size: 14px;
+  color: #c9e5db;
+  min-height: 30px;
+}
+.parcel-desk summary::marker {
+  color: #74b9a6;
+}
+.parcel-desk [role="alert"] {
+  color: #ffcd8b;
+}
+@media (max-width: 560px) {
+  .parcel-desk .parcel-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .parcel-desk .parcel-groups button {
+    padding: 9px 6px;
+    font-size: 12px;
+  }
+  .parcel-desk .parcel-groups b {
+    font-size: 22px;
+  }
+  .parcel-desk .parcel-size {
+    text-align: left;
+    font-size: 16px;
+  }
+  .parcel-desk .parcel-size small {
+    display: inline;
+    margin-left: 10px;
+  }
+  .parcel-desk .parcel-top {
+    display: block;
+  }
+  .parcel-desk .parcel-top > div + div {
+    margin-top: 12px;
+  }
+  .parcel-desk .parcel-toolbar button {
+    width: 100%;
+  }
+}
+.parcel-desk .parcel-filter {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.parcel-desk .parcel-filter label {
+  flex: 1 1 185px;
+  min-width: 0;
+  margin: 0;
+}
+.parcel-desk .parcel-filter button {
+  margin: 0;
+}
+.parcel-desk .parcel-groups {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.parcel-desk .parcel-feedback {
+  color: #ffcd8b;
+}
+@media (max-width: 560px) {
+  .parcel-desk .parcel-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

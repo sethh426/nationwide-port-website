@@ -1,3 +1,10 @@
+import {deploymentStatus,releaseHealth} from "./release-health.js";
+import {pipeline,reviewableSellers} from "./pipeline.js";
+import {Hold,reconcile} from "./lookup.js";
+import {validRequest,reviewAllowed} from "./admin-security.js";
+import {createHash} from "node:crypto";
+import { pool } from "../db/index.js";
+import { reviewList } from "./list-review.js";
 import {handleQualificationReview} from "./deal-intelligence/production-review.js";
 import {probeFlorida} from "./florida-query.js";
 import {saveFloridaCandidate} from "./florida-candidates.js";
@@ -7,7 +14,7 @@ import {recordOutreach,OutreachInputError} from "./outreach-history.js";
 import {revenueSummary} from "./revenue-summary.js";
 import {saveDeal,updateTransaction,DealInputError} from "./deal-engine.js";
 import {saveBuyer,listBuyerIntelligence,BuyerInputError} from "./buyer-intelligence.js";
-import {saveMassachusettsCandidate,listParcelCandidates,researchCandidateOwner,createSellerProspect,CandidateInputError} from "./parcel-candidates.js";
+import {saveMassachusettsCandidate,listParcelCandidates,CandidateInputError} from "./parcel-candidates.js";
 import { getMunicipalities } from "./massachusetts-crosswalk.js";
 import { queryMassachusetts } from "./massachusetts-query.js";
 import { NATIONAL_COVERAGE } from "./national-coverage.js";
@@ -28,6 +35,10 @@ const cleanup = setInterval(() => { for (const [key, value] of attempts) if (val
 cleanup.unref();
 
 const server = createServer(async (req, res) => {
+  res.setHeader("Cross-Origin-Resource-Policy","same-origin");
+  res.setHeader("Referrer-Policy","no-referrer");
+  res.setHeader("Content-Security-Policy","default-src 'none'; frame-ancestors 'none'; sandbox");
+  res.setHeader("X-Robots-Tag", "noindex, nofollow");
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Content-Type", "application/json");
@@ -35,6 +46,10 @@ const server = createServer(async (req, res) => {
   const path = req.url?.split("?")[0];
   const session = (req.headers.cookie || "").split(";").map(x => x.trim()).find(x => x.startsWith(cookie + "="))?.slice(cookie.length + 1) || "";
   try {
+    if (path==="/internal/release/ready" && req.method==="GET"){
+      if (!authorizeInquiry(req.headers.authorization || ""))return reply(401,{error:"Unauthorized"});
+      return reply(200,await releaseHealth());
+    }
     if (path === "/internal/inquiries/health" && req.method === "GET") {
       if (!authorizeInquiry(req.headers.authorization || "")) return reply(401,{error:"Unauthorized"});
       await readOperationalData("status");
@@ -45,6 +60,7 @@ const server = createServer(async (req, res) => {
       let raw=""; for await (const chunk of req) {raw+=chunk.toString();if(Buffer.byteLength(raw)>16384)return reply(413,{error:"Too large"});}
       return reply(201,await storeInquiry(JSON.parse(raw)));
     }
+    if(path?.startsWith("/api/admin/") && !validRequest(req.headers,req.method)) return reply(403,{error:"Forbidden"});
     if (req.method === "POST") {
       if (req.headers.origin !== origin || req.headers["content-type"]?.split(";")[0] !== "application/json") return reply(403, { error: "Forbidden" });
     }
@@ -71,6 +87,53 @@ const server = createServer(async (req, res) => {
       return reply(200, { ok: true });
     }
     try { await requireSession(session); } catch { return reply(401, { error: "Unauthorized" }); }
+    if(req.url==="/api/admin/release" && req.method==="GET"){
+      const state=await deploymentStatus();
+      try{await requireSession(session)}catch{return reply(401,{error:"Unauthorized"})}
+      return reply(200,state);
+    }
+    if(path==="/api/admin/pipeline"){
+      if(req.method!=="POST"||req.url!==path)return reply(400,{error:"Use POST without query parameters"});
+      const buffers:Buffer[]=[];let bytes=0;
+      for await(const chunk of req){bytes+=chunk.length;if(bytes>32768)return reply(413,{error:"Split input below 32 KB"});buffers.push(chunk)}
+      try{
+        const data=await pipeline(JSON.parse(Buffer.concat(buffers).toString("utf8")));
+        try{await requireSession(session)}catch{return reply(401,{error:"Unauthorized"})}
+        return reply(200,data);
+      }catch(error){
+        if(error instanceof Hold)return reply(409,{error:error.message});
+        if(error instanceof SyntaxError||error instanceof DealInputError||error instanceof LeadInputError||error instanceof CandidateInputError)return reply(400,{error:"Check supplied fields and source evidence"});
+        throw error;
+      }
+    }
+    if (path === "/api/admin/list-review") {
+      if (req.method !== "POST") return reply(405,{error:"Method not allowed"});
+      if (req.url !== path) return reply(400,{error:"No parameters accepted"});
+      let body="";
+      for await(const chunk of req){ body+=chunk.toString(); if(body.length>16)return reply(413,{error:"Too large"}); }
+      if(body.trim()!=="{}")return reply(400,{error:"No parameters accepted"});
+      if(!reviewAllowed(createHash("sha256").update(session).digest("hex"))){
+        res.setHeader("Retry-After","15");
+        return reply(429,{error:"Wait before refreshing"});
+      }
+      // A single snapshot covers changed contacts and opt-outs, including archived sellers.
+      const client=await pool.connect();
+      let report:ReturnType<typeof reviewList>;
+      try{
+        await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+        await client.query("SET LOCAL statement_timeout = '4s'");
+        const result=await client.query("SELECT id,lead_status,management_payload,CASE WHEN lead_status IN ('qualified','matched') THEN payload END AS payload FROM port_inquiries WHERE role='landowner' ORDER BY updated_at DESC,id LIMIT 5001");
+        const history=await client.query("SELECT a.id,a.inquiry_id,a.action,a.payload FROM port_lead_activity a JOIN port_inquiries i ON i.id=a.inquiry_id WHERE i.role='landowner' AND a.action IN ('contact_updated','outreach_recorded') LIMIT 10001");
+        if(result.rows.length>5000 || history.rows.length>10000)throw Error("Review capacity exceeded");
+        const cleared=await reviewableSellers();
+        report=reviewList(result.rows,history.rows,cleared);
+        await client.query("COMMIT");
+      }catch(error){await client.query("ROLLBACK");throw error}
+      finally{client.release()}
+      try{await requireSession(session)}catch{return reply(401,{error:"Unauthorized"})}
+      console.info("admin.list-review",{shown:report.items.length,held:report.held});
+      return reply(200,report);
+    }
     if (path === "/api/admin/logout" && req.method === "POST") {
       await revokeSession(session);
       res.setHeader("Set-Cookie", cookie + "=; Max-Age=0; " + cookieAttrs);
@@ -84,7 +147,7 @@ const server = createServer(async (req, res) => {
     if(path==="/api/admin/revenue-summary"&&req.method==="GET")return reply(200,await revenueSummary());
     if(path==="/api/admin/transactions"&&req.method==="POST"){
       let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>8192)return reply(413,{error:"Too large"});}
-      try{return reply(200,await updateTransaction(JSON.parse(raw)));}catch(e){if(e instanceof DealInputError||e instanceof SyntaxError)return reply(400,{error:"Invalid transaction update"});throw e;}
+      try{return reply(200,await updateTransaction(JSON.parse(raw)));}catch(e){if(e instanceof DealInputError||e instanceof SyntaxError)return reply(400,{error:e instanceof DealInputError&&e.message?e.message:"Invalid transaction update"});throw e;}
     }
     if(path==="/api/admin/deals"&&req.method==="POST"){
       let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>8192)return reply(413,{error:"Too large"});}
@@ -199,17 +262,8 @@ const server = createServer(async (req, res) => {
       try{return reply(200,await saveMassachusettsCandidate(JSON.parse(raw)));}
       catch(error){if(error instanceof CandidateInputError||error instanceof SyntaxError)return reply(400,{error:"Invalid or unavailable parcel"});throw error;}
     }
-    const sellerMatch=path?.match(/^[/]api[/]admin[/]parcel-candidates[/]([a-fA-F0-9-]{36})[/]seller$/);
-    if(sellerMatch&&req.method==="POST"){
-      const key="seller-create";let limit=attempts.get(key);if(!limit||limit.until<Date.now()){limit={count:0,until:Date.now()+60000};attempts.set(key,limit);}if(++limit.count>6)return reply(429,{error:"Try again later"});
-      try{const result=await createSellerProspect(sellerMatch[1]);return result?reply(200,result):reply(404,{error:"Candidate unavailable"});}
-      catch(error){if(error instanceof CandidateInputError)return reply(400,{error:"Owner evidence unavailable"});throw error;}
-    }
-    const ownerMatch=path?.match(/^\/api\/admin\/parcel-candidates\/([a-fA-F0-9-]{36})\/owner$/);
-    if(ownerMatch&&req.method==="GET"){
-      const key="owner-research";let limit=attempts.get(key);if(!limit||limit.until<Date.now()){limit={count:0,until:Date.now()+60000};attempts.set(key,limit);}if(++limit.count>6)return reply(429,{error:"Try again later"});
-      const evidence=await researchCandidateOwner(ownerMatch[1]);return evidence?reply(200,evidence):reply(404,{error:"Assessment unavailable"});
-    }
+    if(/^[/]api[/]admin[/]parcel-candidates[/][a-fA-F0-9-]{36}[/](seller|owner)$/.test(path||""))
+      return reply(409,{error:"Use Find parcels to record a fresh listing check first"});
     if(path === "/api/admin/coverage" && req.method === "GET") return reply(200, {states:NATIONAL_COVERAGE});
     if(path === "/api/admin/inquiries" && req.method === "GET") return reply(200,await listInquiries());
     const match = path?.match(/^\/api\/admin\/(status|properties|buyers|opportunities|revenue|automations)$/);
@@ -222,3 +276,5 @@ const server = createServer(async (req, res) => {
 server.requestTimeout = 15000;
 server.headersTimeout = 10000;
 server.listen(8788, "127.0.0.1");
+
+setInterval(()=>{void reconcile().catch(()=>console.warn('Lookup reconciliation unavailable'))},60000).unref();
