@@ -5,6 +5,7 @@ import {pipeline,reviewableSellers} from "./pipeline.js";
 import {Hold,reconcile} from "./lookup.js";
 import {validRequest,reviewAllowed} from "./admin-security.js";
 import {createHash} from "node:crypto";
+import {encryptRecord, decryptRecord} from "./encryption.js";
 import { pool } from "../db/index.js";
 import { reviewList } from "./list-review.js";
 import {handleQualificationReview} from "./deal-intelligence/production-review.js";
@@ -32,9 +33,30 @@ import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 const origin = "https://nationwideport.com";
 const cookie = "__Host-port_admin";
 const cookieAttrs = "Path=/; Secure; HttpOnly; SameSite=Strict";
+// Session-scoped, encrypted working drafts. Never stored in browser storage.
+const buyerDrafts = new Map<string, { payload: string | null; revision: number; expires: number }>();
+const draftLifetime = 15 * 60 * 1000;
+function validBuyerDraft(value: any) {
+  if (!value || typeof value !== "object") return false;
+  const fields: Record<string, number> = { text:12000, name:150, reference:1000, date:10 };
+  if (!Object.entries(fields).every(([k,n]) => typeof value[k] === "string" && value[k].length <= n)) return false;
+  if (value.preview == null) return true;
+  const p = value.preview;
+  if (!Number.isFinite(p.tokenCount) || !Number.isFinite(p.tokenLimit) || typeof p.tokenizer !== "string" ||
+      p.tokenizer.length > 100 || !Array.isArray(p.drafts) || p.drafts.length > 30) return false;
+  return p.drafts.every((d: any) => d && typeof d === "object" &&
+    ["area","town","state","flCounty","zip","minAcres","maxAcres","budget","section","excludedSections","notes"]
+      .every(k => typeof d[k] === "string" && d[k].length <= (k === "notes" ? 2000 : k === "excludedSections" ? 500 : 120)) &&
+    typeof d.strictBudget === "boolean" && typeof d.blocked === "boolean" &&
+    Array.isArray(d.issues) && d.issues.length <= 30 && d.issues.every((x: unknown) => typeof x === "string" && x.length <= 500));
+}
 const attempts = new Map<string, { count: number; until: number }>();
 const cleanup = setInterval(() => { for (const [key, value] of attempts) if (value.until < Date.now()) attempts.delete(key); }, 60000);
 cleanup.unref();
+const draftCleanup = setInterval(() => {
+  for (const [key, draft] of buyerDrafts) if (draft.expires <= Date.now()) buyerDrafts.delete(key);
+}, 60000);
+draftCleanup.unref();
 
 const server = createServer(async (req, res) => {
   res.setHeader("Cross-Origin-Resource-Policy","same-origin");
@@ -162,6 +184,35 @@ const server = createServer(async (req, res) => {
       let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>32768)return reply(413,{error:"Text too large"});}
       try{return reply(202,startModelReview(JSON.parse(raw)?.text,owner));}
       catch(e){return reply(400,{error:e instanceof Error?e.message:"Model review unavailable"});}
+    }
+    if (path === "/api/admin/buyer-draft") {
+      if (req.url !== path) return reply(400, {error:"Invalid request"});
+      const owner = createHash("sha256").update(session).digest("hex");
+      const context = "buyer-draft:" + owner;
+      let prior = buyerDrafts.get(owner);
+      if (prior && prior.expires <= Date.now()) { buyerDrafts.delete(owner); prior = undefined; }
+      if (req.method === "GET") return reply(200, {
+        draft: prior?.payload ? decryptRecord(prior.payload, context) : null,
+        revision: prior?.revision ?? 0,
+      });
+      if (req.method !== "POST") return reply(405, {error:"Method not allowed"});
+      const chunks: Buffer[] = []; let bytes = 0;
+      for await (const chunk of req) {
+        bytes += chunk.length;
+        if (bytes > 60000) return reply(413, {error:"Draft too large"});
+        chunks.push(chunk);
+      }
+      let body: any;
+      try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
+      catch { return reply(400, {error:"Invalid draft"}); }
+      if (!body || !Number.isSafeInteger(body.revision) || Math.abs(body.revision - Date.now()) > 600000 ||
+          !(body.draft === null || validBuyerDraft(body.draft))) return reply(400, {error:"Invalid draft"});
+      prior = buyerDrafts.get(owner);
+      if (prior && body.revision <= prior.revision) return reply(200, {ok:true});
+      if (!prior && buyerDrafts.size >= 128) return reply(503, {error:"Draft storage unavailable"});
+      buyerDrafts.set(owner, {payload:body.draft === null ? null : encryptRecord(body.draft, context),
+        revision:body.revision, expires:Date.now() + draftLifetime});
+      return reply(200, {ok:true});
     }
     if(path==="/api/admin/buyer-text/preview"){
       if(req.method!=="POST" || req.url!==path)return reply(400,{error:"Use POST without query parameters"});
@@ -371,4 +422,5 @@ server.listen(8788, "127.0.0.1");
 setInterval(()=>{void reconcile().catch(()=>console.warn('Lookup reconciliation unavailable'))},60000).unref();
 
 setInterval(() => { void pollMarkets().catch(() => console.warn("PropSignal polling unavailable")); }, 60 * 60000).unref();
+
 

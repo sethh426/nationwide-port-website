@@ -177,11 +177,7 @@ export function AcquisitionFlow({
   }
   useEffect(() => {
     void run(() => load());
-    const hide = () => {
-      if (document.hidden) close();
-    };
-    document.addEventListener("visibilitychange", hide);
-    return () => document.removeEventListener("visibilitychange", hide);
+
   }, []);
   async function open(row: Pair, keepResearch = false) {
     setPairReview(undefined);
@@ -1070,3 +1066,4 @@ export function AcquisitionFlow({
     </section>
   );
 }
+
