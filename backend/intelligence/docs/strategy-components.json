@@ -185,6 +185,7 @@
     ],
     "check": "../../tests/test_release_guard.py",
     "files": [
+      "server/connection-audit.ts",
       "server/admin-security.ts",
       "server/auth.sql",
       "server/auth.ts",
