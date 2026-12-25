@@ -1,4 +1,4 @@
-import {releaseHealth} from "./release-health.js";
+import {deploymentStatus,releaseHealth} from "./release-health.js";
 import {pipeline,reviewableSellers} from "./pipeline.js";
 import {Hold,reconcile} from "./lookup.js";
 import {validRequest,reviewAllowed} from "./admin-security.js";
@@ -87,6 +87,11 @@ const server = createServer(async (req, res) => {
       return reply(200, { ok: true });
     }
     try { await requireSession(session); } catch { return reply(401, { error: "Unauthorized" }); }
+    if(req.url==="/api/admin/release" && req.method==="GET"){
+      const state=await deploymentStatus();
+      try{await requireSession(session)}catch{return reply(401,{error:"Unauthorized"})}
+      return reply(200,state);
+    }
     if(path==="/api/admin/pipeline"){
       if(req.method!=="POST"||req.url!==path)return reply(400,{error:"Use POST without query parameters"});
       const buffers:Buffer[]=[];let bytes=0;

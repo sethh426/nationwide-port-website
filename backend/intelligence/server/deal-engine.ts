@@ -1,3 +1,4 @@
+import { listingState } from "./parcel-store.js";
 import {
   contactChecked,
   recent,
@@ -442,13 +443,14 @@ export async function updateTransaction(input: unknown) {
       if (who.parcelCandidateId) {
         const parcel = (
           await c.query(
-            "SELECT state,jurisdiction_id,assessment_id,evidence,status FROM port_parcel_candidates WHERE id=$1 FOR SHARE",
+            "SELECT state,jurisdiction_id,assessment_id,evidence,status FROM port_parcel_candidates WHERE id=$1",
             [who.parcelCandidateId],
           )
         ).rows[0];
         if (
           !parcel ||
           parcel.evidence.listedAt ||
+          (await listingState(c, who.parcelCandidateId))?.listedAt ||
           ["archived", "rejected"].includes(parcel.status) ||
           JSON.stringify([
             parcel.state,

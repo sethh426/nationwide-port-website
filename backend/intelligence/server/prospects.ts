@@ -4,6 +4,7 @@ import { Hold } from "./lookup.js";
 import { fingerprint } from "./dispatch.js";
 
 type Parcel = {
+  listingId?: string;
   state: string;
   jurisdiction_id: string;
   assessment_id: string;
@@ -63,7 +64,14 @@ export function assessParcel(p: Saved, b: Buyer) {
   return {
     ...result,
     status,
-    revision: fingerprint([p.id, p.jurisdiction_id, p.evidence, facts, b]),
+    revision: fingerprint([
+      p.id,
+      p.listingId,
+      p.jurisdiction_id,
+      p.evidence,
+      facts,
+      b,
+    ]),
   };
 }
 

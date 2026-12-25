@@ -41,6 +41,7 @@
       "server/parcel-registry.ts",
       "server/parcel-source-candidates.ts",
       "server/parcel-source.ts",
+      "server/parcel-store.ts",
       "server/property-data-contract.ts",
       "server/prospects.ts",
       "server/source-validation.ts",

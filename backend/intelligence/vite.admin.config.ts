@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 
 export default defineConfig({
+  define: {__PORT_BUILD__: JSON.stringify(/^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA??"") ? process.env.GITHUB_SHA : null)},
   plugins:[react(),{
     name:"verify-private-build",
     apply:"build",

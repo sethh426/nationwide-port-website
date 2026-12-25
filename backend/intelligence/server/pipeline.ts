@@ -1,3 +1,4 @@
+import { overlayListings, recordListing } from "./parcel-store.js";
 import {
   canValue,
   strategy,
@@ -227,6 +228,7 @@ async function snapshot(includeParcels = true) {
           )
         ).rows
       : [];
+    if (parcels.length) await overlayListings(c, parcels);
     if (rows.length > 5000 || logs.length > 20000 || parcels.length > 5000)
       throw new Hold("Capacity reached · no partial matching");
     await c.query("COMMIT");
@@ -717,21 +719,7 @@ export async function pipeline(v: any): Promise<any> {
         (listed ? check.status !== "Check listing" : !parcel.evidence.listedAt)
       )
         throw new Hold("Reload the parcel before changing its listing status");
-      const change = await pool.query(
-        `UPDATE port_parcel_candidates SET evidence=CASE WHEN $3::boolean
-         THEN evidence || jsonb_build_object('listedAt',$4::text) ELSE evidence - 'listedAt' END,
-         updated_at=now() WHERE id=$1 AND evidence=$2::jsonb AND status NOT IN ('archived','rejected')
-         AND NOT EXISTS(SELECT 1 FROM port_inquiries WHERE id=$1)`,
-        [
-          v.id,
-          JSON.stringify(parcel.evidence),
-          listed,
-          new Date().toISOString(),
-        ],
-      );
-      if (!change.rowCount)
-        throw new Hold("Parcel changed. Refresh the queue.");
-      return { ok: true };
+      return recordListing(parcel, v.buyer, listed);
     }
     if (check.status !== "Check listing" || check.revision !== v.revision)
       throw new Hold(
@@ -761,6 +749,7 @@ export async function pipeline(v: any): Promise<any> {
         revision: check.revision,
       },
       parcel.evidence,
+      parcel.listingId,
     );
     if (!result) throw new Hold("Owner research unavailable");
     return result;

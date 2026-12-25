@@ -610,6 +610,14 @@ test.skipIf(
       await pipeline({ ...research, action: "listed" });
       const held = await pipeline({ ...request, filter: "Listed" });
       expect(held.rows[0].listedAt).toBeTruthy();
+      const original = await pool.query(
+        "SELECT evidence FROM port_parcel_candidates WHERE id=$1",
+        [id],
+      );
+      expect(original.rows[0].evidence.listedAt).toBeUndefined();
+      await expect(
+        pipeline({ ...research, action: "listed" }),
+      ).rejects.toThrow();
       await expect(pipeline(research)).rejects.toThrow();
       expect(lookups).toBe(0);
       await pipeline({
@@ -617,7 +625,10 @@ test.skipIf(
         action: "recheck",
         revision: held.rows[0].checks[0].revision,
       });
-      expect((await pipeline(request)).total).toBe(1);
+      const updated = await pipeline(request);
+      expect(updated.total).toBe(1);
+      await expect(pipeline(research)).rejects.toThrow();
+      research.revision = updated.rows[0].checks[0].revision;
       expect((await pipeline(research)).duplicate).toBe(false);
       expect((await pipeline(request)).total).toBe(0);
       await expect(pipeline(research)).rejects.toThrow();

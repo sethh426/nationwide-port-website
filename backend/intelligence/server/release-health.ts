@@ -45,7 +45,24 @@ export async function storageCheck() {
       "ready"
     )
       throw Error("Unavailable");
+    const access = (
+      await c.query(`
+      SELECT
+        NOT pg_is_in_recovery() AND current_setting('default_transaction_read_only')='off' AS writable,
+        has_table_privilege('port_parcel_candidates','INSERT') AS parcels,
+        has_table_privilege('port_inquiries','INSERT') AND
+        has_table_privilege('port_inquiries','UPDATE') AS inquiries,
+        has_table_privilege('port_lead_activity','INSERT') AND
+        has_column_privilege('port_lead_activity','payload','UPDATE') AS activity
+    `)
+    ).rows[0];
     await c.query("COMMIT");
+    return {
+      writable: access.writable === true,
+      parcels: access.parcels === true,
+      inquiries: access.inquiries === true,
+      activity: access.activity === true,
+    };
   } catch (e) {
     await c.query("ROLLBACK");
     throw e;
@@ -57,4 +74,17 @@ export async function releaseHealth() {
   if (!commit) throw Error("Unpackaged release");
   await storageCheck();
   return { ok: true, commit };
+}
+
+// Operator-only release evidence. No vendor requests, credential data or lead counts.
+export async function deploymentStatus() {
+  const access = await storageCheck();
+  return {
+    commit,
+    access,
+    checkedAt: new Date().toISOString(),
+    discovery: process.env.PORT_ENABLE_FL_DISCOVERY === "true",
+    paidFlag: process.env.PORT_APIFY_BILLING_REVIEWED === "true",
+    deliveryFlag: process.env.PORT_DS_SEND === "enabled",
+  };
 }
