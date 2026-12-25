@@ -62,6 +62,7 @@ import { queryIndiana } from "./indiana-query.js";
 import { pairEvidence } from "./pair-diligence.js";
 import { reviewSavedParcel } from "./deal-intelligence/saved-parcel-review.js";
 import type { HazardSource } from "./deal-intelligence/hazard-screen.js";
+import { parseSiteRecord, type SiteRecord } from "./deal-intelligence/site-evidence.js";
 
 let diligenceBusy = false, lastDiligence = 0;
 
@@ -228,7 +229,7 @@ async function snapshot(includeParcels = true) {
     ).rows;
     const logs = (
       await c.query(
-        "SELECT id,inquiry_id,action,payload,created_at FROM port_lead_activity WHERE action IN ('contact_updated','outreach_recorded','flow_review','flow_facts','flow_sales','buyer_decision','flow_draft','flow_send','apify_lookup','identity_record','identity_review','parcel_geometry') ORDER BY created_at DESC,id LIMIT 20001",
+        "SELECT id,inquiry_id,action,payload,created_at FROM port_lead_activity WHERE action IN ('contact_updated','outreach_recorded','flow_review','flow_facts','flow_sales','buyer_decision','flow_draft','flow_send','apify_lookup','identity_record','identity_review','parcel_geometry','flow_site') ORDER BY created_at DESC,id LIMIT 20001",
       )
     ).rows;
     const parcels = includeParcels
@@ -492,6 +493,37 @@ async function saveIdentity(
   } finally {
     c.release();
   }
+}
+// Keep structured findings in the encrypted activity log, scoped to this exact pair.
+async function saveSite(s: Seller, buyer: string, revision: string, record: SiteRecord, expected: string | null) {
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    const row = await c.query(
+      "SELECT id FROM port_inquiries WHERE id=$1 AND role='landowner' AND lead_status NOT IN ('archived','disqualified','converted') FOR UPDATE",
+      [s.id],
+    );
+    const current = (await c.query(
+      "SELECT id,action FROM port_lead_activity WHERE inquiry_id=$1 AND action IN ('flow_site','flow_facts','flow_sales') ORDER BY created_at DESC,id",
+      [s.id],
+    )).rows;
+    const last = current.find((x) => x.action === "flow_site");
+    const fact = current.find((x) => x.action === "flow_facts");
+    const market = current.find((x) => x.action === "flow_sales");
+    if (!row.rowCount || (last?.id ?? null) !== expected ||
+        (fact?.id ?? null) !== s.factId ||
+        (market?.id ?? null) !== (s.history.find((x) => x.action === "flow_sales")?.eventId ?? null))
+      throw new Hold("Evidence changed. Reload before saving site review.");
+    const id = randomUUID();
+    await c.query(
+      "INSERT INTO port_lead_activity(id,inquiry_id,action,payload,created_at) VALUES($1,$2,'flow_site',$3,clock_timestamp())",
+      [id, s.id, encryptRecord({ buyer, revision, record }, "activity:" + id)],
+    );
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK");
+    throw e;
+  } finally { c.release(); }
 }
 function evaluate(b: Buyer, s: Seller, buyer: string) {
   const deal = s.m.deals?.find((x: any) => x.buyerId === buyer);
@@ -876,6 +908,20 @@ export async function pipeline(v: any): Promise<any> {
   if (!s || !buyer || !Number.isInteger(v.index) || !b)
     throw new Hold("Pair missing or suppressed");
   const result = evaluate(b, s, buyer.id);
+  if (action === "siteEvidence") {
+    if (!s.parcelId || !identity(s.facts) || result.reject.length || v.revision !== result.revision)
+      throw new Hold("Reload the linked parcel and buyer before recording site evidence");
+    let record: SiteRecord;
+    try {
+      record = parseSiteRecord(v.record, {
+        parcelId: s.parcelId, buyerId: buyer.id, revision: result.revision,
+      }, new Date().toISOString());
+    } catch (e) {
+      throw new Hold(e instanceof Error ? e.message : "Invalid site evidence");
+    }
+    await saveSite(s, buyer.id, result.revision, record, v.expected ?? null);
+    return { status: "Site evidence recorded" };
+  }
   if (action === "diligence") {
     if (process.env.PORT_ENABLE_DEAL_REVIEW !== "true")
       throw new Hold("Diligence review is awaiting activation");
@@ -911,7 +957,10 @@ export async function pipeline(v: any): Promise<any> {
       throw new Hold("Diligence review busy · retry shortly");
     diligenceBusy = true; lastDiligence = Date.now();
     try {
-      const report = await reviewSavedParcel(property, enabled, limited, evidence);
+      const siteEvent = s.history.find((x) => x.action === "flow_site" && x.buyer === buyer.id);
+      const siteReview = siteEvent?.buyer === buyer.id && siteEvent?.revision === result.revision
+        ? { record: siteEvent.record as SiteRecord, buyerId: buyer.id, revision: result.revision } : null;
+      const report = await reviewSavedParcel(property, enabled, limited, evidence, siteReview);
       return { status: report.status, report };
     } finally { diligenceBusy = false; }
   }
@@ -943,6 +992,12 @@ export async function pipeline(v: any): Promise<any> {
       facts: s.facts,
       inquiry: s.inquiry,
       market: currentSales(s),
+      siteEvent: (() => {
+        const latest = s.history.find((x) => x.action === "flow_site");
+        const pairSite = s.history.find((x) => x.action === "flow_site" && x.buyer === buyer.id);
+        return { id: latest?.eventId ?? null,
+          record: pairSite?.revision === result.revision ? pairSite.record : null };
+      })(),
       decision: s.history.find(
         (x) =>
           x.action === "buyer_decision" &&

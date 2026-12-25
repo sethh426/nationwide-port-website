@@ -63,3 +63,21 @@ Use the private release policy, protected environment file and service account. 
 - Configure PORT_DS_HOST with the account's DocuSign API hostname, PORT_DS_ACCOUNT with its UUID and PORT_DS_TOKEN with a valid server-side access token managed by the deployment secret service. Supply refreshed tokens before expiry. PORT_DS_TEMPLATE_FL or equivalent state variable must refer to the approved immutable template. Use demo first. Keep PORT_DS_SEND unset until staging review, recipient authorization and template verification. Only the exact value enabled permits the final send action.
 - Require exactly one Seller role, a signature tab and one locked text tab per label. Labels are state, name, email, parcel, property, price, title, closing, deposit, inspection and assignment. Never assume a template is sufficient for a given transaction. Verify the current revision and terms in DocuSign. Draft creation sends contract details to DocuSign even with delivery disabled.
 - Verify unauthorized and cross-origin denial, session expiry, asset headers and non-indexing on the deployed host. Test CSV preview, repeat import, changed terms, stale evidence, source suppression, budget reservation, vendor deletion and draft revision in staging. Confirm sender delivery status separately. Repository tests use synthetic records and simulated vendor responses.
+
+### Structured site evidence
+
+Open a linked parcel and buyer in Acquisitions, then Property and buyer diligence.
+Record structured site evidence before reviewing the pair. Add each finding with
+its HTTPS document reference, date checked, and a short explanation. Verify only
+documents actually reviewed for this parcel. The record is encrypted in the
+activity log and bound to the parcel, buyer and current evidence revision.
+Changing the underlying facts or buyer criteria requires a fresh review.
+
+Site fields accept JSON values for numbers, booleans, allowed-use lists and
+setbacks. Water and sewer accept available or unavailable. Use a documented
+setback envelope from a site plan for an irregular lot. A mapped area is an
+estimate, and a material disagreement with a documented area puts the review
+on hold. Current ownership, authority, title, buyer demand, assignment and
+jurisdiction findings expire after 30 days. Other findings expire after one year.
+Missing or adverse findings keep the review on hold. A completed screen remains
+subject to professional review and never authorizes outreach or a transaction.

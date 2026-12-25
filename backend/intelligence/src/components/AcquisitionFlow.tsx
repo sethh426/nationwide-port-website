@@ -1,3 +1,4 @@
+import { SiteEvidence } from "./SiteEvidence";
 import { IdentityReview } from "./IdentityReview";
 import {
   ListingCheck,
@@ -565,6 +566,12 @@ export function AcquisitionFlow({
             <details>
               <summary>Property and buyer diligence</summary>
               <p>Review the saved parcel with this buyer’s recorded criteria, sales and costs. Public hazard sources are checked when enabled. Missing evidence remains on hold.</p>
+              {d.parcelId && <details>
+                <summary>Record structured site evidence</summary>
+                <SiteEvidence key={String(d.siteEvent?.id ?? "new") + ":" + d.result.revision}
+                  record={d.siteEvent?.record} eventId={d.siteEvent?.id ?? null}
+                  revision={d.result.revision} save={v => execute("siteEvidence", v)} />
+              </details>}
               <button disabled={busy} onClick={() => void run(async () => {
                 if (!pair) return;
                 const response = await call("diligence", {
@@ -576,6 +583,9 @@ export function AcquisitionFlow({
                 <p>{pairReview.status === "professional_review" ? "Ready for professional review" : "Research required"}</p>
                 {pairReview.valuation?.range && <p>Comparable range {dollars(pairReview.valuation.range.lowCents)}–{dollars(pairReview.valuation.range.highCents)} USD</p>}
                 <p>Parcel geometry · {pairReview.geometryStatus}</p>
+                {pairReview.site && <p>Site screening · {pairReview.site.status}
+                  {pairReview.site.envelopeSqFt != null && " · estimated envelope " + Math.round(pairReview.site.envelopeSqFt) + " sq ft"}
+                </p>}
                 {pairReview.hazards?.qualification?.missing?.length > 0 &&
                   <p>Missing property evidence · {pairReview.hazards.qualification.missing.join(", ")}</p>}
                 {pairReview.reasons?.length > 0 && <ul>{pairReview.reasons.map((r: string, i: number) => <li key={i}>{r}</li>)}</ul>}

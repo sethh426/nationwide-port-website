@@ -60,7 +60,8 @@ jobs:
       - name: Package explicit release files
         run: |
           mkdir -p release/intelligence release/inquiry
-          cp -a backend/intelligence/{package.json,pnpm-lock.yaml,server,db,dist-admin} release/intelligence/
+          cp -a backend/intelligence/{package.json,pnpm-lock.yaml,server,shared,db,dist-admin} release/intelligence/
+          test -s release/intelligence/shared/site-fields.ts
           cp server/land_inquiry.py release/inquiry/
           printf '%s\n' "$GITHUB_SHA" > release/COMMIT
           tar -czf port-private-release.tar.gz -C release .

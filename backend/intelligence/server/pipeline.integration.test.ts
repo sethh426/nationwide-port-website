@@ -778,6 +778,26 @@ test.skipIf(
       expect(detail.result.status).toBe("Review");
       expect(detail.result.needs).toContain("Verify ownership");
       expect(detail.result.opportunity.interest).toBe("Unconfirmed");
+      const siteRequest = {
+        action: "siteEvidence", buyer, index, seller: id, revision: detail.result.revision,
+        expected: detail.siteEvent.id,
+        record: { proposedUse: "residential", apn, county: "Hendry", rows: [{
+          key: "site:legalAccess", value: true, sourceUrl: "https://example.invalid/deed",
+          checkedOn: today(), note: "Synthetic deed review", reviewed: true,
+        }] },
+      };
+      await expect(pipeline({ ...siteRequest, revision: "stale" })).rejects.toThrow();
+      await pipeline(siteRequest);
+      await expect(pipeline(siteRequest)).rejects.toThrow(/changed/);
+      const siteDetail = await pipeline({ action: "detail", buyer, index, seller: id });
+      expect(siteDetail.siteEvent.record.rows[0].key).toBe("site:legalAccess");
+      const siteLog = (await pool.query(
+        "SELECT id,payload FROM port_lead_activity WHERE inquiry_id=$1 AND action='flow_site'", [id],
+      )).rows[0];
+      expect(siteLog.payload).not.toContain("Synthetic deed review");
+      expect(decryptRecord(siteLog.payload, "activity:" + siteLog.id)).toMatchObject({
+        buyer, revision: detail.result.revision, record: { parcelId: id },
+      });
       expect(
         (
           await pipeline({ action: "board", ids: [buyer], filter: "Priority" })
