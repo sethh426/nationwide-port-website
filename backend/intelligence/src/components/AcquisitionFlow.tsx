@@ -180,13 +180,13 @@ export function AcquisitionFlow({
     document.addEventListener("visibilitychange", hide);
     return () => document.removeEventListener("visibilitychange", hide);
   }, []);
-  async function open(row: Pair) {
+  async function open(row: Pair, keepResearch = false) {
     const d = await call("detail", {
       seller: row.seller,
       buyer: row.buyer,
       index: row.index,
     });
-    setDetail(d);
+    setDetail({ ...d, keepResearch });
     select(row);
     setRefresh((x) => x + 1);
   }
@@ -204,7 +204,10 @@ export function AcquisitionFlow({
         msg("Contact suppressed");
         return;
       }
-      await open(pair);
+      await open(
+        pair,
+        ["lookup", "poll", "identityRecord", "identityReview"].includes(action),
+      );
       msg(result.status || result.envelope || "Saved and rechecked");
     });
   }
@@ -770,9 +773,9 @@ export function AcquisitionFlow({
                 <button>Record qualification</button>
               </form>
             </details>
-            <details>
+            <details open={d.keepResearch}>
               <summary>2 · Contact research</summary>
-              {!d.canEnrich && (
+              {!d.canEnrich && !d.researchHold && d.billingReviewed && (
                 <p>
                   Paid research is held while evidence is incomplete, a contact
                   already exists or outreach was recorded.

@@ -64,19 +64,34 @@ export function researchView(
     if (e.action === "identity_review") verdicts.push(e);
   }
   const resolution = resolveIdentity(evidence, verdicts, blocked);
-  const hold = pending
+  let hold = pending
     ? "Review pending, failed or differently bound searches first."
     : nextResearch(resolution, attempts);
   const origins = resolution.records.map((r) => r.origin);
+  const hasContact = !!(
+    resolution.phone.candidates.length || resolution.email.candidates.length
+  );
+  // Once we have a usable channel, spend again only if an independent
+  // comparison is possible. Zero-cost manual evidence remains available.
+  const canCorroborate = resolution.records.some(
+    (r) => r.grade === "Exact" && r.origin,
+  );
+  if (!hold && hasContact && !canCorroborate)
+    hold =
+      "Original source unknown. Compare free records before another paid search.";
   const sources = hold
     ? []
     : enabled().filter((source) => {
         const domain = sourceOrigin(source);
         return (
           !used.has(source) &&
+          (!hasContact || !!domain) &&
           (!domain || !origins.some((o) => o && related(o, domain)))
         );
       });
+  if (!hold && hasContact && !sources.length)
+    hold =
+      "No separate, reviewed source available. Compare an existing record.";
   return { anchor, resolution, attempts, hold, sources };
 }
 

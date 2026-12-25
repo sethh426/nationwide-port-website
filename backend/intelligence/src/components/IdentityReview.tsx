@@ -71,8 +71,8 @@ export function IdentityReview({
         ))}
         <p>
           High requires two independent sources. Only a documented direct
-          response confirms a channel. No result updates the saved contact or
-          sends a message.
+          response confirms a channel. Reporting a wrong party clears that saved
+          value. No search saves a CRM contact or sends a message.
         </p>
       </div>
       {(["phone", "email"] as const).map((field) => (

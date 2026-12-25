@@ -104,14 +104,16 @@ export function anchorFor(
   const base = full.replace(suffix, "").trim();
   let middle: string;
   if (
+    base.length >= first.length + last.length + 1 &&
     base.startsWith(first + " ") &&
     base.endsWith(" " + last) &&
-    !recorded.includes(",")
+    !recorded.replace(/,\s*(?:jr|sr|ii|iii|iv|v)\.?$/i, "").includes(",")
   )
     middle = base.slice(first.length, -last.length).trim();
   else if (
-    base.startsWith(last + " " + first + " ") ||
-    base === last + " " + first
+    (base.startsWith(last + " " + first + " ") ||
+      base === last + " " + first) &&
+    (!recorded.includes(",") || cleanName(recorded.split(",")[0]) === last)
   )
     middle = base.slice(last.length + first.length + 1).trim();
   else return null;
@@ -152,20 +154,20 @@ function currentAddress(v: unknown) {
 }
 function values(fields: unknown[], kind: "phone" | "email") {
   const out = new Set<string>();
+  const excluded = new Set<string>();
   for (const field of fields) {
     for (const item of (Array.isArray(field) ? field : [field]).slice(0, 20)) {
       const o = object(item);
-      if (o.inactive || o.disconnected || o.masked || o.isActive === false)
-        continue;
-      if (o.lastReported) {
-        const report = string(o.lastReported);
-        // Do not invent a precise date for free-text or month-only reports.
-        if (
-          /^\d{4}-\d\d-\d\d/.test(report) &&
-          !recent(report.slice(0, 10), 365)
-        )
-          continue;
-      }
+      const report = string(o.lastReported);
+      // A bare primaryPhone often duplicates a structured listing. A stale
+      // or disconnected flag on either copy must veto all copies.
+      const invalid =
+        o.inactive ||
+        o.disconnected ||
+        o.masked ||
+        o.isActive === false ||
+        (/^\d{4}-\d\d-\d\d/.test(report) && !recent(report.slice(0, 10), 365));
+      const target = invalid ? excluded : out;
       if (kind === "phone") {
         const n = string(
           typeof item === "string"
@@ -174,7 +176,7 @@ function values(fields: unknown[], kind: "phone" | "email") {
         )
           .replace(/[ ().-]/g, "")
           .replace(/^\+?1(?=\d{10}$)/, "");
-        if (/^[2-9]\d{2}[2-9]\d{6}$/.test(n)) out.add(n);
+        if (/^[2-9]\d{2}[2-9]\d{6}$/.test(n)) target.add(n);
       } else {
         const e = string(
           typeof item === "string" ? item : (o.email ?? o.address),
@@ -184,11 +186,11 @@ function values(fields: unknown[], kind: "phone" | "email") {
           /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(e) &&
           !/xxx|\.{2}|masked|redacted/.test(e)
         )
-          out.add(e);
+          target.add(e);
       }
     }
   }
-  return [...out];
+  return [...out].filter((v) => !excluded.has(v));
 }
 
 // One edit only flags records for review. It never earns contact evidence.
@@ -399,9 +401,8 @@ export function resolveIdentity(
   const all = [...phone.candidates, ...email.candidates];
   const conflict = phone.conflict || email.conflict;
   const strong = all.some((c) => c.grade === "High" || c.grade === "Confirmed");
-  const grade = withheld
-    ? "Review"
-    : conflict
+  const grade =
+    withheld || conflict
       ? "Review"
       : all.some((c) => c.grade === "Confirmed")
         ? "Confirmed"

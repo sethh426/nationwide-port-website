@@ -160,6 +160,7 @@ it("withholds household channels, ambiguous profiles and mismatched evidence", (
   }
   expect(
     make("x", {
+      primaryPhone: phone,
       phones: ["202555XXXX", { number: phone, lastReported: "2001-01-02" }],
       emails: ["m***@example.invalid", "tXXX@example.invalid"],
     }).finding,
@@ -282,6 +283,10 @@ it("uses stored provenance, excludes masked-only searches, and refuses stale or 
   };
   const s = { name: facts.ownerRecord, facts, history: [job] };
   expect(researchView(s, "parcel", blocked)?.sources).toEqual(["Whitepages"]);
+  vi.stubEnv("PORT_APIFY_ORIGINS", "");
+  const unmapped = researchView(s, "parcel", blocked)!;
+  expect(unmapped.sources).toEqual([]);
+  expect(unmapped.hold).toMatch(/unknown/i);
   for (const patch of [
     { clean: false },
     { anchor: undefined },
