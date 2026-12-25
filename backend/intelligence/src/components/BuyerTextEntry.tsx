@@ -37,6 +37,78 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [ready, setReady] = useState(false);
+  const [draftStatus, setDraftStatus] = useState("Loading draft…");
+  const revision = useRef(0);
+  const pending = useRef<unknown>(null);
+  const lastSent = useRef("");
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const mounted = useRef(false);
+  function nextRevision() {
+    revision.current = Math.max(Date.now(), revision.current + 1);
+    return revision.current;
+  }
+  function sendDraft(draft: unknown, keepalive = false) {
+    const signature = JSON.stringify(draft);
+    if (signature === lastSent.current) return;
+    lastSent.current = signature;
+    const rev = nextRevision();
+    void fetch("/api/admin/buyer-draft", {
+      method: "POST", credentials: "same-origin", cache: "no-store", keepalive,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ draft, revision: rev }),
+    }).then(r => {
+      if (!r.ok) throw Error("Draft could not be saved");
+      if (mounted.current && revision.current === rev) setDraftStatus(draft ? "Draft saved for this session" : "Draft cleared");
+    }).catch(() => {
+      if (revision.current === rev) {
+        lastSent.current = "";
+        if (mounted.current) setDraftStatus("Draft not saved. Check your connection.");
+      }
+    });
+  }
+  useEffect(() => {
+    mounted.current = true;
+    const controller = new AbortController();
+    void fetch("/api/admin/buyer-draft", { credentials: "same-origin", cache: "no-store", signal: controller.signal })
+      .then(async r => {
+        if (r.status === 401) { onUnauthorized(); return; }
+        if (!r.ok) throw Error("Draft unavailable");
+        const data = await r.json();
+        if (controller.signal.aborted) return;
+        revision.current = data.revision || 0;
+        if (data.draft) {
+          const d = data.draft;
+          setText(d.text); setName(d.name); setReference(d.reference); setDate(d.date);
+          setPreview(d.preview || undefined);
+          setDraftStatus("Draft restored");
+        } else setDraftStatus("Your draft saves automatically");
+      }).catch(() => { if (!controller.signal.aborted) setDraftStatus("Draft recovery unavailable"); })
+      .finally(() => { if (!controller.signal.aborted) setReady(true); });
+    const flush = () => {
+      if (timer.current) clearTimeout(timer.current);
+      if (pending.current) sendDraft(pending.current, true);
+    };
+    const visibility = () => { if (document.hidden) flush(); };
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      controller.abort(); mounted.current = false;
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, []);
+  useEffect(() => {
+    if (!ready) return;
+    const draft = text || name || reference || date || preview
+      ? { text, name, reference, date, preview: preview || null } : null;
+    pending.current = draft;
+    if (!draft) return;
+    setDraftStatus("Saving draft…");
+    timer.current = setTimeout(() => sendDraft(draft), 600);
+    return () => { if (timer.current) clearTimeout(timer.current); };
+  }, [ready, text, name, reference, date, preview]);
   function failed(e: unknown) {
     const msg = e instanceof Error ? e.message : "Request unavailable";
     if (msg === "Unauthorized") onUnauthorized();
@@ -109,38 +181,51 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
       } else {
         setMessage(result.added + " new buyer records saved. " + (confirmed ? "Confirmation recorded." : "Demand remains unconfirmed."));
       }
-      setPreview(undefined); setReviews(undefined); setText(""); setConfirmed(false); onSaved();
+      pending.current = null;
+      if (timer.current) clearTimeout(timer.current);
+      sendDraft(null, true);
+      setPreview(undefined); setReviews(undefined); setText(""); setName(""); setReference(""); setDate("");
+      setConfirmed(false); onSaved();
     } catch (e) { failed(e); } finally { setBusy(false); }
   }
   const blocked = !!preview?.drafts.some(d => d.blocked || !d.budget);
   return (
     <section className="buyer-text-entry" aria-labelledby="buyer-text-title">
-      <small>BUYER INTAKE</small>
-      <h3 id="buyer-text-title">Paste buyer criteria</h3>
-      <p>Paste a buyer's message. Put each Florida area on its own line, then review the extracted fields.</p>
-      <fieldset disabled={busy}>
+      <div className="intake-heading">
+        <div className="intake-icon" aria-hidden="true">✦</div>
+        <div><small>BUYER WORKSPACE</small><h3 id="buyer-text-title">Add buyer criteria</h3></div>
+      </div>
+      <div className="intake-steps" aria-label="Intake progress">
+        <span className={!preview ? "current" : "done"}>1 · Paste</span>
+        <span className={preview ? "current" : ""}>2 · Review &amp; save</span>
+      </div>
+      <p>Paste the entire buyer message. PORT will organize the areas for review.</p>
+      <div className="intake-draft-status" role="status"><i/> {draftStatus}</div>
+      <fieldset disabled={busy || !ready}>
         <label>Buyer name
           <input value={name} maxLength={150} onChange={e => { setName(e.target.value); setConfirmed(false); }} placeholder="Buyer or company"/>
         </label>
-        <label>Buyer criteria
+        {!preview && <label>Buyer criteria
           <textarea value={text} maxLength={12000} rows={6} onChange={e => {
             setText(e.target.value); setPreview(undefined); setReviews(undefined); setConfirmed(false); setError(""); setMessage("");
-          }} placeholder="Spring Hill, FL. Minimum 0.23 acres. Under $60,000."/>
-        </label>
-        <div className="buyer-text-actions">
-          <button type="button" className="port-action-primary" disabled={!text.trim()} onClick={() => void extractWithModel()}>
-            {busy ? "Working…" : "Extract + Qwen review"}
+          }} placeholder="Paste the buyer’s complete message here…"/>
+        </label>}
+        {!preview && <>
+          <button type="button" className="port-action-primary" disabled={!text.trim()} onClick={() => void extract()}>
+            {busy ? "Working…" : "Organize criteria →"}
           </button>
-          <button type="button" disabled={!text.trim()} onClick={() => void extract()}>Extract criteria</button>
-        </div>
-        <p role="status">Qwen 0.5B · {modelState === "resources_unavailable" ? "Server resources unavailable" :
-          modelState === "loading" ? "Loading public model files…" :
-          modelState === "reviewing" ? "Reviewing privately…" :
-          modelState === "complete" ? "Review complete" : "Loads on demand on the PORT server"}. First use may take several minutes.</p>
+          <details className="intake-advanced">
+            <summary>Optional model review</summary>
+            <p>Qwen checks the extracted criteria. First use may take several minutes. Status · {modelState.replaceAll("_", " ")}.</p>
+            <button type="button" disabled={!text.trim()} onClick={() => void extractWithModel()}>Run Qwen review</button>
+          </details>
+        </>}
         {preview && <div className="buyer-text-preview">
-          <p role="status">Hugging Face {preview.tokenizer} tokenizer · {preview.tokenCount} / {preview.tokenLimit} tokens · local processing</p>
-          {preview.drafts.map((d, i) => <fieldset key={i} className="buyer-text-row">
-            <legend>{d.area}</legend>
+          <div className="intake-review-heading"><h4>Review areas</h4><span>{preview.drafts.length} areas</span></div>
+          <p>Open an area to check or edit its details. Restrictions remain in each area's notes.</p>
+          {preview.drafts.map((d, i) => <details key={i} className="buyer-text-row">
+            <summary><span>{d.area}</span><em>{d.blocked ? "Needs review" : "Review"}</em></summary>
+            <fieldset>
             {reviews?.[i]?.status === "agrees" && <p>{reviews[i].detail}</p>}
             {d.issues.length > 0 && <ul>{d.issues.map(x => <li key={x}>{x}</li>)}</ul>}
             <div className="acq-fields">
@@ -159,7 +244,9 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
             <label>Source and restrictions
               <textarea rows={3} maxLength={2000} value={d.notes} onChange={e => edit(i, "notes", e.target.value)}/>
             </label>
-          </fieldset>)}
+            </fieldset>
+          </details>)}
+          <details className="intake-advanced"><summary>Confirm directly with buyer (optional)</summary>
           <label>Buyer communication reference
             <input value={reference} maxLength={1000} onChange={e => { setReference(e.target.value); setConfirmed(false); }}
               placeholder="Optional unless directly confirmed"/>
@@ -172,8 +259,10 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
               onChange={e => setConfirmed(e.target.checked)}/>
             I directly confirmed every displayed criterion and restriction with this buyer.
           </label>
+          </details>
           <p>{blocked ? "Resolve flagged rows before confirming. You can save these as unconfirmed drafts." :
             "Unconfirmed criteria stay paused until reviewed."}</p>
+          <button type="button" onClick={() => { setPreview(undefined); setReviews(undefined); setConfirmed(false); }}>Back to text</button>
           <button type="button" className="port-action-primary" disabled={!name.trim()} onClick={() => void save()}>
             {confirmed ? "Save confirmed criteria" : "Save unconfirmed drafts"}
           </button>
@@ -184,3 +273,4 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
     </section>
   );
 }
+

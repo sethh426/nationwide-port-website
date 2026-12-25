@@ -98,17 +98,55 @@
 .strategy-card .strategy-row b{color:#a3efd6;font-variant-numeric:tabular-nums}
 .strategy-card .strategy-row small{display:block;color:#b3c7cd;margin:4px 0 0}
 
-.buyer-text-entry{border:1px solid #33554a;background:#13231f;border-radius:12px;padding:clamp(16px,2.5vw,24px);margin:16px 0 24px}
-.buyer-text-entry>small{color:#a6d9c2;letter-spacing:.12em;font-weight:700}
-.buyer-text-entry h3{font-size:23px;margin:5px 0}
-.buyer-text-entry p,.buyer-text-entry li{color:#b8c8c9;font-size:14px}
+
+.buyer-text-entry {
+  color:#e9f1f1;
+  background:linear-gradient(145deg,#182a2c,#111b23 72%);
+  border:1px solid #35504f;
+  border-radius:22px;
+  box-shadow:0 18px 46px #060e1530;
+  padding:clamp(18px,4vw,34px);
+  margin:18px 0 28px;
+  max-width:760px;
+}
+.intake-heading{display:flex;align-items:center;gap:14px}
+.intake-icon{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:#a7e6cc;color:#15382c;font-size:26px;flex-shrink:0}
+.buyer-text-entry small{color:#9bdcc5;letter-spacing:.15em;font-size:10px;font-weight:750}
+.buyer-text-entry h3{font-size:clamp(23px,4vw,32px);letter-spacing:-.045em;margin:2px 0;color:#f1f6f5}
+.intake-steps{display:flex;gap:8px;margin:22px 0 12px;flex-wrap:wrap}
+.intake-steps span,.intake-review-heading span{font-size:12px;border-radius:100px;padding:7px 12px;color:#a8babf;background:#223039}
+.intake-steps .current{background:#a7e6cc;color:#123226;font-weight:700}
+.intake-steps .done{color:#a7e6cc;background:#263f39}
+.buyer-text-entry p,.buyer-text-entry li{color:#b8c8cc;font-size:14px;line-height:1.55}
+.intake-draft-status{font-size:12px;color:#a7d8c6;margin:12px 0 20px;display:flex;align-items:center;gap:7px}
+.intake-draft-status i{width:7px;height:7px;background:#87d6b2;border-radius:50%}
 .buyer-text-entry fieldset{border:0;padding:0;margin:0;min-width:0}
-.buyer-text-entry label{display:grid;gap:6px;margin:12px 0;color:#e5efed;font-size:14px}
-.buyer-text-entry input:not([type=checkbox]),.buyer-text-entry textarea{width:100%;min-width:0;background:#101820;color:#edf4f8;border:1px solid #3a4c5c;border-radius:8px;padding:11px;font:inherit}
-.buyer-text-entry .port-action-primary{background:#a6d9c2;color:#10251f;min-height:46px;font-weight:700}
-.buyer-text-preview{border-top:1px solid #33554a;margin-top:18px;padding-top:8px}
-.buyer-text-entry .buyer-text-row{border:1px solid #3a4c5c;padding:12px;border-radius:8px;margin:14px 0}
-.buyer-text-row legend{padding:0 6px;color:#a6d9c2;font-weight:700}
+.buyer-text-entry label{display:grid;gap:7px;margin:15px 0;color:#d8e5e7;font-size:14px;font-weight:550}
+.buyer-text-entry input:not([type=checkbox]),.buyer-text-entry textarea{
+  box-sizing:border-box;width:100%;min-width:0;background:#0e1921;color:#edf4f8;
+  border:1px solid #394c56;border-radius:11px;padding:13px;font:inherit
+}
+.buyer-text-entry textarea{resize:vertical;min-height:150px;line-height:1.55}
+.buyer-text-entry input:focus,.buyer-text-entry textarea:focus{border-color:#9edcc5}
+.buyer-text-entry .port-action-primary{background:#a7e6cc;color:#102c22;min-height:48px;font-weight:750;border:0;padding:12px 19px;border-radius:11px}
+.buyer-text-preview{border-top:1px solid #31464c;margin-top:20px;padding-top:16px}
+.intake-review-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.intake-review-heading h4{font-size:21px;margin:0;color:#edf5f4;letter-spacing:-.03em}
+.acq .buyer-text-entry .buyer-text-row,.acq .buyer-text-entry .intake-advanced{
+  background:#15232b;border:1px solid #354952;border-radius:12px;padding:13px 15px;margin:10px 0
+}
+.buyer-text-entry summary{cursor:pointer;color:#e2eeee;font-size:14px}
+.buyer-text-row summary{display:flex;justify-content:space-between;align-items:center;gap:12px;list-style:none}
+.buyer-text-row summary::after{content:"+";color:#a7e6cc;font-size:21px;line-height:1}
+.buyer-text-row[open] summary::after{content:"−"}
+.buyer-text-row summary span{flex:1}
+.buyer-text-row summary em{font-size:11px;font-style:normal;color:#a9c1c4}
 .buyer-text-entry .buyer-text-check{display:flex;align-items:flex-start;gap:9px}
 .buyer-text-check input{width:18px;height:18px;flex-shrink:0}
 .buyer-text-entry [role=alert]{color:#ffb4a8}
+@media(max-width:540px){
+  .buyer-text-entry{padding:17px;border-radius:17px}
+  .buyer-text-entry .port-action-primary{width:100%}
+  .buyer-text-entry .acq-fields{grid-template-columns:1fr}
+  .buyer-text-entry input:not([type=checkbox]),.buyer-text-entry textarea{font-size:16px}
+}
