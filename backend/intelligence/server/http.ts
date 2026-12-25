@@ -87,6 +87,12 @@ const server = createServer(async (req, res) => {
       return reply(200, { ok: true });
     }
     try { await requireSession(session); } catch { return reply(401, { error: "Unauthorized" }); }
+    if(req.url==="/api/admin/connections" && req.method==="POST"){
+      const { connectionAudit } = await import("./connection-audit.js");
+      const report = await connectionAudit();
+      try{await requireSession(session)}catch{return reply(401,{error:"Unauthorized"})}
+      return reply(200,report);
+    }
     if(req.url==="/api/admin/release" && req.method==="GET"){
       const state=await deploymentStatus();
       try{await requireSession(session)}catch{return reply(401,{error:"Unauthorized"})}
@@ -275,9 +281,6 @@ const server = createServer(async (req, res) => {
 });
 server.requestTimeout = 15000;
 server.headersTimeout = 10000;
-server.listen(8788, "127.0.0.1", () => {
-  void import("./connection-audit.js").then(m => m.logConnectionAudit())
-    .catch(() => console.warn("PORT connection audit unavailable"));
-});
+server.listen(8788, "127.0.0.1");
 
 setInterval(()=>{void reconcile().catch(()=>console.warn('Lookup reconciliation unavailable'))},60000).unref();

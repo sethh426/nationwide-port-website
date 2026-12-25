@@ -58,6 +58,24 @@ export function ReleaseCheck({
       });
     return () => c.abort();
   }, [run, onUnauthorized]);
+  const [audit, setAudit] = useState<any>();
+  const [checking, setChecking] = useState(false);
+  const [auditError, setAuditError] = useState(false);
+  async function checkConnections() {
+    setChecking(true);
+    setAudit(undefined);
+    setAuditError(false);
+    try {
+      const r = await fetch("/api/admin/connections", {
+        method: "POST", credentials: "same-origin", cache: "no-store",
+        headers: { "Content-Type": "application/json" }, body: "{}",
+      });
+      if (r.status === 401) { onUnauthorized(); return; }
+      if (!r.ok) throw Error();
+      setAudit(await r.json());
+    } catch { setAuditError(true); }
+    finally { setChecking(false); }
+  }
   const state = data && releaseSummary(data, app);
   const flag = (v: boolean) =>
     v === true ? "Enabled" : v === false ? "Off" : "Unknown";
@@ -112,6 +130,25 @@ export function ReleaseCheck({
           </p>
         </>
       )}
+      <button disabled={checking} onClick={() => void checkConnections()}>
+        {checking ? "Checking live connections…" : "Verify live connections"}
+      </button>
+      {auditError && <p role="alert">Live connection check unavailable.</p>}
+      {audit && <section aria-live="polite">
+        <div className="strategy-row">Database <b>{audit.database?.status ?? "unverified"}</b></div>
+        <div className="strategy-row">Apify authentication <b>{audit.apify?.auth ?? "unverified"}</b></div>
+        <div className="strategy-row">Apify billing reviewed <b>{audit.apify?.billingReviewed ? "Yes" : "No"}</b></div>
+        <div className="strategy-row">Buyer records <b>{audit.buyers?.activeBuyerRecords ?? "unverified"}</b></div>
+        <div className="strategy-row">Current criteria with budget and area <b>{audit.buyers?.currentWithBudgetAndArea ?? "unverified"}</b></div>
+        <div className="strategy-row">Matched pairs <b>{audit.buyers?.matches ?? "unverified"}</b></div>
+        <div className="strategy-row">Contract delivery <b>{audit.docusign?.deliveryEnabled ? "Enabled" : "Off"}</b></div>
+        {Object.entries(audit.docusign?.templates ?? {}).map(([state, item]: [string, any]) =>
+          <div className="strategy-row" key={state}>DocuSign {state}
+            <b>{item.status === "readable" && item.sellerRole && item.signatureTab && item.requiredTextTabsPresent
+              ? "Template readable" : item.status === "readable" ? "Template needs review" : item.status}</b>
+          </div>)}
+        <p>Read-only check. No paid lookup or contract was created or sent.</p>
+      </section>}
       <button disabled={!data && !error} onClick={() => retry((n) => n + 1)}>
         Check again
       </button>

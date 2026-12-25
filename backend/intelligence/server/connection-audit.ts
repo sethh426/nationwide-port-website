@@ -68,8 +68,3 @@ export async function connectionAudit() {
   });
   return result;
 }
-// Log only aggregate health. No credentials, contacts, property addresses or document contents.
-export async function logConnectionAudit() {
-  const result = await connectionAudit();
-  console.log("PORT_CONNECTION_AUDIT " + JSON.stringify(result));
-}
