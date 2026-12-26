@@ -1,4 +1,3 @@
-import { NextAction } from "./NextAction";
 import { BuyerTextEntry } from "./BuyerTextEntry";
 import { TransactionEditor } from "./TransactionEditor";
 import type { buildProductionGuide, GuideSection } from "../../server/production-guide";
@@ -11,7 +10,7 @@ import {
   Decision,
 } from "./StrategyReview";
 import { Opportunity, SellerEvidence } from "./Opportunity";
-import { BuyerReview } from "./BuyerReview";
+import { BuyerDirectory } from "./BuyerReview";
 import { ParcelWorkbench } from "./ParcelWorkbench";
 import React, { useState, useEffect, useRef } from "react";
 import "./acquisition.css";
@@ -208,6 +207,9 @@ export function AcquisitionFlow({
     page: 0,
   });
   const [parcelMode, setParcelMode] = useState(false);
+  const [workspace, setWorkspace] = useState<"buyers" | "entry" | "matches" | "tools">("buyers");
+  const [directory, setDirectory] = useState<any[]>([]);
+  const [selectedBuyer, setSelectedBuyer] = useState<string | null>(null);
   const pending = useRef(false);
   const pendingJump = useRef<"buyer-review" | "parcels" | null>(null);
   const [pairReview, setPairReview] = useState<any>();
@@ -247,6 +249,7 @@ export function AcquisitionFlow({
     const data = await call("board", next);
     setScope(next);
     setBoard(data);
+    if (next.all) setDirectory(data.confirmations ?? []);
     if (!data.sellerCount && data.buyers.length) setParcelMode(true);
     select(undefined);
     setDetail(undefined);
@@ -264,8 +267,10 @@ export function AcquisitionFlow({
   }, [pair, board, parcelMode]);
   function guideJump(section: GuideSection) {
     if (section === "buyer-review") {
+      setSelectedBuyer(pair?.buyer ?? null);
+      setWorkspace("buyers");
       pendingJump.current = "buyer-review";
-      void run(() => load());
+      void run(() => load({ ...scope, all: true, ids: [], page: 0 }));
     } else jumpTo(section);
   }
   async function open(row: Pair, keepResearch = false) {
@@ -344,9 +349,9 @@ export function AcquisitionFlow({
   }, [pair, detail]);
   return (
     <section className="port-console acq">
-      <header>
-        <small>ACQUISITIONS</small>
-        <h2>{pair ? pair.name : "Buyer to seller"}</h2>
+      {pair && <header>
+        <small>OPPORTUNITY REVIEW</small>
+        <h2>{pair.name}</h2>
         <button
           disabled={busy}
           onClick={() => (pair ? void run(() => load()) : close())}
@@ -354,33 +359,53 @@ export function AcquisitionFlow({
           {pair ? "Back to results" : "Close"}
         </button>
         <p role="status">{busy ? "Checking records…" : message}</p>
-      </header>
-      {!board && !pair && <NextAction stage="CHECKING" title="Loading acquisition status"
-        description="Check the status message if records do not load."/>}
-      {!pair && board && <section className="acq-guide" aria-label="Acquisition starting point">
-        <small>PRODUCTION GUIDE</small>
-        <h3>{!board.buyers.length ? "Start with buyer criteria" : !board.sellerCount ? "Find parcels for your buyers" : "Review the next opportunity"}</h3>
-        <p>{!board.buyers.length ? "Paste the buyer's requirements and confirm each area." : !board.sellerCount ? "Search by confirmed criteria. Verify listing status before researching owners." : "Open a record to see its next evidence check and the reasons it is held."}</p>
-        {!board.buyers.length ? <button type="button" className="port-action-primary" onClick={() => jumpTo("buyer")}>Enter buyer criteria →</button>
-          : !board.sellerCount ? <button type="button" className="port-action-primary" onClick={() => {
-              if (parcelMode) jumpTo("parcels");
-              else { pendingJump.current = "parcels"; setParcelMode(true); }
-            }}>Find parcels →</button>
-          : board.matches?.some((x: Pair) => x.status !== "Excluded") && !parcelMode
-            ? <button type="button" className="port-action-primary" onClick={() => void run(() => open(board.matches.find((x: Pair) => x.status !== "Excluded")))}>Open next record →</button>
-            : <button type="button" className="port-action-primary" onClick={() => {
-                setParcelMode(false);
-                void run(() => load({ ...scope, filter: board.counts?.Review ? "Review" : board.counts?.Matched ? "Matched" : "Priority", page: 0 }));
-              }}>Review seller records →</button>}
-      </section>}
-      {!pair && <details id="acq-guide-buyer" open={!board?.buyers.length}>
-        <summary>Buyer text entry</summary>
-        <BuyerTextEntry onUnauthorized={onUnauthorized} onSaved={() => void run(() => load())}/>
-      </details>}
+      </header>}
+      {!pair && <>
+        <div className="buyer-workspace-heading">
+          <div><small>BUYER WORKSPACE</small><h2>Buyers &amp; matches</h2>
+            <p>Manage demand, review criteria and find the next parcel.</p></div>
+          {workspace !== "entry" && <button type="button" className="buyer-primary" onClick={() => setWorkspace("entry")}>+ Add buyer criteria</button>}
+        </div>
+        <p className="buyer-workspace-status" role="status">{busy ? "Checking records…" : message}</p>
+        <nav className="buyer-workspace-nav" aria-label="Buyer workspace views">
+          {([["buyers","Buyer directory"],["matches","Parcel matches"],["tools","Tools"]] as const).map(([key,label]) =>
+            <button type="button" key={key} aria-pressed={workspace === key} onClick={() => {
+              setWorkspace(key);
+              if (key === "buyers" && board && !scope.all) void run(() => load({ ...scope, all:true, ids:[], page:0 }));
+            }}>{label}</button>)}
+        </nav>
+        {workspace === "entry" && <button type="button" onClick={() => setWorkspace("buyers")}>← Back to directory</button>}
+        <div style={workspace === "entry" ? undefined : {display:"none"}}>
+          <BuyerTextEntry onUnauthorized={onUnauthorized} onSaved={() => {
+            setSelectedBuyer(null); setWorkspace("buyers");
+            void run(async () => {
+              await load({ ...scope, all:true, ids:[], page:0 });
+              msg("Buyer directory refreshed.");
+            });
+          }}/>
+        </div>
+        {workspace === "buyers" && <div id="acq-guide-buyer-review">
+          {!board ? <p role="status">{busy ? "Loading buyers…" : message || "Buyer status unavailable."}</p> :
+            <BuyerDirectory rows={directory} selected={selectedBuyer} busy={busy} onSelect={setSelectedBuyer}
+              onFind={id => {
+                void run(async () => {
+                  await load({ ...scope, all:false, ids:[id], page:0, filter:"Priority" });
+                  setParcelMode(true); setWorkspace("matches");
+                });
+              }}
+              save={values => void run(async () => {
+                await call("reviewDemand", values);
+                await load({ ...scope, all:true, ids:[], page:0 });
+                msg("Buyer criteria updated.");
+              })}/>
+          }
+        </div>}
+      </>}
       <fieldset disabled={busy}>
         {!pair && board && (
           <>
-            <details open={!board.buyers.length}>
+            <div style={workspace === "tools" ? undefined : {display:"none"}}>
+            <details>
               <summary>Import buyer criteria</summary>
               <p>
                 CSV · up to 100 rows · USD · one area per row. Use true or false
@@ -434,6 +459,7 @@ export function AcquisitionFlow({
                           filter: "Priority",
                           page: 0,
                         });
+                        setWorkspace("matches");
                         msg(
                           r.added +
                             " saved · " +
@@ -480,6 +506,8 @@ export function AcquisitionFlow({
                 </p>
               )}
             </details>
+            </div>
+            <div style={workspace === "matches" ? undefined : {display:"none"}}>
             <label>
               Buyer list
               <select
@@ -515,18 +543,6 @@ export function AcquisitionFlow({
                 ))}
               </select>
             </label>
-            <div id="acq-guide-buyer-review"><BuyerReview
-              rows={board.confirmations ?? []}
-              save={(values) =>
-                void run(async () => {
-                  await call("reviewDemand", values);
-                  await load({ ...scope, page: 0 });
-                  msg(
-                    "Buyer rules updated. Parcel and seller matches rechecked.",
-                  );
-                })
-              }
-            /></div>
             <nav id="acq-view-switch" tabIndex={-1} aria-label="Acquisition views" className="parcel-switch">
               <button
                 aria-pressed={parcelMode}
@@ -662,6 +678,7 @@ export function AcquisitionFlow({
                 )}
               </>
             )}
+            </div>
           </>
         )}
         {pair && d && (
@@ -1205,4 +1222,5 @@ export function AcquisitionFlow({
     </section>
   );
 }
+
 

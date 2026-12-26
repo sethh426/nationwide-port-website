@@ -191,3 +191,39 @@
 @media(max-width: 480px) {
   .acq .acq-brief dl > div { grid-template-columns: 1fr; gap: 3px; }
 }
+
+
+.buyer-workspace-heading {display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:12px 0 18px}
+.buyer-workspace-heading small {font-size:11px;letter-spacing:.14em;color:#9bdcc5;font-weight:700}
+.buyer-workspace-heading h2 {font-size:clamp(26px,4vw,38px);letter-spacing:-.045em;color:#eef6f3;margin:3px 0}
+.buyer-workspace-heading p,.buyer-list-heading p {margin:0;color:#aebfc6}
+.acq button.buyer-primary,.acq button.buyer-primary:hover {background:#a7e6cc;color:#123329;border:0;font-weight:700;padding:11px 17px}
+.buyer-workspace-nav {display:flex;gap:5px;flex-wrap:wrap;border-bottom:1px solid #34464d;margin:0 0 20px;padding-bottom:8px}
+.acq .buyer-workspace-nav button {background:transparent;color:#b9cbd0;border:1px solid transparent;margin:0;padding:9px 13px}
+.acq .buyer-workspace-nav button[aria-pressed=true] {background:#223c35;color:#b9efd9;border-color:#3e6757}
+.buyer-workspace-status:empty {display:none}
+.buyer-stats {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 23px}
+.buyer-stats div {display:flex;flex-direction:column;gap:3px;background:#17272d;border:1px solid #32464e;border-radius:14px;padding:14px}
+.buyer-stats strong {color:#a7e6cc;font-size:clamp(22px,4vw,30px);line-height:1.1}
+.buyer-stats span {color:#b9cbd0;font-size:12px}
+.buyer-list-heading h3 {color:#edf5f3;font-size:21px;margin:0 0 3px}
+.acq .buyer-card {background:#142129;border:1px solid #354952;border-radius:15px;padding:16px;margin:10px 0}
+.buyer-card-top {display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.buyer-card-top h4 {color:#edf5f3;margin:0;font-size:18px}
+.buyer-card-top p {margin:2px 0}
+.buyer-badge {border-radius:30px;padding:5px 10px;font-size:11px;white-space:nowrap;font-weight:700}
+.buyer-badge.current {background:#244438;color:#ace6c6}
+.buyer-badge.review {background:#413527;color:#ffd09a}
+.buyer-card-actions {display:flex;gap:7px;flex-wrap:wrap}
+.acq .buyer-review-details {margin:12px 0 0;padding:12px;background:#101b22}
+.buyer-empty {padding:20px;border:1px dashed #39515a;border-radius:14px}
+@media(max-width:540px) {
+ .buyer-stats {gap:6px}
+ .buyer-stats div {padding:10px}
+ .buyer-card-top {flex-wrap:wrap}
+ .buyer-card-actions button {flex:1}
+ .buyer-workspace-heading > button {width:100%}
+}
+.buyer-directory-filters {display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:12px 0}
+.buyer-directory-filters label {flex:1;min-width:150px;margin:0}
+.acq .buyer-directory-filters button[aria-pressed=true] {background:#a7e6cc;color:#123329}
