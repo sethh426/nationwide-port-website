@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "npm run test && node --check public/exchange.js && node scripts/build-resources.mjs && vite build && node scripts/minify-public-css.mjs",
     "preview": "vite preview",
-    "test": "node --test tests/exchange-data.test.mjs"
+    "test": "node --test tests/exchange-data.test.mjs && node --test tests/land-compare.test.cjs"
   },
   "dependencies": {
     "react": "^18.3.1",
