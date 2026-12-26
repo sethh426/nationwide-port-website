@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("../db/index.js", () => ({ pool: {} }));
 import { classifyIntent, collectMarket, marketKey, normalizeProperty, normalizeSource, parseMarket, suggestMatches } from "./propsignal.js";
+import { today } from "./evidence-policy.js";
 import type { Buyer } from "./matching.js";
 
 const market = { city: "Spring Hill", state: "FL" };
@@ -39,7 +40,7 @@ describe("PropSignal research", () => {
     const p = normalizeProperty(property)!;
     const buyer = { state: "FL", town: "Spring Hill", zip: "", section: "", excludedSections: "",
       minAcres: 0.2, maxAcres: null, budget: 20000, demandConfirmed: true, doNotContact: false,
-      confirmedOn: new Date().toISOString().slice(0, 10), notes: "" } as Buyer;
+      confirmedOn: today(), notes: "" } as Buyer;
     const matches = suggestMatches(p, market, [{ id: "buyer", name: "Buyer", boxes: [buyer] }]);
     expect(matches).toHaveLength(1);
     expect(matches[0].needs).toContain("Verify public marketing status");
