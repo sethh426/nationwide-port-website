@@ -1,9 +1,14 @@
 name: Inspect PORT private release
-# The private package workflow also runs for changes to this file.
+# Inspect the active release whenever the private package is built from main.
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/activate-port-release.yml']
+    paths:
+      - 'backend/intelligence/**'
+      - 'server/land_inquiry.py'
+      - 'deploy/**'
+      - '.github/workflows/private-release.yml'
+      - '.github/workflows/activate-port-release.yml'
 permissions:
   contents: read
   actions: read
@@ -12,6 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   inspect:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-24.04
     environment: production
     steps:
