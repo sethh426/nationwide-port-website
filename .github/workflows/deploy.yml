@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('port-website-pr-{0}', github.event.pull_request.number) || 'port-website-production' }}
+  group: ${{ github.event_name == 'pull_request' && format('port-website-pr-{0}', github.event.pull_request.number) || github.ref == 'refs/heads/main' && 'port-website-production' || format('port-website-verify-{0}', github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -50,7 +50,7 @@ jobs:
   deploy:
     name: Deploy verified main to OVH
     needs: verify
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     environment: production
     steps:
@@ -80,6 +80,14 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
+
+      - name: Confirm deployment is the current main commit
+        run: |
+          CURRENT_MAIN_SHA="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
+          if [ -z "$CURRENT_MAIN_SHA" ] || [ "$GITHUB_SHA" != "$CURRENT_MAIN_SHA" ]; then
+            echo "::error::Deployment stopped because this commit is no longer the head of main."
+            exit 1
+          fi
 
       - name: Deploy to OVH
         env:
