@@ -3,7 +3,7 @@
     "slug": "how-to-find-property-lines-online",
     "category": "Selling land",
     "title": "How to Find Property Lines Online for Free",
-    "description": "Use a county parcel map to locate a vacant lot, even without a street address. Learn how to check the parcel number and when you need a survey.",
+    "description": "Use county parcel maps to locate vacant land, check parcel IDs and understand mapped boundaries. Learn when a professional land survey is necessary.",
     "audience": "sell",
     "sections": [
       [
@@ -61,7 +61,7 @@
     "slug": "selling-vacant-land",
     "category": "Selling land",
     "title": "How to Sell Vacant Land: A Step-by-Step Guide",
-    "description": "A practical sequence for preparing a parcel, comparing offers and moving toward closing.",
+    "description": "Learn how to sell vacant land, prepare property records, compare purchase offers and plan a title-company closing with PORT's practical landowner guide.",
     "audience": "sell",
     "sections": [
       [
@@ -119,7 +119,7 @@
     "slug": "vacant-land-value",
     "category": "Selling land",
     "title": "What Determines Vacant Land Value?",
-    "description": "A framework for comparing land sales without mistaking asking prices for market value.",
+    "description": "Learn what determines vacant land value, including comparable sales, legal access, zoning, utilities and development constraints before pricing a parcel.",
     "audience": "sell",
     "sections": [
       [
@@ -177,7 +177,7 @@
     "slug": "inherited-land",
     "category": "Selling land",
     "title": "Selling inherited land: where to start",
-    "description": "Organize ownership, estate authority and tax questions before discussing a sale.",
+    "description": "Learn how to prepare inherited land for sale, verify ownership and estate authority, organize property records and identify important tax questions.",
     "audience": "sell",
     "sections": [
       [
@@ -235,7 +235,7 @@
     "slug": "land-with-unpaid-taxes",
     "category": "Selling land",
     "title": "Can you sell land with unpaid property taxes?",
-    "description": "How to investigate delinquency and avoid assuming a parcel is still transferable.",
+    "description": "Explore how unpaid property taxes can affect a vacant land sale, where to verify delinquent balances and what to clarify before agreeing to closing.",
     "audience": "sell",
     "sections": [
       [
@@ -293,7 +293,7 @@
     "slug": "selling-land-out-of-state",
     "category": "Selling land",
     "title": "Selling land from another state",
-    "description": "A remote owner's checklist for property research and a secure closing.",
+    "description": "Learn how to sell land from another state, verify parcel records remotely, coordinate closing documents and protect yourself against payment fraud.",
     "audience": "sell",
     "sections": [
       [
@@ -351,7 +351,7 @@
     "slug": "buildable-lot-checklist",
     "category": "Buying land",
     "title": "What makes a vacant lot buildable?",
-    "description": "Check zoning, access, utilities, flood risk and title before buying a vacant lot, with questions to ask local offices.",
+    "description": "Check whether a vacant lot may be buildable by investigating zoning, legal access, utilities, setbacks, wetlands and other development restrictions.",
     "audience": "buy",
     "sections": [
       [
@@ -421,7 +421,7 @@
     "slug": "builder-land-buy-box",
     "category": "Buying land",
     "title": "How builders define a land buy box",
-    "description": "Turn acquisition preferences into a consistent parcel screening framework.",
+    "description": "Learn how builders define land acquisition criteria, including target markets, lot dimensions, utilities, development constraints and purchase budgets.",
     "audience": "buy",
     "sections": [
       [
@@ -479,7 +479,7 @@
     "slug": "off-market-land",
     "category": "Buying land",
     "title": "How to research off-market land",
-    "description": "A responsible way to identify parcels and evaluate whether an owner may be interested.",
+    "description": "Learn how to research off-market land using official parcel records, identify potential opportunities and approach property owners responsibly.",
     "audience": "buy",
     "sections": [
       [
@@ -537,7 +537,7 @@
     "slug": "land-closing-costs",
     "category": "Selling land",
     "title": "Land Closing Costs and Seller Proceeds",
-    "description": "Estimate proceeds using actual quotes rather than a universal percentage.",
+    "description": "Understand vacant land closing costs, request accurate settlement estimates and calculate potential seller proceeds before accepting a purchase offer.",
     "audience": "sell",
     "sections": [
       [
@@ -595,7 +595,7 @@
     "slug": "building-permits-land-demand",
     "category": "Market intelligence",
     "title": "Using building permits to research land demand",
-    "description": "How to interpret official construction activity without confusing it with buyer offers.",
+    "description": "Learn how to use official building permit data to research local construction activity while distinguishing development trends from actual buyer demand.",
     "audience": "buy",
     "sections": [
       [
@@ -653,7 +653,7 @@
     "slug": "sell-land-without-a-realtor",
     "category": "Selling land",
     "title": "How to Sell Land Without a Realtor",
-    "description": "Compare direct offers and owner-led marketing, prepare a parcel fact sheet, and plan a secure vacant-land closing.",
+    "description": "Explore the steps for selling vacant land without a Realtor, from preparing parcel information and evaluating offers to verifying closing arrangements.",
     "audience": "sell",
     "emphasis": "direct offer",
     "sections": [
@@ -699,7 +699,7 @@
     "slug": "vacant-land-due-diligence-checklist",
     "category": "Buying land",
     "title": "Vacant Land Due Diligence Checklist",
-    "description": "Track title, access, zoning, site conditions and deadlines before committing to a vacant-land purchase.",
+    "description": "Use this vacant land due diligence checklist to review title, legal access, zoning, utilities and environmental constraints before making an offer.",
     "audience": "buy",
     "emphasis": "written diligence plan",
     "sections": [
@@ -749,7 +749,7 @@
     "slug": "land-access-and-easements",
     "category": "Buying land",
     "title": "Land Access and Easements: What to Verify",
-    "description": "Learn how to investigate road frontage, recorded access rights and physical access before buying or selling land.",
+    "description": "Learn how to verify legal access and easements for vacant land, review recorded documents and identify questions to resolve before closing.",
     "audience": "buy",
     "emphasis": "recorded access rights",
     "sections": [

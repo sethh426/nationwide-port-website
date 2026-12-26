@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run test && node --check public/exchange.js && node scripts/build-resources.mjs && vite build",
+    "build": "npm run test && node --check public/exchange.js && node scripts/build-resources.mjs && vite build && node scripts/minify-public-css.mjs",
     "preview": "vite preview",
     "test": "node --test tests/exchange-data.test.mjs"
   },
@@ -15,6 +15,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
-    "vite": "^6.4.6"
+    "vite": "^6.4.6",
+    "esbuild": "^0.25.12"
   }
 }
