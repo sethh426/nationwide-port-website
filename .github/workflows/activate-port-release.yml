@@ -41,7 +41,7 @@ jobs:
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
           VPS_HOST: ${{ secrets.VPS_HOST }}
           COMMIT: ${{ github.sha }}
-          START_ONCE: ${{ github.event.before == '9e47f531461b4c26debcaed2ad1d61c282adb765' }}
+          START_ONCE: ${{ github.event.before == 'e8b89fe5aa0a19b1a48ce13b1a570fa5f0f40cff' }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ secrets.VPS_PORT }}
         run: |
@@ -57,7 +57,7 @@ jobs:
           case "$commit" in *[!a-f0-9]*|'') exit 1;; esac
           test "${#commit}" -eq 40
           if [ "$2" = true ]; then
-            sudo -n systemctl start --no-block port-deploy.service
+            systemctl --no-ask-password start --no-block port-deploy.service
           fi
           systemctl show port-deploy.service -p Result -p ExecMainStatus -p ActiveState -p SubState
           systemctl show port-deploy.timer -p ActiveState -p SubState -p NextElapseUSecRealtime -p NextElapseUSecMonotonic

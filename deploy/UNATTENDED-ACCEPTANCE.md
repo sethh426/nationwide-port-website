@@ -6,3 +6,5 @@ A one-time recovery after the unactivated qualification release starts the exist
 root-owned deployment service only after all three main-branch checks succeed.
 The start is restricted to the recorded previous main commit. Subsequent pushes
 continue to perform read-only verification.
+
+The noninteractive retry uses the existing systemd authorization policy without sudo.
