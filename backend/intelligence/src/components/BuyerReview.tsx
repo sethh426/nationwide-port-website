@@ -1,3 +1,4 @@
+import { BuyerMarketSummary } from "./BuyerMarketSummary";
 import React, {useState} from "react";
 import type { demandCard } from "../../server/buyer-review";
 type Card = ReturnType<typeof demandCard>;
@@ -133,6 +134,7 @@ export function BuyerDirectory({ rows, selected, onSelect, onFind, save, busy }:
     <p>Add a buyer’s requirements to start building a demand list.</p>
   </div>;
   return <section className="buyer-directory" aria-label="Buyer directory">
+    <BuyerMarketSummary rows={rows}/>
     <div className="buyer-stats">
       <div><strong>{groups.size}</strong><span>Buyers</span></div>
       <div><strong>{current}</strong><span>Current criteria</span></div>

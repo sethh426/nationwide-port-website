@@ -5,6 +5,7 @@ import { ParcelQualificationReview } from "./ParcelQualificationReview";
 import "./parcel-workbench.css";
 
 type Market = {
+  state?: string;
   revision: string;
   buyer: string;
   index: number;
@@ -65,6 +66,7 @@ export function ParcelWorkbench({
     [filter, setFilter] = useState(initialQuery ? "All" : "Check listing"),
     [page, setPage] = useState(0);
   const [consent, allow] = useState("");
+  const [inCounty, setInCounty] = useState("");
   const [market, setMarket] = useState(0),
     [report, setReport] = useState(empty),
     [cursor, setCursor] = useState<Cursor | null>(),
@@ -74,6 +76,8 @@ export function ParcelWorkbench({
   const controller = useRef<AbortController | null>(null);
   const paused = useRef(false);
   const target = queue?.markets[market];
+  const countyValid = /^18\d{3}$/.test(inCounty) && Number(inCounty.slice(2)) >= 1 &&
+    Number(inCounty.slice(2)) <= 183 && Number(inCounty.slice(2)) % 2 === 1;
 
   async function run(task: (signal: AbortSignal) => Promise<void>) {
     if (controller.current) return;
@@ -149,6 +153,7 @@ export function ParcelWorkbench({
         index: target.index,
         revision: target.revision,
         searchConsent: true,
+        ...(target.state === "IN" ? { county: inCounty } : {}),
       };
       paused.current = false;
       let next: Cursor | null = cursor ?? (await call("bounds", args, signal));
@@ -158,7 +163,7 @@ export function ParcelWorkbench({
       try {
         for (
           let i = 0;
-          next && i < 10 && !paused.current && !signal.aborted;
+          next && i < (target.state === "IN" ? 3 : 10) && !paused.current && !signal.aborted;
           i++
         ) {
           const result: Batch = await call(
@@ -191,17 +196,17 @@ export function ParcelWorkbench({
   return (
     <section className="parcel-desk" aria-label="Parcel research">
       <div className="parcel-source">
-        <div className="parcel-caption">FLORIDA · PUBLIC PARCEL RECORDS</div>
+        <div className="parcel-caption">PUBLIC PARCEL RECORDS</div>
         <h3>Find land for a buyer</h3>
         {!queue.enabled ? (
           <p>
-            Florida discovery is disabled on this server. Saved parcels are
+            Parcel discovery is disabled on this server. Saved parcels are
             still available.
           </p>
         ) : !target ? (
           <p>
-            Import a confirmed Florida buyer with a five-digit ZIP and a
-            two-digit Department of Revenue county code in the flCounty column.
+            Add current buyer criteria with a five-digit ZIP and ceiling for an enabled state.
+            Florida also requires a Department of Revenue county code.
           </p>
         ) : (
           <>
@@ -212,6 +217,7 @@ export function ParcelWorkbench({
                 value={market}
                 onChange={(e) => {
                   allow("");
+                  setInCounty("");
                   setMarket(Number(e.target.value));
                   setReport(empty);
                   setCursor(undefined);
@@ -220,7 +226,7 @@ export function ParcelWorkbench({
               >
                 {queue.markets.map((m, i) => (
                   <option key={m.buyer + "-" + m.index} value={i}>
-                    {m.name} · {m.town} {m.zip} · DOR {m.county} · row{" "}
+                    {m.name} · {m.town} {m.state ?? "FL"} {m.zip} {m.state === "IN" ? "" : "· DOR " + m.county} · row{" "}
                     {m.index + 1}
                   </option>
                 ))}
@@ -228,7 +234,7 @@ export function ParcelWorkbench({
             </label>
             <div className="parcel-chips">
               <span>
-                {target.zip} · DOR {target.county}
+                {target.zip} · {target.state === "IN" ? "Indiana" : "DOR " + target.county}
               </span>
               <span>
                 {target.min ?? "Any"} – {target.max ?? "no max"} ac
@@ -242,29 +248,34 @@ export function ParcelWorkbench({
             </div>
             <p>
               Save parcels that fit the location and acreage rules. Each search
-              checks up to 10 batches. Owner and listing checks are separate.
+              checks up to {target.state === "IN" ? "3 Indiana records" : "10 batches"}. Owner and listing checks are separate.
             </p>
+            {target.state === "IN" && <p>Indiana search uses the 2025 cadastral archive. Acreage is a mapped estimate and requires verification.</p>}
+            {target.state === "IN" && <label>Indiana county FIPS
+              <input aria-label="Indiana county FIPS" value={inCounty} inputMode="numeric" maxLength={5} placeholder="18003" disabled={busy}
+                onChange={e => { setInCounty(e.target.value.replace(/\D/g, "")); allow(""); setCursor(undefined); setReport(empty); }}/>
+              <small>Enter the verified five-digit county code for this ZIP.</small>
+            </label>}
             <label>
               <input
                 type="checkbox"
-                disabled={busy}
+                disabled={busy || target.state === "IN" && !countyValid}
                 checked={consent === target.revision}
                 onChange={(e) => allow(e.target.checked ? target.revision : "")}
               />{" "}
-              Allow sending this county and ZIP to Florida’s ArcGIS parcel
-              service.
+              Allow sending this county and ZIP to {target.state === "IN" ? "Indiana’s" : "Florida’s"} ArcGIS parcel service{target.state === "IN" ? ", including parcel IDs for mapped acreage" : ""}.
             </label>
             <div className="parcel-toolbar">
               <button
                 className="parcel-start"
-                disabled={busy || consent !== target.revision}
+                disabled={busy || consent !== target.revision || target.state === "IN" && !countyValid}
                 onClick={search}
               >
                 {cursor === null
                   ? "Scan again"
                   : cursor
                     ? "Continue search"
-                    : "Search Florida records"}
+                    : target.state === "IN" ? "Search Indiana records" : "Search Florida records"}
               </button>
               {busy && cursor && (
                 <button

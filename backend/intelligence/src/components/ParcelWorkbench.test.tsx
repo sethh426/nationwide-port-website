@@ -116,3 +116,22 @@ it("does not launch searches for missing buyer ZIP or offer research on held par
   expect(screen.queryByText("Search Florida records")).toBeNull();
   expect(call).toHaveBeenCalledTimes(1);
 });
+
+it("requires an Indiana county and explicit consent before searching", async () => {
+  const call = vi.fn(async (action: string, args: any) => {
+    if (action === "bounds") return { start: 0, end: 100000 };
+    if (action === "discover") return { scanned: 0, added: 0, existing: 0, skipped: [], next: null };
+    return { ...data, markets: [{ ...market, state: "IN", zip: "46805", county: undefined }] };
+  });
+  render(<ParcelWorkbench {...props} call={call}/>);
+  const search = await screen.findByText("Search Indiana records");
+  const consent = screen.getByRole("checkbox", { name: /Allow sending/ }) as HTMLInputElement;
+  expect(consent.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Indiana county FIPS"), { target: { value: "18003" } });
+  expect(consent.disabled).toBe(false);
+  fireEvent.click(consent);
+  fireEvent.click(search);
+  await screen.findByText("Search complete");
+  expect(call).toHaveBeenCalledWith("bounds", expect.objectContaining({ county: "18003", searchConsent: true }), expect.any(AbortSignal));
+  expect(call).toHaveBeenCalledWith("discover", expect.objectContaining({ county: "18003" }), expect.any(AbortSignal));
+});
