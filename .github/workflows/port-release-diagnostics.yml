@@ -1,0 +1,32 @@
+name: Diagnose PORT release
+on:
+  push:
+    branches: [diagnose/port-release-ea167f3]
+    paths: ['.github/workflows/port-release-diagnostics.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    environment: production
+    steps:
+      - name: Read deployment status and filtered journal
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+        run: |
+          set -eu
+          test -n "$VPS_SSH_KEY" && test -n "$VPS_KNOWN_HOSTS" && test -n "$VPS_HOST" && test -n "$VPS_USER"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" 'bash -s' <<'REMOTE'
+          set -eu
+          systemctl show port-deploy.service -p Result -p ExecMainStatus -p ActiveState -p SubState
+          readlink -f /opt/port-intelligence
+          sudo -n journalctl -u port-deploy.service -n 60 --no-pager -o cat | python3 -c 'import sys,re; lines=sys.stdin.read().splitlines(); print("\n".join(s[:350] for s in lines if not re.search(r"token|password|secret|authorization|private.key|https?://",s,re.I)))'
+          REMOTE
