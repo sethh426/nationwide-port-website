@@ -46,13 +46,13 @@ test.skipIf(process.env.PORT_LIVE_PIPELINE_TEST!=="1")("Massachusetts genuine pa
  if(!process.env.DATABASE_URL?.includes("@localhost:5432/port_test"))throw Error("Isolated CI database required");
  process.env.PORT_ENABLE_MA_DISCOVERY="true";
  const records=await queryMassachusetts(1);
- const record=records.find(r=>r.assessorPropertyId.status==="reported");
+ const record=records.find((r: ReturnType<typeof import("./massachusetts-record.js").normalizeMassachusettsRecord>)=>r.assessorPropertyId.status==="reported");
  if(!record||record.assessorPropertyId.status!=="reported")throw Error("No Massachusetts parcel evidence");
  const assessmentId=record.assessorPropertyId.value;
  expect((await saveMassachusettsCandidate({townId:1,assessmentId})).saved).toBe(true);
  expect((await saveMassachusettsCandidate({townId:1,assessmentId})).duplicate).toBe(true);
  const rows=await listParcelCandidates();
- const saved=rows.find((r: {state:string;assessment_id:string;jurisdiction_id:string})=>r.state==="MA"&&r.assessment_id===assessmentId&&r.jurisdiction_id==="1");
+ const saved=rows.find(r=>r.state==="MA"&&r.assessment_id===assessmentId&&r.jurisdiction_id==="1");
  expect(saved?.propertyData.assessmentId).toBe(assessmentId);
  expect(saved?.propertyData.jurisdictionCodeSystem).toBe("MA_TOWN");
  expect(saved?.evidence.record.assessorPropertyId.sourceUrl).toMatch(/^https:/);
