@@ -36,7 +36,7 @@ class PublicSEO(unittest.TestCase):
         dist=ROOT/"dist"
         if not dist.exists(): self.skipTest("Run npm run build before checking generated SEO")
         guides=json.loads((ROOT/"content/land-resources.json").read_text())
-        static=["/","/landowners/","/how-it-works/","/property-research/","/about/","/privacy/","/terms/","/land-exchange/","/buy-land/","/sell-land/"]
+        static=["/","/landowners/","/how-it-works/","/property-research/","/about/","/privacy/","/terms/","/land-exchange/","/buy-land/","/sell-land/","/land-offer-calculator/"]
         for route in static+["/insights/"]+["/insights/"+g["slug"]+"/" for g in guides]:
             with self.subTest(route=route):
                 page=Page((dist/route.strip("/")/"index.html").read_text())
@@ -79,7 +79,7 @@ class PublicSEO(unittest.TestCase):
         dist=ROOT/"dist"
         if not dist.exists(): self.skipTest("Run npm run build before checking generated SEO")
         guides=json.loads((ROOT/"content/land-resources.json").read_text())
-        paths=["/","/landowners/","/how-it-works/","/property-research/","/about/","/privacy/","/terms/","/land-exchange/","/buy-land/","/sell-land/","/insights/"]+["/insights/"+g["slug"]+"/" for g in guides]
+        paths=["/","/landowners/","/how-it-works/","/property-research/","/about/","/privacy/","/terms/","/land-exchange/","/buy-land/","/sell-land/","/insights/","/land-offer-calculator/"]+["/insights/"+g["slug"]+"/" for g in guides]
         sitemap=[e.text for e in ET.parse(dist/"sitemap.xml").findall(".//{*}loc")]
         self.assertEqual(len(sitemap),len(set(sitemap)))
         self.assertFalse(any(urlsplit(u).query for u in sitemap))
@@ -116,7 +116,7 @@ class PublicSEO(unittest.TestCase):
         self.assertEqual(data["schemaVersion"],1)
         pages=data["pages"]
         routes=[p["route"] for p in pages]
-        expected={"/","/landowners/","/how-it-works/","/property-research/","/about/","/privacy/","/terms/","/land-exchange/","/buy-land/","/sell-land/","/insights/"}|{"/insights/"+g["slug"]+"/" for g in guides}
+        expected={"/","/landowners/","/how-it-works/","/property-research/","/about/","/privacy/","/terms/","/land-exchange/","/buy-land/","/sell-land/","/insights/","/land-offer-calculator/"}|{"/insights/"+g["slug"]+"/" for g in guides}
         self.assertEqual(set(routes),expected)
         self.assertEqual(len(routes),len(expected))
         for p in pages:
