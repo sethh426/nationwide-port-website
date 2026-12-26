@@ -120,7 +120,8 @@
       "server/strategy.ts",
       "server/evidence-policy.ts",
       "server/deal-intelligence/economics.ts",
-      "server/deal-intelligence/price-stress.ts"
+      "server/deal-intelligence/price-stress.ts",
+      "server/production-guide.ts"
     ]
   },
   "Owner identity and contact corroboration": {

@@ -206,6 +206,19 @@ test.skipIf(
         revision: detail.revision,
         dataset: { checked: true, marketId: "Area", useClass: "000", sales },
       });
+      // A verified, off-market parcel can use permitted free contact evidence
+      // before an owner responds. Paid lookup and qualification remain blocked.
+      const priced = await pipeline({ ...pair, action: "detail" });
+      await pipeline({ ...pair, action: "facts", revision: priced.revision,
+        facts: { ...priced.facts, intent: undefined, ask: null } });
+      const unpriced = await pipeline({ ...pair, action: "detail" });
+      expect(unpriced.canManualResearch).toBe(true);
+      expect(unpriced.canEnrich).toBe(false);
+      expect(unpriced.guide.next.id).toBe("contact");
+      await expect(pipeline({ ...check, revision: unpriced.result.revision })).rejects.toThrow();
+      await expect(pipeline({ ...pair, action: "lookup", revision: unpriced.result.revision,
+        authorized: true, source: "AnyWho", attempts: 0 })).rejects.toThrow();
+      await pipeline({ ...pair, action: "facts", revision: unpriced.revision, facts: priced.facts });
       const revision = (await pipeline({ ...pair, action: "detail" })).result
         .revision;
       await pipeline({

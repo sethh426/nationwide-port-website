@@ -170,3 +170,24 @@
  .next-action { align-items:stretch; flex-direction:column; gap:10px; }
  .next-action button { width:100%; }
 }
+
+.acq .acq-guide {
+  border: 1px solid #42645b;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #1b3230, #15252c);
+  padding: clamp(16px, 3vw, 26px);
+  margin: 14px 0 22px;
+}
+.acq .acq-guide small { color: #a5dfc7; letter-spacing: .12em; font-weight: 700; }
+.acq .acq-guide h3 { color: #f1f7f4; margin: 8px 0; font-size: clamp(20px, 3vw, 27px); }
+.acq .acq-guide p { color: #c7d7d6; line-height: 1.5; }
+.acq .acq-guide details { margin-top: 12px; }
+.acq .acq-guide button { margin-top: 8px; }
+.acq [id^="acq-guide-"] { scroll-margin-top: 20px; }
+.acq .acq-brief dl { margin: 10px 0; }
+.acq .acq-brief dl > div { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 2fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid #34454b; }
+.acq .acq-brief dt { color: #a9bfc3; }
+.acq .acq-brief dd { margin: 0; overflow-wrap: anywhere; }
+@media(max-width: 480px) {
+  .acq .acq-brief dl > div { grid-template-columns: 1fr; gap: 3px; }
+}
