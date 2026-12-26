@@ -13,10 +13,6 @@ export function ListReview({ onUnauthorized }: { onUnauthorized: () => void }) {
       setResult(undefined);
       setBusy(false);
     };
-    const hide = () => {
-      if (document.hidden) clear();
-    };
-    document.addEventListener("visibilitychange", hide);
     const timer = setTimeout(clear, 300000);
     fetch("/api/admin/list-review", {
       method: "POST",
@@ -44,7 +40,6 @@ export function ListReview({ onUnauthorized }: { onUnauthorized: () => void }) {
     return () => {
       controller.abort();
       clearTimeout(timer);
-      document.removeEventListener("visibilitychange", hide);
     };
   }, [generation, onUnauthorized]);
   return (

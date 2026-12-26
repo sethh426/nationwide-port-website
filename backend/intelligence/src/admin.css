@@ -278,3 +278,15 @@ body{background:var(--port-bg);color:var(--port-text);font-family:Inter,Geist,-a
 .port-start-card .strategy-row b{color:var(--port-text);font-weight:600}
 .port-start-card [role=alert]{color:#ffb4a8}
 .port-start-actions .port-action-primary{order:-1}
+
+/* Keep inactive panels hidden and cover private content while the tab is backgrounded. */
+.port-record-panel[hidden], .port-content > [hidden] { display: none !important; }
+html[data-port-private-hidden="true"] #root { visibility: hidden; }
+.port-shell button, .port-shell summary { touch-action: manipulation; }
+.port-shell button:not(:disabled) { cursor: pointer; }
+.port-shell button:disabled { cursor: not-allowed; }
+.port-shell .port-more-panel { z-index: 40; }
+@media (max-width:760px) {
+  .port-more-panel { top:auto; bottom:calc(100% + 12px); left:auto; right:0; width:min(260px, calc(100vw - 24px)); min-width:0; padding:8px; }
+  .port-primary .port-more-panel button { display:flex; flex-direction:row; justify-content:flex-start; align-items:center; min-height:48px; padding:12px; font-size:14px; white-space:normal; text-align:left; }
+}

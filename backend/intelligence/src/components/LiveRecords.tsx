@@ -17,9 +17,13 @@ const columns: Record<Section,string[]> = {
  revenue: ["id","status","amount"],
  automations: ["id","name","status","frequency"]
 };
-export function LiveRecords({onUnauthorized,initialSection="inquiries"}:{onUnauthorized:()=>void;initialSection?:Section}) {
- const [section,setSection]=useState<Section>(initialSection);
- useEffect(()=>{setSection(initialSection);},[initialSection]);
+export function LiveRecords({onUnauthorized,propertiesRequest=0}:{onUnauthorized:()=>void;propertiesRequest?:number}) {
+ const [section,setSection]=useState<Section>("inquiries");
+ const [visited,setVisited]=useState<Set<Section>>(()=>new Set(["inquiries"]));
+ function openSection(s:Section){setVisited(old=>new Set(old).add(s));setSection(s);setSearch("");setFilter("all");}
+ useEffect(()=>{
+  if(propertiesRequest>0){setVisited(old=>new Set(old).add("properties"));setSection("properties");setSearch("");setFilter("all");}
+ },[propertiesRequest]);
  const [rows,setRows]=useState<Record<string,unknown>[]>([]);
  const [status,setStatus]=useState("Loading");
  const [refresh,setRefresh]=useState(0);
@@ -49,10 +53,14 @@ export function LiveRecords({onUnauthorized,initialSection="inquiries"}:{onUnaut
   <nav className="port-tabs">
    {sections.map((s,i)=><button key={s}
     aria-pressed={section===s}
-    onClick={()=>{setSection(s);setSearch("");setFilter("all");}}>
+    onClick={()=>openSection(s)}>
     {labels[i]}</button>)}
   </nav>
-  {section==="properties"?<SavedParcels onUnauthorized={onUnauthorized}/>:section==="buyers"?<BuyerIntelligence onUnauthorized={onUnauthorized}/>:section==="opportunities"?<DealWorkspace onUnauthorized={onUnauthorized}/>:section==="revenue"?<RevenueDashboard onUnauthorized={onUnauthorized}/>:<>
+  {visited.has("properties")&&<div className="port-record-panel" hidden={section!=="properties"}><SavedParcels onUnauthorized={onUnauthorized}/></div>}
+  {visited.has("buyers")&&<div className="port-record-panel" hidden={section!=="buyers"}><BuyerIntelligence onUnauthorized={onUnauthorized}/></div>}
+  {visited.has("opportunities")&&<div className="port-record-panel" hidden={section!=="opportunities"}><DealWorkspace onUnauthorized={onUnauthorized}/></div>}
+  {visited.has("revenue")&&<div className="port-record-panel" hidden={section!=="revenue"}><RevenueDashboard onUnauthorized={onUnauthorized}/></div>}
+  {(section==="inquiries"||section==="automations")&&<>
   {section==="inquiries"&&<div className="port-stats">
    {[
     ["Active leads (loaded)",activeRows.length],
