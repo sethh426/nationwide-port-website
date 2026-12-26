@@ -11,24 +11,48 @@ BASE="https://nationwideport.com"
 class Page(HTMLParser):
     def __init__(self, html):
         super().__init__()
-        self.canonicals=[]; self.meta={}; self.h1=0; self.bold=0; self.links=[]; self.graph=[]; self.capture=False
+        self.canonicals=[]; self.meta={}; self.h1=0; self.bold=0; self.links=[]; self.graph=[]; self.capture=False; self.title=""; self.in_title=False
         self.feed(html)
     def handle_starttag(self,tag,attrs):
         a=dict(attrs)
         if tag=="link" and a.get("rel")=="canonical": self.canonicals.append(a.get("href"))
         if tag=="meta": self.meta[a.get("name",a.get("property"))]=a.get("content")
+        if tag=="title": self.in_title=True
         if tag=="h1": self.h1+=1
         if tag=="strong": self.bold+=1
         if tag=="a" and a.get("href"): self.links.append(a["href"])
         if tag=="script" and a.get("type")=="application/ld+json": self.capture=True
     def handle_data(self,data):
+        if self.in_title: self.title+=data
         if self.capture:
             obj=json.loads(data)
             self.graph.extend(obj.get("@graph",[obj]))
     def handle_endtag(self,tag):
+        if tag=="title": self.in_title=False
         if tag=="script": self.capture=False
 
 class PublicSEO(unittest.TestCase):
+    def test_search_metadata(self):
+        dist=ROOT/"dist"
+        if not dist.exists(): self.skipTest("Run npm run build before checking generated SEO")
+        guides=json.loads((ROOT/"content/land-resources.json").read_text())
+        static=["/","/landowners/","/how-it-works/","/property-research/","/about/","/privacy/","/terms/","/land-exchange/","/buy-land/","/sell-land/"]
+        for route in static+["/insights/"]+["/insights/"+g["slug"]+"/" for g in guides]:
+            with self.subTest(route=route):
+                page=Page((dist/route.strip("/")/"index.html").read_text())
+                self.assertTrue(0<len(page.title)<=65,page.title)
+                self.assertTrue(120<=len(page.meta["description"])<=165,page.meta["description"])
+                for key in ["og:title","og:description","og:image","twitter:title","twitter:description","twitter:image"]:
+                    self.assertTrue(page.meta.get(key),key)
+                self.assertEqual(page.meta["description"],page.meta["og:description"])
+                self.assertEqual(page.meta["description"],page.meta["twitter:description"])
+                if route in static:
+                    self.assertEqual(page.title,page.meta["og:title"])
+                    self.assertEqual(page.title,page.meta["twitter:title"])
+                    webpage=next(n for n in page.graph if str(n.get("@id","")).endswith("#webpage"))
+                    self.assertEqual(webpage["name"],page.title)
+                    self.assertEqual(webpage["description"],page.meta["description"])
+
     def test_contextual_links_and_article_dates(self):
         dist=ROOT/"dist"
         if not dist.exists(): self.skipTest("Run npm run build before checking generated SEO")
