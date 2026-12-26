@@ -52,7 +52,7 @@ test.skipIf(process.env.PORT_LIVE_PIPELINE_TEST!=="1")("Massachusetts genuine pa
  expect((await saveMassachusettsCandidate({townId:1,assessmentId})).saved).toBe(true);
  expect((await saveMassachusettsCandidate({townId:1,assessmentId})).duplicate).toBe(true);
  const rows=await listParcelCandidates();
- const saved=rows.find(r=>r.state==="MA"&&r.assessment_id===assessmentId&&r.jurisdiction_id==="1");
+ const saved=rows.find((r: {state:string;assessment_id:string;jurisdiction_id:string})=>r.state==="MA"&&r.assessment_id===assessmentId&&r.jurisdiction_id==="1");
  expect(saved?.propertyData.assessmentId).toBe(assessmentId);
  expect(saved?.propertyData.jurisdictionCodeSystem).toBe("MA_TOWN");
  expect(saved?.evidence.record.assessorPropertyId.sourceUrl).toMatch(/^https:/);
