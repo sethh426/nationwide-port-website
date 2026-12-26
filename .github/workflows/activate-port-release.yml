@@ -51,7 +51,15 @@ jobs:
           test "${#commit}" -eq 40
           systemctl show port-deploy.service -p Result -p ExecMainStatus -p ActiveState -p SubState
           systemctl show port-deploy.timer -p ActiveState -p SubState -p NextElapseUSecRealtime -p NextElapseUSecMonotonic
-          active=$(readlink -f /opt/port-intelligence)
-          printf 'Active release: %s\nExpected commit: %s\n' "$active" "$commit"
-          case "$active" in */release."$commit"/intelligence|*/"$commit"/intelligence) echo "Expected release is active";; *) echo "Timer has not activated this commit yet";; esac
+          for attempt in $(seq 1 60); do
+            active=$(readlink -f /opt/port-intelligence)
+            case "$active" in
+              */release."$commit"/intelligence|*/"$commit"/intelligence)
+                printf 'Active release verified: %s\n' "$commit"
+                exit 0;;
+            esac
+            sleep 10
+          done
+          printf 'Expected release did not activate: %s\n' "$commit"
+          exit 1
           REMOTE
