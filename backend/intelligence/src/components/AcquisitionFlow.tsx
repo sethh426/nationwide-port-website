@@ -1,3 +1,4 @@
+import {NextAction,focusWorkspace} from "./NextAction";
 import { BuyerTextEntry } from "./BuyerTextEntry";
 import { SiteEvidence } from "./SiteEvidence";
 import { IdentityReview } from "./IdentityReview";
@@ -253,6 +254,18 @@ export function AcquisitionFlow({
         </button>
         <p role="status">{busy ? "Checking records…" : message}</p>
       </header>
+      {pair ? <NextAction stage="RECORD REVIEW" title="Check the evidence before advancing"
+        description="Review ownership, off-market evidence, pricing and buyer criteria. Hold the record if any required evidence is missing."/>
+        : !board ? <NextAction stage="CHECKING" title="Loading acquisition status" description="Check the status message if records do not load."/>
+        : !board.buyers.length ? <NextAction stage="NEXT ACTION" title="Add buyer criteria"
+          description="Paste a buyer’s requirements, review the areas and save. Direct confirmation is needed before matching."
+          label="Go to buyer intake" onAction={()=>focusWorkspace("buyer-text-title")}/>
+        : parcelMode ? <NextAction stage="PARCEL REVIEW" title="Review candidate evidence"
+          description="Check each candidate against the selected buyer. Verify listing status and ownership before outreach."
+          label="Go to parcel tools" onAction={()=>focusWorkspace("acq-view-switch")}/>
+        : <NextAction stage="MATCH REVIEW" title="Review buyer and seller matches"
+          description="Open a record to see its reasons and missing evidence. Use Find parcels if there are no suitable records."
+          label="Go to match tools" onAction={()=>focusWorkspace("acq-view-switch")}/>}
       {!pair && <BuyerTextEntry onUnauthorized={onUnauthorized} onSaved={() => void run(() => load())}/>}
       <fieldset disabled={busy}>
         {!pair && board && (
@@ -404,7 +417,7 @@ export function AcquisitionFlow({
                 })
               }
             />
-            <nav aria-label="Acquisition views" className="parcel-switch">
+            <nav id="acq-view-switch" tabIndex={-1} aria-label="Acquisition views" className="parcel-switch">
               <button
                 aria-pressed={parcelMode}
                 onClick={() => setParcelMode(true)}
