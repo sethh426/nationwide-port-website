@@ -260,5 +260,10 @@
       "server/propsignal-mcp.ts",
       "server/propsignal-oauth.sql"
     ]
+  },
+  "Public search routing": {
+    "processes": [1, 5],
+    "check": "../../tests/test_public_seo_nginx.py",
+    "files": ["../../deploy/fix_public_seo_nginx.py"]
   }
 }
