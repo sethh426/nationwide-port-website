@@ -2,6 +2,7 @@ import { toPropertyData, normalizedField } from "./property-data-contract.js";
 import { screenPhysical, type Buyer, type Facts } from "./matching.js";
 import { Hold } from "./lookup.js";
 import { fingerprint } from "./dispatch.js";
+import { reference } from "./evidence-policy.js";
 
 type Parcel = {
   listingId?: string;
@@ -59,6 +60,7 @@ export function assessParcel(p: Saved, b: Buyer) {
   if (p.state === "FL" && label(r?.useCode) !== "000")
     result.needs.push("Verify vacant residential use");
   if (!b.budget) result.needs.push("Verify buyer ceiling");
+  if (!reference(b.source)) result.needs.push("Verify buyer confirmation source");
   if (!b.town && !b.zip) result.needs.push("Narrow demand to a town or ZIP");
   if (!["FL", "MA", "IN"].includes(p.state))
     result.needs.push("Owner research unavailable in this state");
