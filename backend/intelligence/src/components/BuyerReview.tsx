@@ -1,4 +1,4 @@
-import React from "react";
+import React, {useState} from "react";
 import type { demandCard } from "../../server/buyer-review";
 type Card = ReturnType<typeof demandCard>;
 const labels: Record<string, string> = {
@@ -18,16 +18,18 @@ const labels: Record<string, string> = {
 export function BuyerReview({
   rows,
   save,
+  embedded = false,
 }: {
   rows: Card[];
   save: (data: object) => void;
+  embedded?: boolean;
 }) {
   const due = rows.filter((x) => x.status !== "Current");
   if (!rows.length) return null;
   return (
-    <details>
+    <details className="buyer-review-details" open={embedded || undefined}>
       <summary>
-        Buyer reconfirmation · {due.length} of {rows.length} need review
+        {embedded ? "Area criteria · " + rows.length + " areas" : "Buyer reconfirmation · " + due.length + " of " + rows.length + " need review"}
       </summary>
       <p>
         Reconfirm each area every 30 days. Pause a row as soon as the buyer
@@ -113,4 +115,62 @@ export function BuyerReview({
       })}
     </details>
   );
+}
+
+
+export function BuyerDirectory({ rows, selected, onSelect, onFind, save, busy }: {
+  rows: Card[]; selected: string | null; onSelect: (id: string | null) => void;
+  onFind: (id: string) => void; save: (data: object) => void; busy: boolean;
+}) {
+  const [search, setSearch] = useState("");
+  const [needsOnly, setNeedsOnly] = useState(false);
+  const groups = new Map<string, Card[]>();
+  for (const row of rows) groups.set(row.buyer, [...(groups.get(row.buyer) ?? []), row]);
+  const current = rows.filter(r => r.status === "Current").length;
+  const due = rows.length - current;
+  if (!groups.size) return <div className="buyer-empty">
+    <h3>No buyer criteria yet</h3>
+    <p>Add a buyer’s requirements to start building a demand list.</p>
+  </div>;
+  return <section className="buyer-directory" aria-label="Buyer directory">
+    <div className="buyer-stats">
+      <div><strong>{groups.size}</strong><span>Buyers</span></div>
+      <div><strong>{current}</strong><span>Current criteria</span></div>
+      <div><strong>{due}</strong><span>Need review</span></div>
+    </div>
+    <div className="buyer-list-heading"><h3>Buyer directory</h3><p>Select a buyer to see their areas and restrictions.</p></div>
+    <div className="buyer-directory-filters">
+      <label>Search buyers<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name or area"/></label>
+      <button type="button" aria-pressed={needsOnly} onClick={()=>setNeedsOnly(v=>!v)}>Needs review only</button>
+    </div>
+    {[...groups.entries()].filter(([, items]) => {
+      const query = search.trim().toLowerCase();
+      return (!needsOnly || items.some(r=>r.status !== "Current")) &&
+        (!query || items.some(r=>[r.name,r.rules.town,r.rules.state,r.rules.zip].join(" ").toLowerCase().includes(query)));
+    }).map(([id, items]) => {
+      const count = items.filter(r => r.status === "Current").length;
+      const active = selected === id;
+      return <article className="buyer-card" key={id}>
+        <div className="buyer-card-top">
+          <div><h4>{items[0].name}</h4><p>{items.length} {items.length === 1 ? "area" : "areas"} · {count} current</p></div>
+          <span className={"buyer-badge " + (count === items.length ? "current" : "review")}>
+            {count === items.length ? "Current" : count ? "Partly current" : "Needs review"}
+          </span>
+        </div>
+        <div className="buyer-card-actions">
+          <button type="button" disabled={busy} aria-expanded={active} onClick={() => onSelect(active ? null : id)}>
+            {active ? "Close details" : count < items.length ? "Review criteria" : "View criteria"}
+          </button>
+          {count > 0 && <button type="button" className={count === items.length ? "buyer-primary" : ""} disabled={busy}
+            onClick={() => onFind(id)}>Find matching parcels →</button>}
+        </div>
+        {active && <BuyerReview rows={items} save={save} embedded/>}
+      </article>;
+    })}
+    {![...groups.values()].some(items => {
+      const query = search.trim().toLowerCase();
+      return (!needsOnly || items.some(r=>r.status !== "Current")) &&
+        (!query || items.some(r=>[r.name,r.rules.town,r.rules.state,r.rules.zip].join(" ").toLowerCase().includes(query)));
+    }) && <p>No buyers match these filters.</p>}
+  </section>;
 }

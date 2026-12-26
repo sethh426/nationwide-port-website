@@ -2,61 +2,32 @@ import React from "react";
 import { test, vi, expect } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { AcquisitionFlow } from "./AcquisitionFlow";
-test("preview is read only, import scopes the board and explains results", async () => {
+
+test("directory separates buyer review from import tools and matching", async () => {
   const inputs: any[] = [];
-  const stub = vi.fn(async (url: string, init: RequestInit) => {
-    const v = JSON.parse(String(init.body));
-    inputs.push(v);
-    return new Response(
-      JSON.stringify(
-        v.action === "board"
-          ? {
-              columns: "name,state,source",
-              buyers: [],
-              sellerCount: 1,
-              parcels: [],
-              counts: { Matched: 1, Review: 0, Excluded: 0 },
-              matches: v.all
-                ? []
-                : [
-                    {
-                      buyer: "b",
-                      buyerName: "Test",
-                      index: 0,
-                      name: "Test seller",
-                      seller: "s",
-                      property: "Test",
-                      reasons: ["State FL"],
-                      needs: [],
-                      reject: [],
-                    },
-                  ],
-            }
-          : { rows: 1, names: ["Test"], issues: [], added: 1, ids: ["b"] },
-      ),
-    );
+  const stub = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/buyer-draft")) return Response.json({draft:null,revision:0});
+    if (url.endsWith("/buyer-model/status")) return Response.json({});
+    const v = JSON.parse(String(init?.body)); inputs.push(v);
+    if (v.action === "parcels") return Response.json({enabled:false,markets:[],rows:[],counts:{},total:0});
+    return Response.json(v.action === "board" ? {
+      columns:"name,state,source", buyers:[{id:"b",name:"Test buyer"}],
+      confirmations:[{buyer:"b",index:0,name:"Test buyer",status:"Current",revision:"r",
+        confirmedOn:"2026-12-25",rules:{town:"Spring Hill",state:"FL",budget:60000}}],
+      sellerCount:1, counts:{Priority:0,Matched:0,Review:0,Excluded:0},matches:[]
+    } : {rows:1,names:["Test"],issues:[],added:1,ids:["b"]});
   });
   vi.stubGlobal("fetch", stub);
   try {
-    render(<AcquisitionFlow onUnauthorized={vi.fn()} close={vi.fn()} />);
-    fireEvent.change(await screen.findByLabelText("Buyer CSV"), {
-      target: {
-        files: [
-          { size: 25, text: async () => "name,state,source\nTest,FL,test" },
-        ],
-      },
-    });
-    const btn = await screen.findByText("Import and match");
-    expect(inputs.map((x) => x.action)).toEqual(["board", "preview"]);
-    fireEvent.click(btn);
-    await screen.findByText("State FL");
-    expect(inputs.at(-1)).toMatchObject({
-      action: "board",
-      all: false,
-      ids: ["b"],
-    });
-  } finally {
-    cleanup();
-    vi.unstubAllGlobals();
-  }
+    render(<AcquisitionFlow onUnauthorized={vi.fn()} close={vi.fn()}/>);
+    await screen.findByRole("heading",{name:"Test buyer"});
+    expect(screen.queryByText("Import buyer criteria", {selector:"summary", exact:true})?.closest("[style*=none]")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button",{name:"View criteria"}));
+    expect(screen.getByText(/Last confirmation/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button",{name:/Find matching parcels/}));
+    await screen.findByRole("combobox",{name:"Buyer list"});
+    expect(inputs).toContainEqual(expect.objectContaining({action:"board",all:false,ids:["b"]}));
+    fireEvent.click(screen.getByRole("button",{name:"Tools"}));
+    expect(screen.getByLabelText("Buyer CSV")).toBeTruthy();
+  } finally { cleanup(); vi.unstubAllGlobals(); }
 });

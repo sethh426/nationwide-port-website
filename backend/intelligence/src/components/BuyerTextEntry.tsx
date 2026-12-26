@@ -197,7 +197,6 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
       const result = await request("pipeline", { action: "import", csv });
       if (result.issues?.length) {
         setMessage("Import needs review. " + result.issues.join(" · "));
-        if (result.added) onSaved();
         return;
       } else {
         setMessage(result.added + " new buyer records saved. " + (confirmed ? "Confirmation recorded." : "Demand remains unconfirmed."));
@@ -311,6 +310,7 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
     </section>
   );
 }
+
 
 
 
