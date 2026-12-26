@@ -217,7 +217,8 @@
       "../../deploy/recover-port-admin.sh",
       "../../deploy/setup-inquiry.sh",
       "../../deploy/validate-private-release.py",
-      "netlify/database/migrations/20261216171738_create_sentra_core_tables/migration.sql"
+      "netlify/database/migrations/20261216171738_create_sentra_core_tables/migration.sql",
+      "src/lib/workspace-navigation.ts"
     ]
   },
   "Isolated presentation, seed and simulation only": {

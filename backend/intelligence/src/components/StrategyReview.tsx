@@ -11,15 +11,17 @@ const percent = (v: number | null) =>
 export function ListingCheck({
   status,
   cross,
+  required = true,
 }: {
   status?: string;
   cross?: string;
+  required?: boolean;
 }) {
   return (
     <>
       <label>
         Current listing review
-        <select required name="listingStatus" defaultValue={status || ""}>
+        <select required={required} name="listingStatus" defaultValue={status || ""}>
           <option value="">Select a result</option>
           <option value="clear">
             No public marketing or active agreement found

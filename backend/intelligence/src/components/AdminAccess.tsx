@@ -1,4 +1,6 @@
-import { NextAction, OverviewAction, focusWorkspace } from "./NextAction";
+import { NextAction, focusWorkspace } from "./NextAction";
+import { TodayWorkspace } from "./TodayWorkspace";
+import { readPosition, savePosition, clearPosition, type WorkspaceView, type PairKey } from "../lib/workspace-navigation";
 import { PropSignalWorkspace } from "./PropSignalWorkspace";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
@@ -11,9 +13,9 @@ import { ParcelDiscovery } from "./ParcelDiscovery";
 import { NationalCoverage } from "./NationalCoverage";
 import { LiveRecords } from "./LiveRecords";
 
-type View = "overview" | "flow" | "discovery" | "records" | "list" | "coverage" | "plan" | "propsignal";
+type View = WorkspaceView;
 const titles: Record<View, string> = {
-  overview: "Command center",
+  overview: "Today",
   flow: "Buyers & matches",
   discovery: "Find land",
   records: "Deal pipeline",
@@ -23,7 +25,7 @@ const titles: Record<View, string> = {
   propsignal: "PropSignal intelligence",
 };
 const primary: { id: View; label: string; path: string }[] = [
-  { id: "overview", label: "Overview", path: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z" },
+  { id: "overview", label: "Today", path: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z" },
   { id: "flow", label: "Buyers", path: "M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M20 21v-2a4 4 0 0 0-3-3.9 M16 3.2a4 4 0 0 1 0 7.6" },
   { id: "discovery", label: "Find land", path: "M12 21s7-5 7-12a7 7 0 1 0-14 0c0 7 7 12 7 12z M12 7v4 M10 9h4" },
   { id: "records", label: "Pipeline", path: "M4 6h16 M4 12h12 M4 18h8 M18 10v4 M16 12h4" },
@@ -46,8 +48,18 @@ function NavIcon({ path }: { path: string }) {
 
 export function AdminAccess() {
   const [propertiesRequest, setPropertiesRequest] = useState(0);
-  const [view, setView] = useState<View>("overview");
-  const [visited, setVisited] = useState<View[]>([]);
+  const [restored] = useState(readPosition);
+  const [view, setView] = useState<View>(restored.view);
+  const [selectedPair, setSelectedPair] = useState<PairKey | null>(restored.pair);
+  const [openRequest, setOpenRequest] = useState<{ key: number; pair: PairKey } | null>(
+    restored.pair ? { key: 0, pair: restored.pair } : null);
+  const requestCounter = useRef(0);
+  const [visited, setVisited] = useState<View[]>(() => Array.from(new Set<View>([
+    ...(restored.pair ? ["flow" as View] : []),
+    ...(restored.view !== "overview" ? [restored.view] : []),
+  ])));
+  const onSelectionChange = useCallback((pair: PairKey | null) => setSelectedPair(pair), []);
+
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   const [secret, setSecret] = useState("");
@@ -55,10 +67,15 @@ export function AdminAccess() {
   const [busy, setBusy] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const onUnauthorized = useCallback(() => {
+    clearPosition(); setSelectedPair(null); setOpenRequest(null);
     setAuthenticated(false);
     setVisited([]); setView("overview"); setPropertiesRequest(0); setMoreOpen(false);
     setMessage("Session expired. Sign in again.");
   }, []);
+
+  useEffect(() => {
+    if (authenticated) savePosition({ view, pair: selectedPair });
+  }, [authenticated, view, selectedPair]);
 
   useEffect(() => {
     const c = new AbortController();
@@ -148,6 +165,11 @@ export function AdminAccess() {
     window.scrollTo({ top: 0 });
   }
 
+  function openOpportunity(pair: PairKey) {
+    setOpenRequest({ key: ++requestCounter.current, pair });
+    navigate("flow");
+  }
+
   async function run(enroll: boolean) {
     setBusy(true); setMessage("");
     try {
@@ -169,6 +191,7 @@ export function AdminAccess() {
     setBusy(true);
     try {
       await post("logout", {});
+      clearPosition(); setSelectedPair(null); setOpenRequest(null);
       setAuthenticated(false); setView("overview"); setVisited([]); setPropertiesRequest(0); setMoreOpen(false);
       if (typeof BroadcastChannel === "function") {
         const bus = new BroadcastChannel("port-admin-lock"); bus.postMessage("lock"); bus.close();
@@ -225,35 +248,21 @@ export function AdminAccess() {
           </nav>
           <div className="port-content">
             {view === "overview" && <section className="port-console port-overview">
-              <OverviewAction onBuyers={() => navigate("flow")} onDiscovery={() => navigate("discovery")} onUnauthorized={onUnauthorized}/>
-              <ReleaseCheck onUnauthorized={onUnauthorized} onNext={() => navigate("flow")}/>
-              <section className="port-workflow" aria-labelledby="workflow-title">
-                <div className="port-section-heading"><div>
-                  <small>WORKFLOW</small><h2 id="workflow-title">Acquisition steps</h2>
-                  <p>Open any step when you need it.</p>
-                </div></div>
-                <div className="port-step-grid">
-                  {([
-                    ["flow", "01", "Buyers & matches", "Import buyer criteria and review matching sellers."],
-                    ["discovery", "02", "Find land", "Review parcel discovery and seller evidence."],
-                    ["records", "03", "Deal pipeline", "Review inquiries and property records."],
-                  ] as const).map(([id, number, title, description]) =>
-                    <button className="port-step" key={id} onClick={() => navigate(id)}>
-                      <span className="port-step-number">{number}</span>
-                      <span className="port-step-copy"><strong>{title}</strong><span>{description}</span></span>
-                      <span className="port-step-arrow" aria-hidden="true">→</span>
-                    </button>)}
-                </div>
-              </section>
-              <RevenueDashboard onUnauthorized={onUnauthorized}/>
+              <TodayWorkspace onBuyers={() => navigate("flow")} onDiscovery={() => navigate("discovery")}
+                onPipeline={() => navigate("records", true)} onOpen={openOpportunity} onUnauthorized={onUnauthorized}/>
+              <details className="today-secondary"><summary>Revenue and system checks</summary>
+                <ReleaseCheck onUnauthorized={onUnauthorized} onNext={() => navigate("flow")}/>
+                <RevenueDashboard onUnauthorized={onUnauthorized}/>
+              </details>
             </section>}
             {visited.length > 0 && <div className="workspace-resume" aria-label="Opened workspaces">
               <span>Open workspaces</span>
               {visited.map(id => <button key={id} aria-pressed={view === id} onClick={() => navigate(id)}>{titles[id]}</button>)}
             </div>}
-            {view !== "overview" && <button className="port-back" onClick={() => navigate("overview")}><span aria-hidden="true">←</span> Overview</button>}
+            {view !== "overview" && <button className="port-back" onClick={() => navigate("overview")}><span aria-hidden="true">←</span> Today</button>}
             {visited.map(id => <div key={id} hidden={view !== id} style={view !== id ? {display:"none"} : undefined}>
-              {id === "flow" ? <AcquisitionFlow close={() => navigate("overview")} onUnauthorized={onUnauthorized}/> : id === "discovery" ? <ParcelDiscovery onUnauthorized={onUnauthorized} onViewPipeline={() => navigate("records", true)}/> :
+              {id === "flow" ? <AcquisitionFlow close={() => navigate("overview")} onUnauthorized={onUnauthorized}
+                openRequest={openRequest} onSelectionChange={onSelectionChange}/> : id === "discovery" ? <ParcelDiscovery onUnauthorized={onUnauthorized} onViewPipeline={() => navigate("records", true)}/> :
                 id === "records" ? <>
                   <NextAction stage="PIPELINE" title="Review saved records"
                     description="Check the evidence and current listing status before advancing any parcel. A tax record alone does not prove it is off-market."

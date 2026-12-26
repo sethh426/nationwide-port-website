@@ -1,3 +1,4 @@
+import type { PairKey } from "../lib/workspace-navigation";
 import { BuyerTextEntry } from "./BuyerTextEntry";
 import { TransactionEditor } from "./TransactionEditor";
 import type { buildProductionGuide, GuideSection } from "../../server/production-guide";
@@ -107,7 +108,7 @@ const form = (e: React.FormEvent<HTMLFormElement>) => {
     string
   >;
 };
-function jumpTo(section: GuideSection | "buyer" | "parcels") {
+function jumpTo(section: GuideSection | "buyer" | "parcels" | "parcel" | "listing" | "interest" | "math" | "owner") {
   const target = document.getElementById("acq-guide-" + section);
   if (!target) return;
   let el: HTMLElement | null = target;
@@ -133,7 +134,7 @@ function PairGuide({ guide, onJump, onReview }: {
       <button type="button" className="port-action-primary" onClick={() => {
         if (guide.next?.section === "diligence" && onReview) onReview();
         else onJump(guide.next!.section);
-      }}>{guide.next.section === "diligence" && onReview ? "Run property review →" : "Go to next step →"}</button>
+      }}>{guide.next.section === "diligence" && onReview ? "Run property review →" : guide.next.title + " →"}</button>
       {guide.note && <p>{guide.note}</p>}
       <details><summary>All checks</summary>
         <ol>{guide.steps.map(step => <li key={step.id}>{step.complete ? "Recorded" : "Pending"} · {step.title}</li>)}</ol>
@@ -194,9 +195,13 @@ function Reasons({
 export function AcquisitionFlow({
   onUnauthorized,
   close,
+  openRequest,
+  onSelectionChange,
 }: {
   onUnauthorized: () => void;
   close: () => void;
+  openRequest?: { key: number; pair: PairKey } | null;
+  onSelectionChange?: (pair: PairKey | null) => void;
 }) {
   const [board, setBoard] = useState<any>(),
     [file, setFile] = useState(""),
@@ -218,6 +223,7 @@ export function AcquisitionFlow({
   const [directory, setDirectory] = useState<any[]>([]);
   const [selectedBuyer, setSelectedBuyer] = useState<string | null>(null);
   const pending = useRef(false);
+  const handledRequest = useRef<number | null>(null);
   const pendingJump = useRef<"buyer-review" | "parcels" | null>(null);
   const [pairReview, setPairReview] = useState<any>();
   async function call(action: string, values: any = {}, signal?: AbortSignal) {
@@ -274,13 +280,16 @@ export function AcquisitionFlow({
   }, [pair, board, parcelMode]);
   function guideJump(section: GuideSection) {
     if (section === "buyer-review") {
+      onSelectionChange?.(null);
       setSelectedBuyer(pair?.buyer ?? null);
       setWorkspace("buyers");
       pendingJump.current = "buyer-review";
       void run(() => load({ ...scope, all: true, ids: [], page: 0 }));
+    } else if (section === "facts" && ["parcel", "listing", "interest", "math", "owner"].includes(detail?.guide?.next?.id)) {
+      jumpTo(detail.guide.next.id);
     } else jumpTo(section);
   }
-  async function open(row: Pair, keepResearch = false) {
+  async function open(row: Pair | PairKey, keepResearch = false) {
     setPairReview(undefined);
     const d = await call("detail", {
       seller: row.seller,
@@ -289,9 +298,22 @@ export function AcquisitionFlow({
     });
     setDetail({ ...d, keepResearch });
     setPairReview(d.savedReview ?? undefined);
-    select(row);
+    select({ ...d.result, ...row, name: d.name, property: d.property,
+      buyerName: ("buyerName" in row ? row.buyerName : undefined) ??
+        board?.buyers?.find((b: any) => b.id === row.buyer)?.name ?? "Selected buyer" });
+    onSelectionChange?.({ seller: row.seller, buyer: row.buyer, index: row.index });
     setRefresh((x) => x + 1);
   }
+  useEffect(() => {
+    if (!openRequest || handledRequest.current === openRequest.key || busy || pending.current) return;
+    handledRequest.current = openRequest.key;
+    void run(async () => {
+      if (!board) await load();
+      setWorkspace("matches");
+      setParcelMode(false);
+      await open(openRequest.pair);
+    });
+  }, [openRequest, busy]);
   function reviewPair() {
     if (!pair) return;
     jumpTo("diligence");
@@ -328,6 +350,11 @@ export function AcquisitionFlow({
   const d = detail,
     deal = d?.result.deal ?? {},
     facts = d?.facts ?? {};
+  const fieldDefaults = {
+    ...facts, target: dollars(facts.target), reserve: dollars(facts.reserve),
+    ask: dollars(facts.ask), costs: dollars(facts.costs),
+    partnerPercent: facts.partnerShareBps == null ? "" : String(facts.partnerShareBps / 100),
+  };
   useEffect(() => {
     if (!pair || !detail?.jobs?.some((x: any) => x.status === "Running"))
       return;
@@ -361,7 +388,11 @@ export function AcquisitionFlow({
         <h2>{pair.name}</h2>
         <button
           disabled={busy}
-          onClick={() => (pair ? void run(() => load()) : close())}
+          onClick={() => {
+            onSelectionChange?.(null);
+            if (pair) void run(() => load());
+            else close();
+          }}
         >
           {pair ? "Back to results" : "Close"}
         </button>
@@ -580,6 +611,7 @@ export function AcquisitionFlow({
                     index = check.index;
                   const data = await call("detail", { seller, buyer, index });
                   setDetail(data);
+                  onSelectionChange?.({ seller, buyer, index });
                   select({
                     buyer,
                     seller,
@@ -693,6 +725,9 @@ export function AcquisitionFlow({
             <p>
               {pair.buyerName} · {pair.property}
             </p>
+            <PairGuide guide={d.guide} onJump={guideJump}
+              onReview={d.diligenceEnabled && d.result.gate.pass && !d.savedReview ? reviewPair : undefined} />
+            <details className="acq-buyer-context"><summary>Buyer criteria for this review</summary>
             <p>
               {d.criteria.state}{" "}
               {d.criteria.flCounty && "DOR " + d.criteria.flCounty}{" "}
@@ -706,12 +741,13 @@ export function AcquisitionFlow({
               {d.criteria.excludedSections &&
                 "Exclude " + d.criteria.excludedSections}
             </p>
-            <PairGuide guide={d.guide} onJump={guideJump}
-              onReview={d.diligenceEnabled && d.result.gate.pass && !d.savedReview ? reviewPair : undefined} />
+            </details>
             <ProductionBrief brief={d.brief} />
-            <Opportunity item={d.result.opportunity} />
-            <Reasons item={d.result} />
-            <Screening gate={d.result.gate} reviewed={d.result.reviewed} />
+            <details className="acq-review-reasoning"><summary>Screening details</summary>
+              <Opportunity item={d.result.opportunity} />
+              <Reasons item={d.result} />
+              <Screening gate={d.result.gate} reviewed={d.result.reviewed} />
+            </details>
             <details id="acq-guide-diligence">
               <summary>Property and buyer diligence</summary>
               <p>Review the saved parcel with this buyer’s recorded criteria, sales and costs. Public hazard sources are checked when enabled. Missing evidence remains on hold.</p>
@@ -761,7 +797,7 @@ export function AcquisitionFlow({
                 <p>Review only. No contract or outreach is authorized.</p>
               </section>}
             </details>
-            <div id="acq-guide-sales"><SellerEvidence
+            <details id="acq-guide-sales"><summary>Comparable sales</summary><SellerEvidence
               inquiry={d.inquiry}
               market={d.market}
               available={d.comparisonEnabled && facts.state === "FL"}
@@ -776,16 +812,20 @@ export function AcquisitionFlow({
               save={(dataset) =>
                 execute("importSales", { dataset, revision: d.revision })
               }
-            /></div>
+            /></details>
             {!d.result.reviewed && (
               <p>
                 Save parcel and listing facts first. Check closed sales before
                 confirming the economics or paying for contact research.
               </p>
             )}
-            <details id="acq-guide-facts" open={!facts.source || !d.result.reviewed}>
+            <details id="acq-guide-facts">
               <summary>1 · Parcel, owner evidence and costs</summary>
               <form
+                onInvalidCapture={e => {
+                  let el = e.target as HTMLElement;
+                  while (el) { if (el instanceof HTMLDetailsElement) el.open = true; el = el.parentElement!; }
+                }}
                 onSubmit={(e) => {
                   const f = form(e);
                   execute("facts", {
@@ -828,47 +868,31 @@ export function AcquisitionFlow({
                   });
                 }}
               >
-                <Fields
-                  labels={{
-                    state: "State code",
-                    flCounty: "Florida DOR county code",
-                    county: "County or jurisdiction outside Florida",
-                    town: "Town",
-                    zip: "ZIP",
-                    section: "Section",
-                    apn: "Parcel ID",
-                    acres: "Acres",
-                    ask: "Seller price USD",
-                    costs: "Total expected deal costs USD",
-                    target: "Required profit USD",
-                    reserve: "Risk reserve USD",
-                    costSource: "Cost estimate reference",
-                    costOn: "Costs checked on",
-                    partnerPercent: "Partner share percent (0 if none)",
-                    partnerShareBasis: "Share basis",
-                    partnerShareSource: "Split agreement reference",
-                    partnerShareOn: "Split checked on",
-                    source: "Parcel source",
-                    parcelOn: "Parcel check date (30 days)",
-                    listingSource:
-                      "Listing search or direct confirmation reference",
-                    listingOn: "Off-market check date (7 days)",
-                    ownerRecord: "Recorded owner name",
-                    ownerSource: "County ownership and mailing record",
-                    ownerCrossRecord: "Name on independent record",
-                    ownerCrossSource: "Independent deed or title record",
-                    ownerOn: "Ownership cross-check date (30 days)",
-                  }}
-                  defaults={{
-                    ...facts,
-                    target: dollars(facts.target),
-                    reserve: dollars(facts.reserve),
-                    ask: dollars(facts.ask),
-                    costs: dollars(facts.costs),
-                    partnerPercent: facts.partnerShareBps == null ? "" : String(facts.partnerShareBps / 100),
-                  }}
-                  required={["state", "apn", "acres", "source"]}
-                />
+                <details id="acq-guide-parcel"><summary>Parcel identity</summary>
+                  <Fields labels={{ state: "State code", flCounty: "Florida DOR county code",
+                    county: "County or jurisdiction outside Florida", town: "Town", zip: "ZIP",
+                    section: "Section", apn: "Parcel ID", acres: "Acres", source: "Parcel source",
+                    parcelOn: "Parcel check date (30 days)" }}
+                    defaults={fieldDefaults} required={["state", "apn", "acres", "source"]}/>
+                </details>
+                <details id="acq-guide-math"><summary>Price, costs and partner split</summary>
+                  <Fields labels={{ ask: "Seller price USD", costs: "Total expected deal costs USD",
+                    target: "Required profit USD", reserve: "Risk reserve USD", costSource: "Cost estimate reference",
+                    costOn: "Costs checked on", partnerPercent: "Partner share percent (0 if none)",
+                    partnerShareBasis: "Share basis", partnerShareSource: "Split agreement reference",
+                    partnerShareOn: "Split checked on" }} defaults={fieldDefaults}/>
+                </details>
+                <details id="acq-guide-listing"><summary>Off-market evidence</summary>
+                  <Fields labels={{ listingSource: "Listing search or direct confirmation reference",
+                    listingOn: "Off-market check date (7 days)" }} defaults={fieldDefaults}/>
+                  <ListingCheck required={false} status={facts.listingStatus} cross={facts.listingCrossSource}/>
+                  <label><input name="offMarket" type="checkbox" defaultChecked={facts.offMarket}/> Off-market verified</label>
+                </details>
+                <details id="acq-guide-owner"><summary>Ownership evidence</summary>
+                  <Fields labels={{ ownerRecord: "Recorded owner name", ownerSource: "County ownership and mailing record",
+                    ownerCrossRecord: "Name on independent record", ownerCrossSource: "Independent deed or title record",
+                    ownerOn: "Ownership cross-check date (30 days)" }} defaults={fieldDefaults}/>
+                  <label><input name="owner" type="checkbox" defaultChecked={facts.owner}/> Ownership verified</label>
                 <details open={!!facts.mailing}>
                   <summary>Individual owner · recorded mailing address</summary>
                   <p>
@@ -895,10 +919,8 @@ export function AcquisitionFlow({
                     }}
                   />
                 </details>
-                <ListingCheck
-                  status={facts.listingStatus}
-                  cross={facts.listingCrossSource}
-                />
+                </details>
+                <details id="acq-guide-interest"><summary>Seller response</summary>
                 <label>
                   Latest seller evidence
                   <select
@@ -929,22 +951,7 @@ export function AcquisitionFlow({
                   price or willingness from an expired listing, a county record
                   or a buyer ceiling. Record opt-outs in Contact research.
                 </p>
-                <label>
-                  <input
-                    name="owner"
-                    type="checkbox"
-                    defaultChecked={facts.owner}
-                  />{" "}
-                  Ownership verified
-                </label>
-                <label>
-                  <input
-                    name="offMarket"
-                    type="checkbox"
-                    defaultChecked={facts.offMarket}
-                  />{" "}
-                  Off-market verified
-                </label>
+                </details>
                 <button>Save facts</button>
               </form>
               <form
@@ -1237,11 +1244,11 @@ export function AcquisitionFlow({
                 </form>
               )}
             </details>
-            {deal?.stage && <section id="acq-guide-transaction">
+            {deal?.stage && <details id="acq-guide-transaction"><summary>Transaction milestones</summary>
               <TransactionEditor deal={deal} onUnauthorized={onUnauthorized} onSaved={() => {
                 if (pair) void run(async () => { await open(pair); msg("Transaction rechecked"); });
               }}/>
-            </section>}
+            </details>}
           </div>
         )}
       </fieldset>

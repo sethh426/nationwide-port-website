@@ -31,3 +31,34 @@ test("directory separates buyer review from import tools and matching", async ()
     expect(screen.getByLabelText("Buyer CSV")).toBeTruthy();
   } finally { cleanup(); vi.unstubAllGlobals(); }
 });
+
+test("opens a requested opportunity and clears the resume position when returning", async () => {
+  const pair = { seller: "11111111-1111-1111-1111-111111111111",
+    buyer: "22222222-2222-2222-2222-222222222222", index: 0 };
+  const onSelectionChange = vi.fn();
+  const stub = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/buyer-draft")) return Response.json({draft:null,revision:0});
+    if (url.endsWith("/buyer-model/status")) return Response.json({});
+    const v = JSON.parse(String(init?.body));
+    if (v.action === "detail") return Response.json({
+      name: "Example seller", property: "Example parcel", facts: {}, jobs: [],
+      criteria: { state: "FL" }, result: { reasons: [], needs: [], reject: [],
+        gate: { pass: false, stage: 3, reason: "Check listings" } },
+      guide: { completed: 2, total: 13, state: "in_progress", steps: [],
+        next: { id: "listing", section: "facts", title: "Check off-market status", instruction: "Review two sources." } },
+    });
+    return Response.json({ columns:"name,state,source", buyers:[{id:pair.buyer,name:"Test buyer"}],
+      confirmations:[], sellerCount:1, counts:{Priority:1,Matched:0,Review:1,Excluded:0}, matches:[] });
+  });
+  vi.stubGlobal("fetch", stub);
+  try {
+    render(<AcquisitionFlow onUnauthorized={vi.fn()} close={vi.fn()}
+      openRequest={{key:1,pair}} onSelectionChange={onSelectionChange}/>);
+    await screen.findByRole("heading",{name:"Example seller"});
+    expect(onSelectionChange).toHaveBeenCalledWith(pair);
+    fireEvent.click(screen.getByRole("button",{name:/Check off-market status/}));
+    expect(screen.getByText("Off-market evidence",{selector:"summary"}).parentElement?.hasAttribute("open")).toBe(true);
+    fireEvent.click(screen.getByRole("button",{name:"Back to results"}));
+    expect(onSelectionChange).toHaveBeenLastCalledWith(null);
+  } finally { cleanup(); vi.unstubAllGlobals(); }
+});
