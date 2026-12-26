@@ -8,6 +8,7 @@
     "files": [
       "server/buyer-intelligence.ts",
       "server/buyer-review.ts",
+      "src/lib/buyer-scope.ts",
       "server/matching.ts",
       "server/buyer-text.ts",
       "server/buyer-model.ts",
