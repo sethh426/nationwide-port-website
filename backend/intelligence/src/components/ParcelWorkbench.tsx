@@ -25,6 +25,7 @@ type Market = {
 type Queue = ReturnType<typeof parcelQueue> & {
   markets: Market[];
   enabled: boolean;
+  warning?: string;
 };
 type Row = Queue["rows"][number];
 type Check = Row["checks"][number];
@@ -225,6 +226,7 @@ export function ParcelWorkbench({
   const rejected = report.scanned - report.added - report.existing;
   return (
     <section className="parcel-desk" aria-label="Parcel research">
+      {queue.warning && <p role="alert">{queue.warning}</p>}
       <div className="parcel-source">
         <div className="parcel-caption">PUBLIC PARCEL RECORDS</div>
         <h3>Find land for a buyer</h3>
