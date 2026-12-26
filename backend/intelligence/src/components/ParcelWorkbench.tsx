@@ -2,6 +2,7 @@ import { ListingCheck } from "./StrategyReview";
 import React, { useEffect, useRef, useState } from "react";
 import type { parcelQueue } from "../../server/prospects";
 import { ParcelQualificationReview } from "./ParcelQualificationReview";
+import { readSearchProgress, saveSearchProgress, type BuyerScope } from "../lib/buyer-scope";
 import "./parcel-workbench.css";
 
 type Market = {
@@ -17,10 +18,14 @@ type Market = {
   max: number | null;
   section: string;
   exclude: string;
+  budget?: number | null;
+  strictBudget?: boolean;
+  notes?: string;
 };
 type Queue = ReturnType<typeof parcelQueue> & {
   markets: Market[];
   enabled: boolean;
+  warning?: string;
 };
 type Row = Queue["rows"][number];
 type Check = Row["checks"][number];
@@ -48,34 +53,58 @@ function accumulate(prev: Tally, r: Batch): Tally {
 }
 const number = (n: number) => n.toLocaleString("en-US");
 type Props = {
-  scope: { all: boolean; ids: string[] };
+  scope: BuyerScope;
+  onMarketChange?: (market: NonNullable<BuyerScope["market"]>) => void;
   call: (action: string, values: object, signal?: AbortSignal) => Promise<any>;
   onUnauthorized: () => void;
   onCreated: (row: Row, check: Check) => Promise<void>;
   initialQuery?: string;
+  refreshKey?: number;
 };
 
 export function ParcelWorkbench({
   scope,
+  onMarketChange,
   call,
   onUnauthorized,
   onCreated,
   initialQuery = "",
+  refreshKey = 0,
 }: Props) {
   const [queue, setQueue] = useState<Queue>(),
     [filter, setFilter] = useState(initialQuery ? "All" : "Check listing"),
     [page, setPage] = useState(0);
   const [consent, allow] = useState("");
   const [inCounty, setInCounty] = useState("");
-  const [market, setMarket] = useState(0),
+  const [market, setMarket] = useState(-1),
     [report, setReport] = useState(empty),
     [cursor, setCursor] = useState<Cursor | null>(),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const [query, setQuery] = useState(initialQuery);
+  const [resumed, setResumed] = useState(false);
+  const [selectedChecks, setSelectedChecks] = useState<Record<string, number>>({});
   const controller = useRef<AbortController | null>(null);
   const paused = useRef(false);
   const target = queue?.markets[market];
+  const preferredBuyer = scope.market?.buyer, preferredIndex = scope.market?.index,
+    preferredRevision = scope.market?.revision;
+  const marketSignature = JSON.stringify(queue?.markets.map(m => [m.buyer, m.index, m.revision]));
+  useEffect(() => {
+    if (!queue) return;
+    const index = preferredBuyer
+      ? queue.markets.findIndex(m => m.buyer === preferredBuyer && m.index === preferredIndex && m.revision === preferredRevision)
+      : queue.markets.length === 1 ? 0 : -1;
+    setMarket(index);
+    allow(""); setInCounty(""); setCursor(undefined); setReport(empty);
+  }, [marketSignature, preferredBuyer, preferredIndex, preferredRevision]);
+  useEffect(() => {
+    if (!target) return;
+    const saved = readSearchProgress(target);
+    if (saved) {
+      setCursor(saved.cursor); setInCounty(saved.county); setResumed(true);
+    } else setResumed(false);
+  }, [target?.buyer, target?.index, target?.revision]);
   const countyValid = /^18\d{3}$/.test(inCounty) && Number(inCounty.slice(2)) >= 1 &&
     Number(inCounty.slice(2)) <= 183 && Number(inCounty.slice(2)) % 2 === 1;
 
@@ -122,7 +151,7 @@ export function ParcelWorkbench({
       controller.current?.abort();
       controller.current = null;
     };
-  }, []);
+  }, [refreshKey]);
 
   function changeListing(row: Row) {
     if (!row.checks[0]) return;
@@ -157,8 +186,9 @@ export function ParcelWorkbench({
       };
       paused.current = false;
       let next: Cursor | null = cursor ?? (await call("bounds", args, signal));
-      if (cursor === null) setReport(empty);
+      if (!cursor) setReport(empty);
       setCursor(next);
+      saveSearchProgress(target, next, inCounty);
       // No unattended jobs. Each click processes at most ten sequential pages.
       try {
         for (
@@ -175,6 +205,7 @@ export function ParcelWorkbench({
           setReport((previous) => accumulate(previous, result));
           next = result.next;
           setCursor(next);
+          saveSearchProgress(target, next, inCounty);
         }
       } finally {
         if (!signal.aborted) await load(signal, "Check listing", 0, "");
@@ -195,6 +226,7 @@ export function ParcelWorkbench({
   const rejected = report.scanned - report.added - report.existing;
   return (
     <section className="parcel-desk" aria-label="Parcel research">
+      {queue.warning && <p role="alert">{queue.warning}</p>}
       <div className="parcel-source">
         <div className="parcel-caption">PUBLIC PARCEL RECORDS</div>
         <h3>Find land for a buyer</h3>
@@ -203,7 +235,7 @@ export function ParcelWorkbench({
             Parcel discovery is disabled on this server. Saved parcels are
             still available.
           </p>
-        ) : !target ? (
+        ) : !queue.markets.length ? (
           <p>
             Add current buyer criteria with a five-digit ZIP and ceiling for an enabled state.
             Florida also requires a Department of Revenue county code.
@@ -219,11 +251,14 @@ export function ParcelWorkbench({
                   allow("");
                   setInCounty("");
                   setMarket(Number(e.target.value));
+                  const selected = queue.markets[Number(e.target.value)];
+                  if (selected) onMarketChange?.({ buyer: selected.buyer, index: selected.index, revision: selected.revision });
                   setReport(empty);
                   setCursor(undefined);
                   setMessage("");
                 }}
               >
+                <option value={-1} disabled>Select a confirmed buyer area</option>
                 {queue.markets.map((m, i) => (
                   <option key={m.buyer + "-" + m.index} value={i}>
                     {m.name} · {m.town} {m.state ?? "FL"} {m.zip} {m.state === "IN" ? "" : "· DOR " + m.county} · row{" "}
@@ -232,6 +267,8 @@ export function ParcelWorkbench({
                 ))}
               </select>
             </label>
+            {!target ? <p>{preferredBuyer ? "The previously selected area changed or is unavailable. Select a current area." :
+              "Select a buyer area to load its search requirements."}</p> : <>
             <div className="parcel-chips">
               <span>
                 {target.zip} · {target.state === "IN" ? "Indiana" : "DOR " + target.county}
@@ -250,6 +287,9 @@ export function ParcelWorkbench({
               Save parcels that fit the location and acreage rules. Each search
               checks up to {target.state === "IN" ? "3 Indiana records" : "10 batches"}. Owner and listing checks are separate.
             </p>
+            <p>Buyer ceiling {target.budget == null ? "unknown" : (target.strictBudget ? "below " : "up to ") + "$" + number(target.budget)}.
+              {target.notes && <> Additional requirements need review · {target.notes}</>}</p>
+            {resumed && cursor && <p role="status">Saved search position restored. Totals below cover this session.</p>}
             {target.state === "IN" && <p>Indiana search uses the 2025 cadastral archive. Acreage is a mapped estimate and requires verification.</p>}
             {target.state === "IN" && <label>Indiana county FIPS
               <input aria-label="Indiana county FIPS" value={inCounty} inputMode="numeric" maxLength={5} placeholder="18003" disabled={busy}
@@ -326,6 +366,7 @@ export function ParcelWorkbench({
                 )}
               </>
             )}
+            </>}
           </>
         )}
       </div>
@@ -501,6 +542,8 @@ export function ParcelWorkbench({
                         listingStatus: data.get("listingStatus"),
                         listingCrossSource: data.get("listingCrossSource"),
                         offMarket: data.has("offMarket"),
+                        conditionsReviewed: data.has("conditionsReviewed"),
+                        conditionEvidence: data.get("conditionEvidence"),
                         ...(row.state === "IN" ? { ownerReview: {
                           record: data.get("ownerRecord"), crossRecord: data.get("ownerCrossRecord"),
                           source: data.get("ownerSource"), crossSource: data.get("ownerCrossSource"),
@@ -515,7 +558,8 @@ export function ParcelWorkbench({
               >
                 <label>
                   Buyer criteria
-                  <select name="criteria">
+                  <select name="criteria" value={selectedChecks[row.id] ?? row.checks.findIndex(x => x.status === "Check listing")}
+                    onChange={e => setSelectedChecks(prev => ({ ...prev, [row.id]: Number(e.target.value) }))}>
                     {row.checks.map(
                       (x, i) =>
                         x.status === "Check listing" && (
@@ -526,6 +570,17 @@ export function ParcelWorkbench({
                     )}
                   </select>
                 </label>
+                {(() => {
+                  const chosen = row.checks[selectedChecks[row.id] ?? row.checks.findIndex(x => x.status === "Check listing")];
+                  return chosen?.notes ? <fieldset key={chosen.buyer + ":" + chosen.index}>
+                    <legend>Additional buyer restrictions</legend>
+                    <p>{chosen.conditions}</p>
+                    <label>Parcel-specific evidence or review reference
+                      <input name="conditionEvidence" required maxLength={1000}/></label>
+                    <label><input type="checkbox" name="conditionsReviewed" required/>
+                      I verified this parcel satisfies these additional restrictions.</label>
+                  </fieldset> : null;
+                })()}
                 <label>
                   Listing source and date checked
                   <input

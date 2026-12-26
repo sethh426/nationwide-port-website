@@ -10,7 +10,7 @@ test("directory separates buyer review from import tools and matching", async ()
     if (url.endsWith("/buyer-model/status")) return Response.json({});
     const v = JSON.parse(String(init?.body)); inputs.push(v);
     if (v.action === "parcels") return Response.json({enabled:false,markets:[],rows:[],counts:{},total:0});
-    return Response.json(v.action === "board" ? {
+    return Response.json(["board", "buyerDirectory"].includes(v.action) ? {
       columns:"name,state,source", buyers:[{id:"b",name:"Test buyer"}],
       confirmations:[{buyer:"b",index:0,name:"Test buyer",status:"Current",revision:"r",
         confirmedOn:"2026-12-25",rules:{town:"Spring Hill",state:"FL",budget:60000}}],
@@ -21,14 +21,14 @@ test("directory separates buyer review from import tools and matching", async ()
   try {
     render(<AcquisitionFlow onUnauthorized={vi.fn()} close={vi.fn()}/>);
     await screen.findByRole("heading",{name:"Test buyer"});
-    expect(screen.queryByText("Import buyer criteria", {selector:"summary", exact:true})?.closest("[style*=none]")).toBeTruthy();
+    expect(inputs.some(v => v.action === "board")).toBe(false);
     fireEvent.click(screen.getByRole("button",{name:"View criteria"}));
     expect(screen.getByText(/Last confirmation/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button",{name:/Find matching parcels/}));
     await screen.findByRole("combobox",{name:"Buyer list"});
     expect(inputs).toContainEqual(expect.objectContaining({action:"board",all:false,ids:["b"]}));
     fireEvent.click(screen.getByRole("button",{name:"Tools"}));
-    expect(screen.getByLabelText("Buyer CSV")).toBeTruthy();
+    expect(await screen.findByLabelText("Buyer CSV")).toBeTruthy();
   } finally { cleanup(); vi.unstubAllGlobals(); }
 });
 

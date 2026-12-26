@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { it, expect, vi, afterEach } from "vitest";
 import { ParcelWorkbench } from "./ParcelWorkbench";
+import { clearBuyerScope, saveSearchProgress } from "../lib/buyer-scope";
 afterEach(cleanup);
 const market = {
   revision: "criteria",
@@ -134,4 +135,34 @@ it("requires an Indiana county and explicit consent before searching", async () 
   await screen.findByText("Search complete");
   expect(call).toHaveBeenCalledWith("bounds", expect.objectContaining({ county: "18003", searchConsent: true }), expect.any(AbortSignal));
   expect(call).toHaveBeenCalledWith("discover", expect.objectContaining({ county: "18003" }), expect.any(AbortSignal));
+});
+
+it("holds changed area revisions until the operator selects the current area", async () => {
+  const call = vi.fn(async () => ({ ...data, markets: [{ ...market, revision: "new" }] }));
+  render(<ParcelWorkbench {...props} scope={{ all: false, ids: ["b"],
+    market: { buyer: "b", index: 0, revision: "old" } }} call={call}/>);
+  await screen.findByText(/previously selected area changed/);
+  expect(screen.queryByText("Search Florida records")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Search area"), { target: { value: "0" } });
+  expect(await screen.findByText("Search Florida records")).toBeTruthy();
+});
+
+it("restores a saved cursor without automatically starting a search", async () => {
+  saveSearchProgress(market, { start: 10, end: 20 });
+  const call = vi.fn(async () => data);
+  try {
+    render(<ParcelWorkbench {...props} call={call}/>);
+    await screen.findByText(/Saved search position restored/);
+    expect(call).toHaveBeenCalledTimes(1);
+    expect((screen.getByText("Continue search") as HTMLButtonElement).disabled).toBe(true);
+  } finally { clearBuyerScope(); }
+});
+
+it("requires parcel-specific evidence for additional buyer restrictions", async () => {
+  const call = vi.fn(async () => ({ ...data, rows: [{ ...row,
+    checks: [{ ...check, notes: true, conditions: "Paved roads only" }] }] }));
+  render(<ParcelWorkbench {...props} call={call}/>);
+  await screen.findByText("Paved roads only");
+  expect(screen.getByLabelText("Parcel-specific evidence or review reference")).toBeTruthy();
+  expect((screen.getByLabelText(/I verified this parcel satisfies/) as HTMLInputElement).required).toBe(true);
 });

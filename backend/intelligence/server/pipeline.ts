@@ -22,7 +22,7 @@ import {
   currentSales,
   compareSales,
 } from "./opportunities.js";
-import { demandCard, reviewDemand } from "./buyer-review.js";
+import { demandCard, reviewDemand, initializeBuyer } from "./buyer-review.js";
 import {
   demandState,
   contactChecked,
@@ -302,6 +302,19 @@ async function snapshot(includeParcels = true) {
         name: x.p.name,
         boxes: (x.p.boxes ?? [x.p.buyer]) as Buyer[],
       }));
+    // Directory records remain visible for review even when matching is blocked.
+    const eligibleIds = new Set(buyers.map(b => b.id));
+    const directory = people.filter(x => x.r.role === "builder" && x.p.buyer)
+      .flatMap(({ r, p }) => ((p.boxes ?? [p.buyer]) as Buyer[]).map((box, index) => ({
+        ...demandCard(box, r.id, index),
+        ...(!active(r) ? { status: "Inactive", blockers: ["Buyer is inactive"] } :
+          !eligibleIds.has(r.id) ? { status: "Suppressed", blockers: ["Contact restriction applies"] } : {}),
+      })));
+    const usablePeople = new Set(ok.map(x => x.r.id));
+    const unconfigured = people.filter(x => x.r.role === "builder" && !x.p.buyer).map(({ r, p }) => ({
+      buyer: r.id, name: p.name, revision: fingerprint(p),
+      available: usablePeople.has(r.id),
+    }));
     const sellers = ok
       .filter((x) => x.r.role === "landowner")
       .map(({ r, p, m, history }) => {
@@ -388,6 +401,8 @@ async function snapshot(includeParcels = true) {
     const linked = new Set(people.map((x) => x.p.parcelCandidateId));
     return {
       buyers,
+      directory,
+      unconfigured,
       sellers,
       parcels: parcels.filter(
         (p) =>
@@ -786,9 +801,15 @@ export async function pipeline(v: any): Promise<any> {
   if (action === "poll") return poll(get(v.id));
   if (["preview", "import"].includes(action))
     return importList(v.csv, action === "import");
-  const { buyers, sellers, parcels, dnc, addresses } = await snapshot(
-    action !== "bounds" && action !== "discover" && action !== "qualificationBuyers",
+  const { buyers, directory, unconfigured, sellers, parcels, dnc, addresses } = await snapshot(
+    !["bounds", "discover", "qualificationBuyers", "buyerDirectory", "initializeBuyer"].includes(action),
   );
+  if (action === "buyerDirectory") return { confirmations: directory, unconfigured };
+  if (action === "initializeBuyer") {
+    if (!unconfigured.some(b => b.buyer === v.buyer && b.available))
+      throw new Hold("Buyer unavailable");
+    return initializeBuyer(v);
+  }
   if (action === "qualificationBuyers") {
     return { buyers: buyers.flatMap(b => b.boxes.flatMap((box, index) =>
       demandState(box) === "Current"
@@ -832,6 +853,8 @@ export async function pipeline(v: any): Promise<any> {
     const selected = buyers.filter(
       (b) => v.all === true || v.ids.includes(b.id),
     );
+    const unavailable = v.all !== true && v.ids.some((id: string) => !buyers.some(b => b.id === id));
+    const selectionWarning = unavailable ? "Some selected buyers are unavailable. Review the buyer list." : undefined;
     const confirmations = selected.flatMap((b) =>
       b.boxes.map((box, index) => demandCard(box, b.id, index)),
     );
@@ -855,6 +878,9 @@ export async function pipeline(v: any): Promise<any> {
                   section: box.section,
                   exclude: box.excludedSections,
                   town: box.town,
+                  budget: box.budget,
+                  strictBudget: box.strictBudget,
+                  notes: box.notes,
                 },
               ]
             : [],
@@ -863,6 +889,7 @@ export async function pipeline(v: any): Promise<any> {
       return {
         ...queue,
         markets,
+        warning: selectionWarning,
         enabled: process.env.PORT_ENABLE_FL_DISCOVERY === "true" || process.env.PORT_ENABLE_IN_DISCOVERY === "true",
       };
     }
@@ -870,7 +897,7 @@ export async function pipeline(v: any): Promise<any> {
     const matches: any[] = [],
       counts = { Priority: 0, Matched: 0, Review: 0, Excluded: 0 };
     if (
-      selected.reduce((n, b) => n + b.boxes.length, 0) * sellers.length >
+      selected.reduce((n, b) => n + b.boxes.filter(demandReady).length, 0) * sellers.length >
       50000
     )
       return {
@@ -885,6 +912,7 @@ export async function pipeline(v: any): Promise<any> {
       };
     for (const b of selected)
       for (const [index, box] of b.boxes.entries())
+        if (demandReady(box))
         for (const s of sellers) {
           const result = evaluate(box, s, b.id);
           counts[result.status as keyof typeof counts]++;
@@ -930,6 +958,7 @@ export async function pipeline(v: any): Promise<any> {
         return { ...x, guide: guideFor(box, seller, x.buyer, evaluate(box, seller, x.buyer)) };
       }),
       sellerCount: sellers.length,
+      warning: selectionWarning,
     };
   }
   if (action === "indianaArea") {
@@ -974,6 +1003,8 @@ export async function pipeline(v: any): Promise<any> {
       throw new Hold(
         "Check the latest parcel and buyer criteria before researching ownership",
       );
+    if (box.notes && (v.conditionsReviewed !== true || !reference(v.conditionEvidence)))
+      throw new Hold("Record the parcel-specific review of additional buyer restrictions");
     if (
       !demandReady(box) ||
       v.offMarket !== true ||
@@ -996,6 +1027,7 @@ export async function pipeline(v: any): Promise<any> {
         buyer: v.buyer,
         index: v.index,
         revision: check.revision,
+        ...(box.notes ? { conditionsReviewed: true, conditionEvidence: v.conditionEvidence.trim() } : {}),
       },
       parcel.evidence,
       parcel.listingId,

@@ -9,7 +9,8 @@ import { AcquisitionFlow } from "./AcquisitionFlow";
 import { ListReview } from "./ListReview";
 import { RevenueDashboard } from "./RevenueDashboard";
 import { MasterPlan } from "./MasterPlan";
-import { ParcelDiscovery } from "./ParcelDiscovery";
+import { BuyerLandWorkspace } from "./BuyerLandWorkspace";
+import { allBuyers, readBuyerScope, saveBuyerScope, clearBuyerScope } from "../lib/buyer-scope";
 import { NationalCoverage } from "./NationalCoverage";
 import { LiveRecords } from "./LiveRecords";
 
@@ -47,6 +48,8 @@ function NavIcon({ path }: { path: string }) {
 }
 
 export function AdminAccess() {
+  const [buyerScope, setBuyerScope] = useState(readBuyerScope);
+  const [landRequest, setLandRequest] = useState(0);
   const [propertiesRequest, setPropertiesRequest] = useState(0);
   const [restored] = useState(readPosition);
   const [view, setView] = useState<View>(restored.view);
@@ -68,7 +71,7 @@ export function AdminAccess() {
   const [busy, setBusy] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const onUnauthorized = useCallback(() => {
-    clearPosition(); setSelectedPair(null); setOpenRequest(null); setParcelRequest(null);
+    clearPosition(); clearBuyerScope(); setBuyerScope(allBuyers()); setSelectedPair(null); setOpenRequest(null); setParcelRequest(null);
     setAuthenticated(false);
     setVisited([]); setView("overview"); setPropertiesRequest(0); setMoreOpen(false);
     setMessage("Session expired. Sign in again.");
@@ -77,6 +80,9 @@ export function AdminAccess() {
   useEffect(() => {
     if (authenticated) savePosition({ view, pair: selectedPair });
   }, [authenticated, view, selectedPair]);
+  useEffect(() => {
+    if (authenticated) saveBuyerScope(buyerScope);
+  }, [authenticated, buyerScope]);
 
   useEffect(() => {
     const c = new AbortController();
@@ -159,6 +165,7 @@ export function AdminAccess() {
   }, [moreOpen]);
 
   function navigate(next: View, properties = false) {
+    if (next === "discovery") setLandRequest(n => n + 1);
     if (next === "records" && properties) setPropertiesRequest(n => n + 1);
     if (next !== "overview") setVisited(old => old.includes(next) ? old : [...old, next]);
     setView(next);
@@ -200,7 +207,7 @@ export function AdminAccess() {
     setBusy(true);
     try {
       await post("logout", {});
-      clearPosition(); setSelectedPair(null); setOpenRequest(null); setParcelRequest(null);
+      clearPosition(); clearBuyerScope(); setBuyerScope(allBuyers()); setSelectedPair(null); setOpenRequest(null); setParcelRequest(null);
       setAuthenticated(false); setView("overview"); setVisited([]); setPropertiesRequest(0); setMoreOpen(false);
       if (typeof BroadcastChannel === "function") {
         const bus = new BroadcastChannel("port-admin-lock"); bus.postMessage("lock"); bus.close();
@@ -271,7 +278,11 @@ export function AdminAccess() {
             {view !== "overview" && <button className="port-back" onClick={() => navigate("overview")}><span aria-hidden="true">←</span> Today</button>}
             {visited.map(id => <div key={id} hidden={view !== id} style={view !== id ? {display:"none"} : undefined}>
               {id === "flow" ? <AcquisitionFlow close={() => navigate("overview")} onUnauthorized={onUnauthorized}
-                openRequest={openRequest} parcelRequest={parcelRequest} onSelectionChange={onSelectionChange}/> : id === "discovery" ? <ParcelDiscovery onUnauthorized={onUnauthorized} onViewPipeline={() => navigate("records", true)}/> :
+                openRequest={openRequest} parcelRequest={parcelRequest} onSelectionChange={onSelectionChange}
+                buyerScope={buyerScope} onBuyerScopeChange={setBuyerScope} onFindLand={() => navigate("discovery")}/> : id === "discovery" ?
+                <BuyerLandWorkspace scope={buyerScope} onScopeChange={setBuyerScope} onOpen={openOpportunity}
+                  onBuyers={() => navigate("flow")} onPipeline={() => navigate("records", true)}
+                  onUnauthorized={onUnauthorized} request={landRequest}/> :
                 id === "records" ? <>
                   <NextAction stage="PIPELINE" title="Review saved records"
                     description="Check the evidence and current listing status before advancing any parcel. A tax record alone does not prove it is off-market."
