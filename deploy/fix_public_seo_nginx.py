@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -105,6 +106,16 @@ def probe(host, path, expected, location=None):
 
 
 def main():
+    if sys.argv[1:] == ["--check"]:
+        try:
+            _, message = propose(SITE.read_text())
+        except (OSError, ValueError):
+            print("Read-only check unavailable; inspect the PORT nginx site as root.")
+            return
+        print("Read-only nginx check: " + message)
+        return
+    if sys.argv[1:]:
+        raise SystemExit("Usage: fix_public_seo_nginx.py [--check]")
     if os.geteuid() != 0:
         raise SystemExit("Root is required.")
     if not SITE.is_file():
