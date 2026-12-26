@@ -29,6 +29,9 @@ jobs:
           systemctl show port-deploy.service -p Result -p ExecMainStatus -p ActiveState -p SubState
           readlink -f /opt/port-intelligence
           systemctl show port-deploy.service -p FragmentPath -p User -p ExecMainCode
+          systemctl show port-deploy.service -p ExecStart --value | python3 -c 'import sys,re; print("Executable:", (re.search(r"path=([^ ;}]+)",sys.stdin.read()) or [None,"unknown"])[1])'
+          ls -ld /usr/local/sbin/port* /usr/local/bin/port* /var/log/port* /opt/port-deploy* 2>/dev/null || true
+          journalctl --user -u port-deploy.service -n 5 --no-pager -o cat 2>/dev/null || true
           ls -ld /opt/port-releases/approved /opt/port-releases 2>/dev/null || true
           journalctl -u port-deploy.service -n 60 --no-pager -o cat | python3 -c 'import sys,re; lines=sys.stdin.read().splitlines(); print("\n".join(s[:350] for s in lines if not re.search(r"token|password|secret|authorization|private.key|https?://",s,re.I)))'
           REMOTE
