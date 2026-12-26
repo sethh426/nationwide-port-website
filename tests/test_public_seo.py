@@ -29,6 +29,28 @@ class Page(HTMLParser):
         if tag=="script": self.capture=False
 
 class PublicSEO(unittest.TestCase):
+    def test_contextual_links_and_article_dates(self):
+        dist=ROOT/"dist"
+        if not dist.exists(): self.skipTest("Run npm run build before checking generated SEO")
+        guides=json.loads((ROOT/"content/land-resources.json").read_text())
+        links=json.loads((ROOT/"content/resource-links.json").read_text())
+        self.assertEqual(set(links),{g["slug"] for g in guides})
+        sitemap=ET.parse(dist/"sitemap.xml")
+        dates={n.find("{*}loc").text:n.findtext("{*}lastmod") for n in sitemap.findall("{*}url")}
+        for guide in guides:
+            with self.subTest(guide=guide["slug"]):
+                route="/insights/"+guide["slug"]+"/"
+                page=Page((dist/route.strip("/")/"index.html").read_text())
+                self.assertEqual(dates[BASE+route],guide.get("updated",guide["published"]))
+                for phrase,href in links[guide["slug"]]:
+                    self.assertTrue(any(phrase in section[1] for section in guide["sections"]))
+                    self.assertIn(href,page.links)
+                    target=urlsplit(href)
+                    file=dist/target.path.strip("/")/"index.html"
+                    self.assertTrue(file.is_file(),href)
+                    if target.fragment:
+                        self.assertIn('id="'+target.fragment+'"',file.read_text(),href)
+
     def test_built_pages(self):
         dist=ROOT/"dist"
         if not dist.exists(): self.skipTest("Run npm run build before checking generated SEO")

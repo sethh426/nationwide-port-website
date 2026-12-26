@@ -352,6 +352,54 @@
         "competitorGap": null,
         "technicalAudit": null
       }
+    },
+    {
+      "route": "/insights/sell-land-without-a-realtor/",
+      "targetQuery": "sell land without a realtor",
+      "searchIntent": "informational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/insights/vacant-land-due-diligence-checklist/",
+      "targetQuery": "vacant land due diligence checklist",
+      "searchIntent": "informational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
+    },
+    {
+      "route": "/insights/land-access-and-easements/",
+      "targetQuery": "land access and easements",
+      "searchIntent": "informational",
+      "querySource": "editorial_candidate_not_ahrefs_verified",
+      "ahrefs": {
+        "status": "pending_access",
+        "auditDate": null,
+        "evidenceRef": null,
+        "keywordVolume": null,
+        "keywordDifficulty": null,
+        "ranking": null,
+        "competitorGap": null,
+        "technicalAudit": null
+      }
     }
   ]
 }

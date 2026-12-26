@@ -1,0 +1,142 @@
+{
+  "how-to-find-property-lines-online": [
+    [
+      "permission to cross",
+      "/insights/land-access-and-easements/"
+    ],
+    [
+      "survey on hand",
+      "/insights/vacant-land-due-diligence-checklist/"
+    ]
+  ],
+  "selling-vacant-land": [
+    [
+      "parcel identifier",
+      "/insights/how-to-find-property-lines-online/"
+    ],
+    [
+      "seller-paid costs",
+      "/insights/land-closing-costs/"
+    ]
+  ],
+  "vacant-land-value": [
+    [
+      "per acre",
+      "/insights/#unit-tool"
+    ],
+    [
+      "legal access",
+      "/insights/land-access-and-easements/"
+    ]
+  ],
+  "inherited-land": [
+    [
+      "current tax balances",
+      "/insights/land-with-unpaid-taxes/"
+    ],
+    [
+      "net proceeds",
+      "/insights/land-closing-costs/"
+    ]
+  ],
+  "land-with-unpaid-taxes": [
+    [
+      "seller costs",
+      "/insights/land-closing-costs/"
+    ],
+    [
+      "tax parcel number",
+      "/insights/how-to-find-property-lines-online/"
+    ]
+  ],
+  "selling-land-out-of-state": [
+    [
+      "parcel ID",
+      "/insights/how-to-find-property-lines-online/"
+    ],
+    [
+      "payment instructions",
+      "/insights/land-closing-costs/"
+    ]
+  ],
+  "buildable-lot-checklist": [
+    [
+      "visible path",
+      "/insights/land-access-and-easements/"
+    ],
+    [
+      "diligence period",
+      "/insights/vacant-land-due-diligence-checklist/"
+    ]
+  ],
+  "builder-land-buy-box": [
+    [
+      "lot width and depth",
+      "/insights/buildable-lot-checklist/"
+    ],
+    [
+      "land sales",
+      "/insights/vacant-land-value/"
+    ]
+  ],
+  "off-market-land": [
+    [
+      "parcel characteristics",
+      "/insights/how-to-find-property-lines-online/"
+    ],
+    [
+      "buyer criteria match",
+      "/insights/builder-land-buy-box/"
+    ]
+  ],
+  "land-closing-costs": [
+    [
+      "proposed agreement",
+      "/insights/vacant-land-due-diligence-checklist/"
+    ],
+    [
+      "net proceeds calculator",
+      "/insights/#net-tool"
+    ]
+  ],
+  "building-permits-land-demand": [
+    [
+      "directly confirmed builder criteria",
+      "/insights/builder-land-buy-box/"
+    ],
+    [
+      "land sales",
+      "/insights/vacant-land-value/"
+    ]
+  ],
+  "sell-land-without-a-realtor": [
+    [
+      "parcel ID",
+      "/insights/how-to-find-property-lines-online/"
+    ],
+    [
+      "net proceeds",
+      "/insights/land-closing-costs/"
+    ]
+  ],
+  "vacant-land-due-diligence-checklist": [
+    [
+      "legal access",
+      "/insights/land-access-and-easements/"
+    ],
+    [
+      "setbacks",
+      "/insights/buildable-lot-checklist/"
+    ]
+  ],
+  "land-access-and-easements": [
+    [
+      "parcel ID",
+      "/insights/how-to-find-property-lines-online/"
+    ],
+    [
+      "purchase decision",
+      "/insights/vacant-land-due-diligence-checklist/"
+    ]
+  ]
+}
