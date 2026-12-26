@@ -54,6 +54,7 @@ export function AdminAccess() {
   const [openRequest, setOpenRequest] = useState<{ key: number; pair: PairKey } | null>(
     restored.pair ? { key: 0, pair: restored.pair } : null);
   const requestCounter = useRef(0);
+  const [parcelRequest, setParcelRequest] = useState<{key:number; assessmentId:string} | null>(null);
   const [visited, setVisited] = useState<View[]>(() => Array.from(new Set<View>([
     ...(restored.pair ? ["flow" as View] : []),
     ...(restored.view !== "overview" ? [restored.view] : []),
@@ -67,7 +68,7 @@ export function AdminAccess() {
   const [busy, setBusy] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const onUnauthorized = useCallback(() => {
-    clearPosition(); setSelectedPair(null); setOpenRequest(null);
+    clearPosition(); setSelectedPair(null); setOpenRequest(null); setParcelRequest(null);
     setAuthenticated(false);
     setVisited([]); setView("overview"); setPropertiesRequest(0); setMoreOpen(false);
     setMessage("Session expired. Sign in again.");
@@ -166,7 +167,15 @@ export function AdminAccess() {
   }
 
   function openOpportunity(pair: PairKey) {
+    setParcelRequest(null);
     setOpenRequest({ key: ++requestCounter.current, pair });
+    navigate("flow");
+  }
+
+  function openParcel(assessmentId: string) {
+    setOpenRequest(null);
+    setSelectedPair(null);
+    setParcelRequest({ key: ++requestCounter.current, assessmentId });
     navigate("flow");
   }
 
@@ -191,7 +200,7 @@ export function AdminAccess() {
     setBusy(true);
     try {
       await post("logout", {});
-      clearPosition(); setSelectedPair(null); setOpenRequest(null);
+      clearPosition(); setSelectedPair(null); setOpenRequest(null); setParcelRequest(null);
       setAuthenticated(false); setView("overview"); setVisited([]); setPropertiesRequest(0); setMoreOpen(false);
       if (typeof BroadcastChannel === "function") {
         const bus = new BroadcastChannel("port-admin-lock"); bus.postMessage("lock"); bus.close();
@@ -262,12 +271,12 @@ export function AdminAccess() {
             {view !== "overview" && <button className="port-back" onClick={() => navigate("overview")}><span aria-hidden="true">←</span> Today</button>}
             {visited.map(id => <div key={id} hidden={view !== id} style={view !== id ? {display:"none"} : undefined}>
               {id === "flow" ? <AcquisitionFlow close={() => navigate("overview")} onUnauthorized={onUnauthorized}
-                openRequest={openRequest} onSelectionChange={onSelectionChange}/> : id === "discovery" ? <ParcelDiscovery onUnauthorized={onUnauthorized} onViewPipeline={() => navigate("records", true)}/> :
+                openRequest={openRequest} parcelRequest={parcelRequest} onSelectionChange={onSelectionChange}/> : id === "discovery" ? <ParcelDiscovery onUnauthorized={onUnauthorized} onViewPipeline={() => navigate("records", true)}/> :
                 id === "records" ? <>
                   <NextAction stage="PIPELINE" title="Review saved records"
                     description="Check the evidence and current listing status before advancing any parcel. A tax record alone does not prove it is off-market."
                     label="Go to records" onAction={() => focusWorkspace("records-workspace")}/>
-                  <div id="records-workspace" tabIndex={-1}><LiveRecords onUnauthorized={onUnauthorized} propertiesRequest={propertiesRequest}/></div>
+                  <div id="records-workspace" tabIndex={-1}><LiveRecords onUnauthorized={onUnauthorized} propertiesRequest={propertiesRequest} onContinue={openParcel} onOpenPair={openOpportunity}/></div>
                 </> : id === "propsignal" ? <>
                   <NextAction stage="MARKET INTELLIGENCE" title="Review your PropSignal connection"
                     description="Check connection status and the available market signals before using them for decisions." label="Go to workspace" onAction={() => focusWorkspace("propsignal-workspace")}/>

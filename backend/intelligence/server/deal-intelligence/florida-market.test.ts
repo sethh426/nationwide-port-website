@@ -32,7 +32,10 @@ async function replay(rows: unknown[], partial = false, subject = parcel) {
 }
 it("reproduces historical lot quartiles and excludes the subject", async () => {
   const { result: r, urls } = await replay([parcel, ...sample]);
-  expect(urls).toEqual([data.parcelURL, data.saleURL]);
+  const subjectUrl = new URL(data.parcelURL);
+  subjectUrl.searchParams.set("where", subjectUrl.searchParams.get("where")!.replace(" AND DOR_UC='000'", ""));
+  subjectUrl.searchParams.set("outFields", subjectUrl.searchParams.get("outFields") + ",PHY_ADDR1,PHY_CITY,PHY_ZIPCD,S_LEGAL,JV");
+  expect(urls).toEqual([subjectUrl.href, data.saleURL]);
   expect(r.valuation?.comps).toHaveLength(18);
   expect(r.valuation?.monthCheck).toMatchObject({
     month: "2026-05",
@@ -89,4 +92,24 @@ it("withholds a range when evidence ages or clusters in one month", async () => 
     ).range,
   ).toBeNull();
   expect(valueLand({ ...subject, asOf: "2027-03-01" }, comps).range).toBeNull();
+});
+
+it("verifies a mapped parcel without treating a reported building as vacant land", async () => {
+  const improved = { ...parcel, attributes: { ...parcel.attributes, NO_BULDNG: 1 } };
+  const { result, urls } = await replay([], false, improved);
+  expect(urls).toHaveLength(1);
+  expect(result.parcelScreen).toMatchObject({ structureCount: 1, landOnly: false });
+  expect(result.geometryStatus).toBe("reported");
+  expect(result.status).toBe("research_required");
+  expect(result.maximumAcquisitionOfferCents).toBeNull();
+  expect(result.assignmentMarginCents).toBeNull();
+});
+it("holds on missing classification or conflicting mapped area", async () => {
+  for (const a of [{ NO_BULDNG: null }, { LND_SQFOOT: 1 }]) {
+    const subject = { ...parcel, attributes: { ...parcel.attributes, ...a } };
+    const { result } = await replay([], false, subject);
+    expect(result.parcelScreen).toBeNull();
+    expect(result.geometryStatus).toBe("unavailable");
+    expect(result.transactionAuthorized).toBe(false);
+  }
 });

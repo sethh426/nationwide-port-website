@@ -17,7 +17,7 @@ const columns: Record<Section,string[]> = {
  revenue: ["id","status","amount"],
  automations: ["id","name","status","frequency"]
 };
-export function LiveRecords({onUnauthorized,propertiesRequest=0}:{onUnauthorized:()=>void;propertiesRequest?:number}) {
+export function LiveRecords({onUnauthorized,propertiesRequest=0,onContinue,onOpenPair}:{onUnauthorized:()=>void;propertiesRequest?:number;onContinue?:(assessmentId:string)=>void;onOpenPair?:(pair:{seller:string;buyer:string;index:number})=>void}) {
  const [section,setSection]=useState<Section>("inquiries");
  const [visited,setVisited]=useState<Set<Section>>(()=>new Set(["inquiries"]));
  function openSection(s:Section){setVisited(old=>new Set(old).add(s));setSection(s);setSearch("");setFilter("all");}
@@ -56,7 +56,7 @@ export function LiveRecords({onUnauthorized,propertiesRequest=0}:{onUnauthorized
     onClick={()=>openSection(s)}>
     {labels[i]}</button>)}
   </nav>
-  {visited.has("properties")&&<div className="port-record-panel" hidden={section!=="properties"}><SavedParcels onUnauthorized={onUnauthorized}/></div>}
+  {visited.has("properties")&&<div className="port-record-panel" hidden={section!=="properties"}><SavedParcels onUnauthorized={onUnauthorized} onContinue={onContinue} onOpenPair={onOpenPair}/></div>}
   {visited.has("buyers")&&<div className="port-record-panel" hidden={section!=="buyers"}><BuyerIntelligence onUnauthorized={onUnauthorized}/></div>}
   {visited.has("opportunities")&&<div className="port-record-panel" hidden={section!=="opportunities"}><DealWorkspace onUnauthorized={onUnauthorized}/></div>}
   {visited.has("revenue")&&<div className="port-record-panel" hidden={section!=="revenue"}><RevenueDashboard onUnauthorized={onUnauthorized}/></div>}

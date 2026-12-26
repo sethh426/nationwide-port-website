@@ -95,7 +95,7 @@ export function parcelQueue(
     typeof filter !== "string" ||
     typeof query !== "string" ||
     query.length > 150 ||
-    !Object.hasOwn(counts, filter) ||
+    (filter !== "All" && !Object.hasOwn(counts, filter)) ||
     !Number.isSafeInteger(page) ||
     page < 0 ||
     page > 5000
@@ -115,8 +115,8 @@ export function parcelQueue(
       markets.set(box.state, list);
     }
   for (const p of parcels) {
-    const boxes = markets.get(p.state);
-    if (!boxes) continue;
+    const boxes = markets.get(p.state) ?? [];
+    if (!boxes.length && filter !== "All") continue;
     const facts = parcelFacts(p);
     const address = label(p.evidence.record?.siteAddress);
     if (
@@ -148,7 +148,7 @@ export function parcelQueue(
           ? "Incomplete"
           : "Excluded";
     counts[status]++;
-    if (status !== filter) continue;
+    if (filter !== "All" && status !== filter) continue;
     checks.sort(
       (a, b) =>
         a.reject.length - b.reject.length ||

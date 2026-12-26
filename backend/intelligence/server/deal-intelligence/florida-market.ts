@@ -39,12 +39,13 @@ async function query(
   limit: number,
   fetcher: typeof fetch,
   center?: number[],
+  identityFields = false,
 ) {
   const url = new URL(FLORIDA_SOURCE.endpoint + "/query");
   url.search = new URLSearchParams({
     f: "json",
     where,
-    outFields: fields.join(","),
+    outFields: (identityFields ? [...fields, "PHY_ADDR1", "PHY_CITY", "PHY_ZIPCD", "S_LEGAL", "JV"] : fields).join(","),
     returnGeometry: "true",
     outSR: "4326",
     resultRecordCount: String(limit),
@@ -92,22 +93,20 @@ async function query(
     retrievedAt: new Date().toISOString(),
   };
 }
-function lot(row: Row, county: number) {
-  const a = row.attributes,
-    ft = a.LND_SQFOOT;
+// Identity and mapped area are independent of vacant-land eligibility.
+function parcelShape(row: Row, county: number) {
+  const a = row.attributes, ft = a.LND_SQFOOT;
   if (
-    a.CO_NO !== county ||
-    !clean(a.PARCEL_ID) ||
-    a.DOR_UC !== "000" ||
-    a.NO_BULDNG !== 0 ||
-    typeof ft !== "number" ||
-    !(ft > 0)
-  )
-    throw Error("Parcel mismatch");
+    a.CO_NO !== county || !clean(a.PARCEL_ID) ||
+    !/^\d{3}$/.test(clean(a.DOR_UC)) ||
+    !Number.isSafeInteger(a.NO_BULDNG) || Number(a.NO_BULDNG) < 0 ||
+    typeof ft !== "number" || !Number.isFinite(ft) || !(ft > 0) ||
+    !row.geometry || !Array.isArray(row.geometry.rings)
+  ) throw Error("Incomplete parcel identity or classification");
   const geometry: Geometry = { kind: "parcel", rings: row.geometry.rings };
   const area = cadastralArea(geometry);
   if (!area || Math.abs(area.squareFeet / ft - 1) > 0.1)
-    throw Error("Area discrepancy");
+    throw Error("Roll and mapped area disagree");
   const points = geometry.rings.flat();
   const center = [0, 1].map((i) => {
     const values = points.map((p) => p[i]);
@@ -115,7 +114,14 @@ function lot(row: Row, county: number) {
   });
   if (center[0] < -88 || center[0] > -79 || center[1] < 24 || center[1] > 31.1)
     throw Error("Outside Florida");
-  return { a, geometry, center, ft, neighborhood: clean(a.NBRHD_CD) };
+  return { a, geometry, center, ft, neighborhood: clean(a.NBRHD_CD),
+    landUseCode: clean(a.DOR_UC), structureCount: Number(a.NO_BULDNG),
+    landOnly: a.DOR_UC === "000" && a.NO_BULDNG === 0 };
+}
+function lot(row: Row, county: number) {
+  const parcel = parcelShape(row, county);
+  if (!parcel.landOnly) throw Error("Not an unimproved vacant lot");
+  return parcel;
 }
 export async function floridaParcel(
   p: DiscoveryPropertyV1,
@@ -132,18 +138,20 @@ export async function floridaParcel(
     p.assessmentId.length > 30
   )
     throw Error("Invalid identity");
-  const where = "CO_NO=" + county + " AND DOR_UC='000'";
+  const where = "CO_NO=" + county;
   const data = await query(
     where + " AND PARCEL_ID=" + quote(p.assessmentId),
     2,
     fetcher,
+    undefined,
+    true,
   );
   if (
     data.rows.length !== 1 ||
     data.rows[0].attributes.PARCEL_ID !== p.assessmentId
   )
     throw Error("Ambiguous parcel");
-  const parcel = lot(data.rows[0], county);
+  const parcel = parcelShape(data.rows[0], county);
   const vintage = parcel.a.ASMNT_YR;
   if (
     typeof vintage !== "number" ||
@@ -169,6 +177,7 @@ export async function floridaSales(
 ) {
   const year = new Date().getUTCFullYear();
   if (
+    !s.landOnly ||
     !s.neighborhood ||
     /^(0+|UNKNOWN|N\/A|NONE)$/i.test(s.neighborhood) ||
     s.vintage < year - 1 ||
@@ -176,7 +185,7 @@ export async function floridaSales(
   )
     throw Error("Unsupported lot");
   const where =
-    s.where +
+    s.where + " AND DOR_UC='000'" +
     " AND NBRHD_CD=" +
     quote(s.neighborhood) +
     " AND SALE_YR1>=" +

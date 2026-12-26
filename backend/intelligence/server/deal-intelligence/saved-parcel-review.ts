@@ -44,6 +44,11 @@ export async function reviewSavedParcel(
   let vintage = geometry ? "2025" : null;
   let market: Awaited<ReturnType<typeof floridaSales>> | null = null;
   let marketFailure: string | null = null;
+  let parcelScreen: {
+    sourceUrl: string; retrievedAt: string; vintage: number;
+    acres: number; address: string; town: string; zip: string;
+    landUseCode: string; structureCount: number; landOnly: boolean; addressMatchesSaved: boolean | null;
+  } | null = null;
   let countyContext: Promise<Awaited<ReturnType<typeof hernandoContext>> | null> | null = null;
   if (property.state === "FL") {
     geometryStatus = "unavailable";
@@ -64,6 +69,19 @@ export async function reviewSavedParcel(
         marketFailure = "County sale candidates require independent deed and comparability review";
       } else {
         const parcel = await floridaParcel(property, fetcher);
+        const a = parcel.a;
+        const text = (v: unknown) => typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "";
+        const zip = String(a.PHY_ZIPCD ?? "");
+        const canonicalAddress = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+        const liveAddress = text(a.PHY_ADDR1);
+        const savedAddress = property.address.status === "reported" ? property.address.value : "";
+        parcelScreen = {
+          sourceUrl: parcel.sourceUrl, retrievedAt: parcel.retrievedAt, vintage: parcel.vintage,
+          acres: parcel.ft / 43560, address: text(a.PHY_ADDR1), town: text(a.PHY_CITY),
+          zip: /^\d{5}$/.test(zip) ? zip : "", landUseCode: parcel.landUseCode,
+          structureCount: parcel.structureCount, landOnly: parcel.landOnly,
+          addressMatchesSaved: liveAddress && savedAddress ? canonicalAddress(liveAddress) === canonicalAddress(savedAddress) : null,
+        };
         geometry = { parcelId: property.candidateId, geometry: parcel.geometry };
         sourceUrl = parcel.sourceUrl;
         geometryStatus = "reported";
@@ -73,7 +91,12 @@ export async function reviewSavedParcel(
         try { if (!pair?.market) market = await floridaSales(property, parcel, fetcher); }
         catch { marketFailure = "Neighborhood records unavailable, incomplete or outside supported lot criteria"; }
       }
-    } catch { marketFailure = "Florida parcel or land area could not be verified"; }
+    } catch (error) {
+      const known = ["Invalid identity", "Ambiguous parcel", "Incomplete parcel identity or classification",
+        "Roll and mapped area disagree", "Outside Florida", "Invalid assessment year"];
+      marketFailure = error instanceof Error && known.includes(error.message)
+        ? error.message : "Florida source unavailable or incomplete; retry the official parcel check";
+    }
   }
   const retrievedAt = new Date().toISOString();
   const area = geometry ? cadastralArea(geometry.geometry) : null;
@@ -138,8 +161,10 @@ export async function reviewSavedParcel(
   );
   return {
     ...report,
+    parcelScreen,
+    sourceIssue: !parcelScreen && geometryStatus === "unavailable" ? marketFailure : null,
     countyContext: countyContext ? await countyContext : null,
-    ...(areaConflict ? { status: "research_required" as const, maximumAcquisitionOfferCents: null,
+    ...(areaConflict || (parcelScreen && (!parcelScreen.landOnly || parcelScreen.addressMatchesSaved === false)) ? { status: "research_required" as const, maximumAcquisitionOfferCents: null,
       assignmentMarginCents: null } : {}),
     parcelValueCents: null,
     assessmentId: property.assessmentId,
@@ -151,6 +176,8 @@ export async function reviewSavedParcel(
     reasons: [
       ...report.reasons,
       ...(areaConflict ? ["Documented lot area conflicts with mapped area"] : []),
+      ...(parcelScreen?.addressMatchesSaved === false ? ["Saved address differs from the official roll"] : []),
+      ...(parcelScreen && !parcelScreen.landOnly ? ["Vacant-land classification needs verification"] : []),
       ...(marketFailure ? [marketFailure] : []),
       ...(report.valuation?.issues ?? []),
     ],

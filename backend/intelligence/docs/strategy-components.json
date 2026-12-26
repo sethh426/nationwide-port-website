@@ -116,6 +116,7 @@
     "check": "server/pipeline.integration.test.ts",
     "files": [
       "server/pipeline.ts",
+      "server/deal-intelligence/candidate-fit.ts",
       "server/pair-diligence.ts",
       "server/opportunities.ts",
       "server/strategy.ts",

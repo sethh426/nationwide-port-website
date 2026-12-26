@@ -196,11 +196,13 @@ export function AcquisitionFlow({
   onUnauthorized,
   close,
   openRequest,
+  parcelRequest,
   onSelectionChange,
 }: {
   onUnauthorized: () => void;
   close: () => void;
   openRequest?: { key: number; pair: PairKey } | null;
+  parcelRequest?: { key: number; assessmentId: string } | null;
   onSelectionChange?: (pair: PairKey | null) => void;
 }) {
   const [board, setBoard] = useState<any>(),
@@ -314,6 +316,16 @@ export function AcquisitionFlow({
       await open(openRequest.pair);
     });
   }, [openRequest, busy]);
+  useEffect(() => {
+    if (!parcelRequest) return;
+    setScope({ ids: [], all: true, filter: "Priority", page: 0 });
+    setWorkspace("matches");
+    setParcelMode(true);
+    select(undefined);
+    setDetail(undefined);
+    onSelectionChange?.(null);
+    if (!board) void run(async () => { await load(); });
+  }, [parcelRequest]);
   function reviewPair() {
     if (!pair) return;
     jumpTo("diligence");
@@ -600,9 +612,11 @@ export function AcquisitionFlow({
                 key={JSON.stringify([
                   scope.ids,
                   scope.all,
+                  parcelRequest?.key,
                   board.confirmations?.map((x: any) => x.revision),
                 ])}
                 call={call}
+                initialQuery={parcelRequest?.assessmentId ?? ""}
                 scope={scope}
                 onUnauthorized={onUnauthorized}
                 onCreated={async (row, check) => {

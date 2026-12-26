@@ -51,6 +51,7 @@ type Props = {
   call: (action: string, values: object, signal?: AbortSignal) => Promise<any>;
   onUnauthorized: () => void;
   onCreated: (row: Row, check: Check) => Promise<void>;
+  initialQuery?: string;
 };
 
 export function ParcelWorkbench({
@@ -58,9 +59,10 @@ export function ParcelWorkbench({
   call,
   onUnauthorized,
   onCreated,
+  initialQuery = "",
 }: Props) {
   const [queue, setQueue] = useState<Queue>(),
-    [filter, setFilter] = useState("Check listing"),
+    [filter, setFilter] = useState(initialQuery ? "All" : "Check listing"),
     [page, setPage] = useState(0);
   const [consent, allow] = useState("");
   const [market, setMarket] = useState(0),
@@ -68,7 +70,7 @@ export function ParcelWorkbench({
     [cursor, setCursor] = useState<Cursor | null>(),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const controller = useRef<AbortController | null>(null);
   const paused = useRef(false);
   const target = queue?.markets[market];
@@ -119,6 +121,7 @@ export function ParcelWorkbench({
   }, []);
 
   function changeListing(row: Row) {
+    if (!row.checks[0]) return;
     const { buyer, index, revision } = row.checks[0];
     void run(async (signal) => {
       await call(
@@ -359,6 +362,8 @@ export function ParcelWorkbench({
         )}
       </form>
       <div className="parcel-groups">
+        <button disabled={busy} aria-pressed={filter === "All"}
+          onClick={() => void run(signal => load(signal, "All", 0))}>All records</button>
         {Object.entries(queue.counts).map(([key, n]) => (
           <button
             key={key}
@@ -400,6 +405,7 @@ export function ParcelWorkbench({
           </p>
           <details>
             <summary>Buyer rules and evidence</summary>
+            {!row.checks.length && <p>No buyer criteria in this market. Add or confirm a buyer first.</p>}
             {row.checks.map((x) => (
               <div className="parcel-check" key={x.buyer + "-" + x.index}>
                 <b>
@@ -427,6 +433,10 @@ export function ParcelWorkbench({
             <ParcelQualificationReview
               id={row.id}
               onUnauthorized={onUnauthorized}
+              onReviewListing={row.fits > 0 ? () => {
+                const target = document.getElementById("parcel-listing-" + row.id) as HTMLDetailsElement | null;
+                if (target) { target.open = true; target.scrollIntoView({ block: "start", behavior: "smooth" }); }
+              } : undefined}
             />
           </details>
           {row.state === "IN" && (!row.acres || !row.zip) && row.checks[0] && (
@@ -437,7 +447,7 @@ export function ParcelWorkbench({
               setMessage(result.status);
             })}>Refresh Indiana parcel details</button>
           )}
-          {row.listedAt && (
+          {row.listedAt && row.checks[0] && (
             <div>
               <p>
                 Marked publicly listed on {row.listedAt.slice(0, 10)}. Returning
@@ -453,7 +463,7 @@ export function ParcelWorkbench({
             </div>
           )}
           {row.fits > 0 && (
-            <details>
+            <details id={"parcel-listing-" + row.id}>
               <summary>Record listing check</summary>
               <button
                 type="button"
