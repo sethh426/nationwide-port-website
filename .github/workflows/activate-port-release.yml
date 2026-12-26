@@ -35,12 +35,13 @@ jobs:
             sleep 10
           done
           echo "Release verification did not finish"; exit 1
-      - name: Inspect existing VPS deployment controller
+      - name: Start the existing controller once and verify activation
         env:
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
           VPS_HOST: ${{ secrets.VPS_HOST }}
           COMMIT: ${{ github.sha }}
+          START_ONCE: ${{ github.event.before == '9e47f531461b4c26debcaed2ad1d61c282adb765' }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ secrets.VPS_PORT }}
         run: |
@@ -50,11 +51,14 @@ jobs:
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" "bash -s -- '$COMMIT'" <<'REMOTE'
+          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" "bash -s -- '$COMMIT' '$START_ONCE'" <<'REMOTE'
           set -eu
           commit="$1"
           case "$commit" in *[!a-f0-9]*|'') exit 1;; esac
           test "${#commit}" -eq 40
+          if [ "$2" = true ]; then
+            sudo -n systemctl start --no-block port-deploy.service
+          fi
           systemctl show port-deploy.service -p Result -p ExecMainStatus -p ActiveState -p SubState
           systemctl show port-deploy.timer -p ActiveState -p SubState -p NextElapseUSecRealtime -p NextElapseUSecMonotonic
           for attempt in $(seq 1 60); do
@@ -66,6 +70,7 @@ jobs:
             esac
             sleep 10
           done
+          systemctl show port-deploy.service -p Result -p ExecMainStatus -p ActiveState -p SubState
           printf 'Expected release did not activate: %s\n' "$commit"
           exit 1
           REMOTE
