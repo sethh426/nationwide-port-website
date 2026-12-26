@@ -264,6 +264,13 @@
       "server/propsignal-oauth.sql"
     ]
   },
+  "Optional web research, unverified evidence": {
+    "processes": [3, 6],
+    "check": "server/parallel-research.test.ts",
+    "files": [
+      "server/parallel-research.ts"
+    ]
+  },
   "Public search routing": {
     "processes": [
       1,

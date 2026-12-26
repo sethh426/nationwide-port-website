@@ -1,3 +1,4 @@
+import {parallelConfigured,runParallelResearch,ResearchInputError,ResearchUnavailable,ResearchProviderError} from "./parallel-research.js";
 import { beginOAuth, finishOAuth, disconnectOAuth, McpError } from "./propsignal-mcp.js";
 import { dashboard as propDashboard, syncMarket, removeMarket, parseMarket, PropSignalError, pollMarkets, linkParcel } from "./propsignal.js";
 import { deploymentStatus,releaseHealth } from "./release-health.js";
@@ -121,6 +122,28 @@ const server = createServer(async (req, res) => {
       return reply(200, { ok: true });
     }
     try { await requireSession(session); } catch { return reply(401, { error: "Unauthorized" }); }
+    if (path === "/api/admin/web-research" && req.method === "GET")
+      return reply(200, {configured: parallelConfigured(), responsesApproved: process.env.PORT_PARALLEL_RESPONSES_APPROVED === "true"});
+    if (path === "/api/admin/web-research" && req.method === "POST") {
+      if (!parallelConfigured()) return reply(503, {error: "Research awaiting activation"});
+      const key = "parallel-research";
+      let limit = attempts.get(key);
+      if (!limit || limit.until < Date.now()) { limit = {count: 0, until: Date.now() + 60000}; attempts.set(key, limit); }
+      if (++limit.count > 6) return reply(429, {error: "Try again later"});
+      let raw = "";
+      for await (const chunk of req) {
+        raw += chunk.toString();
+        if (Buffer.byteLength(raw) > 16384) return reply(413, {error: "Request too large"});
+      }
+      try { return reply(200, await runParallelResearch(JSON.parse(raw))); }
+      catch (error) {
+        if (error instanceof ResearchInputError || error instanceof SyntaxError) return reply(400, {error: "Invalid research request"});
+        if (error instanceof ResearchUnavailable) return reply(503, {error: "Research awaiting activation"});
+        if (error instanceof ResearchProviderError) return reply(error.status === 429 ? 429 : 503, {error: "Research unavailable"});
+        throw error;
+      }
+    }
+
     if (path === "/api/admin/propsignal/oauth/start" || path === "/api/admin/propsignal/oauth/disconnect") {
       if (req.method !== "POST" || req.url !== path) return reply(400, { error: "Use POST without parameters" });
       let raw = "";
