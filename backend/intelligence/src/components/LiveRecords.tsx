@@ -1,3 +1,4 @@
+import {EmailReviewDraft} from "./EmailReviewDraft";
 import {OutreachLog} from "./OutreachLog";
 import {RevenueDashboard} from "./RevenueDashboard";
 import {DealWorkspace} from "./DealWorkspace";
@@ -110,7 +111,7 @@ export function LiveRecords({onUnauthorized,propertiesRequest=0,onContinue,onOpe
        {!restricted&&r.role!=="landowner"&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&<a href={"mailto:"+email}>Email contact</a>}
       </div>
       <small>{new Date(String(r.createdAt)).toLocaleString()}</small>
-      {r.role==="landowner"&&<SellerContact record={r} onUnauthorized={onUnauthorized} onSaved={()=>setRefresh(n=>n+1)}/>}<OutreachLog record={r} onUnauthorized={onUnauthorized} onSaved={()=>setRefresh(n=>n+1)}/><LeadManager record={r} onUnauthorized={onUnauthorized} onSaved={()=>setRefresh(n=>n+1)}/>{!archived&&r.status!=="converted"&&<button className="port-danger" disabled={!!deleting} onClick={()=>void removeLead(r)}>Delete from pipeline</button>}
+      {r.role==="landowner"&&<SellerContact record={r} onUnauthorized={onUnauthorized} onSaved={()=>setRefresh(n=>n+1)}/>}<EmailReviewDraft record={r as any} onUnauthorized={onUnauthorized} onSaved={()=>setRefresh(n=>n+1)}/><OutreachLog record={r} onUnauthorized={onUnauthorized} onSaved={()=>setRefresh(n=>n+1)}/><LeadManager record={r} onUnauthorized={onUnauthorized} onSaved={()=>setRefresh(n=>n+1)}/>{!archived&&r.status!=="converted"&&<button className="port-danger" disabled={!!deleting} onClick={()=>void removeLead(r)}>Delete from pipeline</button>}
      </>:columns[section].filter(c=>c!=="id").map(c=>
       <div className="port-field" key={c}>
        <small>{c.replace(/([A-Z])/g," $1")}</small>

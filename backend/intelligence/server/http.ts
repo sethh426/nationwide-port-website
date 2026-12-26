@@ -15,6 +15,7 @@ import {saveFloridaCandidate} from "./florida-candidates.js";
 import {queryIndiana} from "./indiana-query.js";
 import {saveIndianaCandidate} from "./indiana-candidates.js";
 import {recordOutreach,OutreachInputError} from "./outreach-history.js";
+import {queueEmailDraft,cancelEmailDraft,EmailReviewError} from "./email-review.js";
 import {revenueSummary} from "./revenue-summary.js";
 import {saveDeal,updateTransaction,DealInputError} from "./deal-engine.js";
 import {saveBuyer,listBuyerIntelligence,BuyerInputError} from "./buyer-intelligence.js";
@@ -305,6 +306,22 @@ const server = createServer(async (req, res) => {
       return reply(200, { ok: true });
     }
 
+    if ((path === "/api/admin/email-review" || path === "/api/admin/email-review/cancel") && req.method === "POST") {
+      if (req.url !== path) return reply(400, {error:"Invalid request"});
+      let raw = "";
+      for await (const chunk of req) {
+        raw += chunk.toString();
+        if (Buffer.byteLength(raw) > 16384) return reply(413, {error:"Request too large"});
+      }
+      try {
+        const input = JSON.parse(raw);
+        return reply(200, path.endsWith("/cancel") ? await cancelEmailDraft(input) : await queueEmailDraft(input));
+      } catch (e) {
+        if (e instanceof EmailReviewError || e instanceof SyntaxError)
+          return reply(400, {error:"Draft rejected. Check contact evidence, restrictions and existing drafts."});
+        throw e;
+      }
+    }
     if(path==="/api/admin/outreach"&&req.method==="POST"){
       let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>8192)return reply(413,{error:"Too large"});}
       try{return reply(200,await recordOutreach(JSON.parse(raw)));}catch(e){if(e instanceof OutreachInputError||e instanceof SyntaxError)return reply(400,{error:"Invalid outreach record or restricted contact"});throw e;}
