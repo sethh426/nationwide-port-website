@@ -222,7 +222,7 @@ export function BuyerTextEntry({ onUnauthorized, onSaved }: {
     <section className="buyer-text-entry" aria-labelledby="buyer-text-title">
       <div className="intake-heading">
         <div className="intake-icon" aria-hidden="true">✦</div>
-        <div><small>BUYER WORKSPACE</small><h3 id="buyer-text-title">Add buyer criteria</h3></div>
+        <div><small>BUYER WORKSPACE</small><h3 id="buyer-text-title" tabIndex={-1}>Add buyer criteria</h3></div>
       </div>
       <div className="intake-steps" aria-label="Intake progress">
         <span className={!preview ? "current" : "done"}>1 · Paste</span>

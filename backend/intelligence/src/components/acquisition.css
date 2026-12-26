@@ -151,6 +151,22 @@
   .buyer-text-entry input:not([type=checkbox]),.buyer-text-entry textarea{font-size:16px}
 }
 
-.buyer-text-row summary em{font-style:normal;text-align:right}
-.buyer-text-row fieldset>button{margin:4px 8px 4px 0}
-.buyer-text-entry button:focus-visible,.buyer-text-entry summary:focus-visible{outline:2px solid #a6d9c2;outline-offset:3px}
+.next-action {
+  display:flex; align-items:center; justify-content:space-between; gap:18px;
+  background:linear-gradient(120deg,#18352f,#16252d);
+  border:1px solid #385e52; border-radius:18px;
+  padding:clamp(16px,3vw,26px); margin:12px 0 20px; color:#e4f1ed;
+}
+.next-action-copy { min-width:0; }
+.next-action small { color:#9cdec5; font-weight:700; font-size:11px; letter-spacing:.11em; }
+.next-action h2 { margin:5px 0; font-size:clamp(20px,3vw,27px); letter-spacing:-.035em; }
+.next-action p { color:#c3d5d2; font-size:14px; line-height:1.55; margin:4px 0 0; }
+.next-action button { background:#a7e6cc; color:#123329; border:0; border-radius:11px; padding:12px 17px; min-height:44px; font-weight:700; flex-shrink:0; cursor:pointer; }
+.workspace-resume { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin:10px 0; }
+.workspace-resume span { color:#a7c2bb; font-size:12px; }
+.workspace-resume button { border:1px solid #36534d; background:#17272a; color:#c5ddd5; border-radius:20px; padding:7px 11px; cursor:pointer; }
+.workspace-resume button[aria-pressed=true] { background:#a7e6cc; color:#123329; }
+@media(max-width:600px) {
+ .next-action { align-items:stretch; flex-direction:column; gap:10px; }
+ .next-action button { width:100%; }
+}

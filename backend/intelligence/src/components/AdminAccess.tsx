@@ -1,3 +1,4 @@
+import { NextAction, OverviewAction, focusWorkspace } from "./NextAction";
 import { PropSignalWorkspace } from "./PropSignalWorkspace";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
@@ -46,6 +47,7 @@ function NavIcon({ path }: { path: string }) {
 export function AdminAccess() {
   const [openProperties, setOpenProperties] = useState(false);
   const [view, setView] = useState<View>("overview");
+  const [visited, setVisited] = useState<View[]>([]);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   const [secret, setSecret] = useState("");
@@ -54,6 +56,7 @@ export function AdminAccess() {
   const [authenticated, setAuthenticated] = useState(false);
   const onUnauthorized = useCallback(() => {
     setAuthenticated(false);
+    setVisited([]); setView("overview"); setOpenProperties(false); setMoreOpen(false);
     setMessage("Session expired. Sign in again.");
   }, []);
 
@@ -67,7 +70,7 @@ export function AdminAccess() {
   useEffect(() => {
     if (!authenticated) return;
     const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("port-admin-lock") : null;
-    const lock = () => { setOpenProperties(false); setView("overview"); setMoreOpen(false); onUnauthorized(); };
+    const lock = () => { setOpenProperties(false); setView("overview"); setVisited([]); setMoreOpen(false); onUnauthorized(); };
     if (channel) channel.onmessage = lock;
     let timer: ReturnType<typeof setTimeout>;
     const reset = () => {
@@ -106,7 +109,8 @@ export function AdminAccess() {
   }, [moreOpen]);
 
   function navigate(next: View, properties = false) {
-    setOpenProperties(properties);
+    if (next === "records") setOpenProperties(properties);
+    if (next !== "overview") setVisited(old => old.includes(next) ? old : [...old, next]);
     setView(next);
     setMoreOpen(false);
     window.scrollTo({ top: 0 });
@@ -133,7 +137,7 @@ export function AdminAccess() {
     setBusy(true);
     try {
       await post("logout", {});
-      setAuthenticated(false); setView("overview"); setOpenProperties(false); setMoreOpen(false);
+      setAuthenticated(false); setView("overview"); setVisited([]); setOpenProperties(false); setMoreOpen(false);
       if (typeof BroadcastChannel === "function") {
         const bus = new BroadcastChannel("port-admin-lock"); bus.postMessage("lock"); bus.close();
       }
@@ -188,7 +192,8 @@ export function AdminAccess() {
             </div>
           </nav>
           <div className="port-content">
-            {view === "overview" ? <section className="port-console port-overview">
+            {view === "overview" && <section className="port-console port-overview">
+              <OverviewAction onBuyers={() => navigate("flow")} onDiscovery={() => navigate("discovery")} onUnauthorized={onUnauthorized}/>
               <ReleaseCheck onUnauthorized={onUnauthorized} onNext={() => navigate("flow")}/>
               <section className="port-workflow" aria-labelledby="workflow-title">
                 <div className="port-section-heading"><div>
@@ -209,16 +214,33 @@ export function AdminAccess() {
                 </div>
               </section>
               <RevenueDashboard onUnauthorized={onUnauthorized}/>
-            </section> :
-              <>
-                <button className="port-back" onClick={() => navigate("overview")}><span aria-hidden="true">←</span> Overview</button>
-                {view === "propsignal" ? <PropSignalWorkspace onUnauthorized={onUnauthorized}/> :
-                  view === "flow" ? <AcquisitionFlow close={() => navigate("overview")} onUnauthorized={onUnauthorized}/> :
-                  view === "list" ? <ListReview onUnauthorized={onUnauthorized}/> :
-                  view === "records" ? <LiveRecords onUnauthorized={onUnauthorized} initialSection={openProperties ? "properties" : "inquiries"}/> :
-                  view === "discovery" ? <ParcelDiscovery onUnauthorized={onUnauthorized} onViewPipeline={() => navigate("records", true)}/> :
-                  view === "coverage" ? <NationalCoverage onUnauthorized={onUnauthorized}/> : <MasterPlan/>}
-              </>}
+            </section>}
+            {visited.length > 0 && <div className="workspace-resume" aria-label="Opened workspaces">
+              <span>Open workspaces</span>
+              {visited.map(id => <button key={id} aria-pressed={view === id} onClick={() => navigate(id, id === "records" && openProperties)}>{titles[id]}</button>)}
+            </div>}
+            {view !== "overview" && <button className="port-back" onClick={() => navigate("overview")}><span aria-hidden="true">←</span> Overview</button>}
+            {visited.map(id => <div key={id} hidden={view !== id} style={view !== id ? {display:"none"} : undefined}>
+              {id === "flow" ? <AcquisitionFlow close={() => navigate("overview")} onUnauthorized={onUnauthorized}/> : id === "discovery" ? <ParcelDiscovery onUnauthorized={onUnauthorized} onViewPipeline={() => navigate("records", true)}/> :
+                id === "records" ? <>
+                  <NextAction stage="PIPELINE" title="Review saved records"
+                    description="Check the evidence and current listing status before advancing any parcel. A tax record alone does not prove it is off-market."
+                    label="Go to records" onAction={() => focusWorkspace("records-workspace")}/>
+                  <div id="records-workspace" tabIndex={-1}><LiveRecords onUnauthorized={onUnauthorized} initialSection={openProperties ? "properties" : "inquiries"}/></div>
+                </> : id === "propsignal" ? <>
+                  <NextAction stage="MARKET INTELLIGENCE" title="Review your PropSignal connection"
+                    description="Check connection status and the available market signals before using them for decisions." label="Go to workspace" onAction={() => focusWorkspace("propsignal-workspace")}/>
+                  <div id="propsignal-workspace" tabIndex={-1}><PropSignalWorkspace onUnauthorized={onUnauthorized}/></div>
+                </> : id === "list" ? <>
+                  <NextAction stage="SELLER REVIEW" title="Review seller evidence"
+                    description="Check held records and resolve missing evidence before outreach." label="Go to seller review" onAction={() => focusWorkspace("seller-review-workspace")}/>
+                  <div id="seller-review-workspace" tabIndex={-1}><ListReview onUnauthorized={onUnauthorized}/></div>
+                </> : id === "coverage" ? <>
+                  <NextAction stage="COVERAGE" title="Check available data sources"
+                    description="Verify live coverage for the state you intend to search." label="Go to coverage" onAction={() => focusWorkspace("coverage-workspace")}/>
+                  <div id="coverage-workspace" tabIndex={-1}><NationalCoverage onUnauthorized={onUnauthorized}/></div>
+                </> : <MasterPlan/>}
+            </div>)}
           </div>
         </>}
         <p className="port-session-message" role="status">{message}</p>
@@ -226,3 +248,4 @@ export function AdminAccess() {
     </main>
   );
 }
+

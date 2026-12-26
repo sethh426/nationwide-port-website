@@ -19,6 +19,7 @@ const columns: Record<Section,string[]> = {
 };
 export function LiveRecords({onUnauthorized,initialSection="inquiries"}:{onUnauthorized:()=>void;initialSection?:Section}) {
  const [section,setSection]=useState<Section>(initialSection);
+ useEffect(()=>{setSection(initialSection);},[initialSection]);
  const [rows,setRows]=useState<Record<string,unknown>[]>([]);
  const [status,setStatus]=useState("Loading");
  const [refresh,setRefresh]=useState(0);
@@ -114,3 +115,4 @@ export function LiveRecords({onUnauthorized,initialSection="inquiries"}:{onUnaut
   <p className="port-muted">Stored records are not independently verified.</p></>}
  </section>;
 }
+
