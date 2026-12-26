@@ -20,10 +20,12 @@ export function BuyerReview({
   rows,
   save,
   embedded = false,
+  onFind,
 }: {
   rows: Card[];
   save: (data: object) => void;
   embedded?: boolean;
+  onFind?: (id: string, index: number, revision: string) => void;
 }) {
   const due = rows.filter((x) => x.status !== "Current");
   if (!rows.length) return null;
@@ -49,6 +51,11 @@ export function BuyerReview({
               Last confirmation {x.confirmedOn || "unknown"} · criteria{" "}
               {x.index + 1}
             </p>
+            {x.blockers?.length ? <p>Next · {x.blockers.join(" · ")}</p> : null}
+            {x.status === "Current" && onFind && <button type="button"
+              onClick={() => onFind(x.buyer, x.index, x.revision)}>Find parcels for this area</button>}
+            {["Suppressed", "Inactive"].includes(x.status) && <p>This buyer is unavailable for matching.</p>}
+            {!["Suppressed", "Inactive"].includes(x.status) && <>
             {x.status !== "Paused" && (
               <button
                 type="button"
@@ -111,6 +118,7 @@ export function BuyerReview({
               </label>
               <button>Save confirmed criteria</button>
             </form>
+            </>}
           </details>
         );
       })}
@@ -119,9 +127,9 @@ export function BuyerReview({
 }
 
 
-export function BuyerDirectory({ rows, selected, onSelect, onFind, save, busy }: {
+export function BuyerDirectory({ rows, selected, onSelect, onFind, onFindAll, save, busy }: {
   rows: Card[]; selected: string | null; onSelect: (id: string | null) => void;
-  onFind: (id: string) => void; save: (data: object) => void; busy: boolean;
+  onFind: (id: string, index: number, revision: string) => void; onFindAll: () => void; save: (data: object) => void; busy: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [needsOnly, setNeedsOnly] = useState(false);
@@ -141,6 +149,9 @@ export function BuyerDirectory({ rows, selected, onSelect, onFind, save, busy }:
       <div><strong>{due}</strong><span>Need review</span></div>
     </div>
     <div className="buyer-list-heading"><h3>Buyer directory</h3><p>Select a buyer to see their areas and restrictions.</p></div>
+    {current > 0 && <button type="button" className="buyer-primary" disabled={busy} onClick={onFindAll}>
+      Find parcels for all current buyers
+    </button>}
     <div className="buyer-directory-filters">
       <label>Search buyers<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name or area"/></label>
       <button type="button" aria-pressed={needsOnly} onClick={()=>setNeedsOnly(v=>!v)}>Needs review only</button>
@@ -164,9 +175,12 @@ export function BuyerDirectory({ rows, selected, onSelect, onFind, save, busy }:
             {active ? "Close details" : count < items.length ? "Review criteria" : "View criteria"}
           </button>
           {count > 0 && <button type="button" className={count === items.length ? "buyer-primary" : ""} disabled={busy}
-            onClick={() => onFind(id)}>Find matching parcels →</button>}
+            onClick={() => {
+              const current = items.find(r => r.status === "Current")!;
+              onFind(id, current.index, current.revision);
+            }}>Find matching parcels →</button>}
         </div>
-        {active && <BuyerReview rows={items} save={save} embedded/>}
+        {active && <BuyerReview rows={items} save={save} onFind={onFind} embedded/>}
       </article>;
     })}
     {![...groups.values()].some(items => {

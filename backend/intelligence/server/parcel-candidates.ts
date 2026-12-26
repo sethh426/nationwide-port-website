@@ -44,7 +44,7 @@ export async function researchCandidateOwner(id:string,proof?:{listingOn:string;
  return {owner:record.assessorOwner,assessmentYear:record.assessmentFiscalYear,deedBook:record.deedBook,deedPage:record.deedPage,registeredLandId:record.registeredLandId,ownershipVerified:false};
 }
 
-export async function createSellerProspect(id:string,listingCheck?:{source:string;listingOn:string;listingStatus:string;listingCrossSource:string;checked:string;buyer:string;index:number;revision:string},expectedEvidence?:object,listingId?:string,ownerReview?:unknown){
+export async function createSellerProspect(id:string,listingCheck?:{source:string;listingOn:string;listingStatus:string;listingCrossSource:string;checked:string;buyer:string;index:number;revision:string;conditionsReviewed?:boolean;conditionEvidence?:string},expectedEvidence?:object,listingId?:string,ownerReview?:unknown){
  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))throw new CandidateInputError("Invalid candidate");
  const candidate=(await pool.query("SELECT id,state,jurisdiction_id,assessment_id,evidence FROM port_parcel_candidates WHERE id=$1 AND state IN ('MA','FL','IN') AND status NOT IN ('archived','rejected')",[id])).rows[0];
  if(!candidate)return null;

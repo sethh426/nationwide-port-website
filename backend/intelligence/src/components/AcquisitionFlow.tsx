@@ -1,6 +1,8 @@
 import type { PairKey } from "../lib/workspace-navigation";
+import { allBuyers, type BuyerScope } from "../lib/buyer-scope";
 import { BuyerResearchReview } from "./BuyerResearchReview";
 import { BuyerTextEntry } from "./BuyerTextEntry";
+import { UnconfiguredBuyers, type UnconfiguredBuyer } from "./UnconfiguredBuyers";
 import { TransactionEditor } from "./TransactionEditor";
 import type { buildProductionGuide, GuideSection } from "../../server/production-guide";
 import { SiteEvidence } from "./SiteEvidence";
@@ -199,13 +201,25 @@ export function AcquisitionFlow({
   openRequest,
   parcelRequest,
   onSelectionChange,
+  buyerScope: suppliedScope,
+  onBuyerScopeChange,
+  onFindLand,
 }: {
   onUnauthorized: () => void;
   close: () => void;
   openRequest?: { key: number; pair: PairKey } | null;
   parcelRequest?: { key: number; assessmentId: string } | null;
   onSelectionChange?: (pair: PairKey | null) => void;
+  buyerScope?: BuyerScope;
+  onBuyerScopeChange?: (scope: BuyerScope) => void;
+  onFindLand?: () => void;
 }) {
+  const [localBuyerScope, setLocalBuyerScope] = useState<BuyerScope>(allBuyers);
+  const buyerScope = suppliedScope ?? localBuyerScope;
+  function updateBuyerScope(next: BuyerScope) {
+    setLocalBuyerScope(next);
+    onBuyerScopeChange?.(next);
+  }
   const [board, setBoard] = useState<any>(),
     [file, setFile] = useState(""),
     [preview, setPreview] = useState<any>(),
@@ -216,14 +230,16 @@ export function AcquisitionFlow({
     [detail, setDetail] = useState<any>(),
     [refresh, setRefresh] = useState(0);
   const [scope, setScope] = useState({
-    ids: [] as string[],
-    all: true,
+    ids: buyerScope.ids,
+    all: buyerScope.all,
     filter: "Priority",
     page: 0,
   });
   const [parcelMode, setParcelMode] = useState(false);
   const [workspace, setWorkspace] = useState<"buyers" | "entry" | "matches" | "tools">("buyers");
   const [directory, setDirectory] = useState<any[]>([]);
+  const [unconfigured, setUnconfigured] = useState<UnconfiguredBuyer[]>([]);
+  const [directoryReady, setDirectoryReady] = useState(false);
   const [selectedBuyer, setSelectedBuyer] = useState<string | null>(null);
   const pending = useRef(false);
   const handledRequest = useRef<number | null>(null);
@@ -265,29 +281,49 @@ export function AcquisitionFlow({
     const data = await call("board", next);
     setScope(next);
     setBoard(data);
-    if (next.all) setDirectory(data.confirmations ?? []);
     if (!data.sellerCount && data.buyers.length) setParcelMode(true);
     select(undefined);
     setDetail(undefined);
   }
+  async function loadDirectory() {
+    const data = await call("buyerDirectory");
+    setDirectory(data.confirmations ?? []);
+    setUnconfigured(data.unconfigured ?? []);
+    setDirectoryReady(true);
+  }
+  function chooseScope(next: BuyerScope) {
+    updateBuyerScope(next);
+    const result = { ids: next.ids, all: next.all, filter: "Priority", page: 0 };
+    setScope(result);
+    return result;
+  }
+  const scopeSignature = JSON.stringify([buyerScope.all, buyerScope.ids]);
   useEffect(() => {
-    void run(() => load());
+    if (scope.all === buyerScope.all && JSON.stringify(scope.ids) === JSON.stringify(buyerScope.ids)) return;
+    const next = { ids: buyerScope.ids, all: buyerScope.all, filter: "Priority", page: 0 };
+    setScope(next); setBoard(undefined);
+    if (workspace === "matches" || workspace === "tools") void run(() => load(next));
+  }, [scopeSignature]);
+  useEffect(() => {
+    void run(loadDirectory);
 
   }, []);
   useEffect(() => {
-    if (!pair && board && pendingJump.current) {
+    if (!pair && directoryReady && pendingJump.current) {
       const target = pendingJump.current;
       pendingJump.current = null;
       jumpTo(target);
     }
-  }, [pair, board, parcelMode]);
+  }, [pair, directoryReady, parcelMode]);
   function guideJump(section: GuideSection) {
     if (section === "buyer-review") {
       onSelectionChange?.(null);
       setSelectedBuyer(pair?.buyer ?? null);
       setWorkspace("buyers");
+      select(undefined);
+      setDetail(undefined);
       pendingJump.current = "buyer-review";
-      void run(() => load({ ...scope, all: true, ids: [], page: 0 }));
+      void run(loadDirectory);
     } else if (section === "facts" && ["parcel", "listing", "interest", "math", "owner"].includes(detail?.guide?.next?.id)) {
       jumpTo(detail.guide.next.id);
     } else jumpTo(section);
@@ -422,37 +458,55 @@ export function AcquisitionFlow({
           {([["buyers","Buyer directory"],["matches","Parcel matches"],["tools","Tools"]] as const).map(([key,label]) =>
             <button type="button" key={key} aria-pressed={workspace === key} onClick={() => {
               setWorkspace(key);
-              if (key === "buyers" && board && !scope.all) void run(() => load({ ...scope, all:true, ids:[], page:0 }));
+              if (key === "matches" || key === "tools") {
+                const next = { ...scope, all: buyerScope.all, ids: buyerScope.ids, page: 0 };
+                void run(() => load(next));
+              }
             }}>{label}</button>)}
         </nav>
         {workspace === "entry" && <button type="button" onClick={() => setWorkspace("buyers")}>← Back to directory</button>}
         <div style={workspace === "entry" ? undefined : {display:"none"}}>
           <BuyerResearchReview onUnauthorized={onUnauthorized} onSaved={() => {
             setSelectedBuyer(null); setWorkspace("buyers");
-            void run(async () => { await load({ ...scope, all:true, ids:[], page:0 }); msg("Buyer directory refreshed."); });
+            void run(async () => { await loadDirectory(); setBoard(undefined); msg("Buyer directory refreshed."); });
           }}/>
           <BuyerTextEntry onUnauthorized={onUnauthorized} onSaved={() => {
             setSelectedBuyer(null); setWorkspace("buyers");
             void run(async () => {
-              await load({ ...scope, all:true, ids:[], page:0 });
+              await loadDirectory();
+              setBoard(undefined);
               msg("Buyer directory refreshed.");
             });
           }}/>
         </div>
         {workspace === "buyers" && <div id="acq-guide-buyer-review">
-          {!board ? <p role="status">{busy ? "Loading buyers…" : message || "Buyer status unavailable."}</p> :
+          {!directoryReady ? <p role="status">{busy ? "Loading buyers…" : message || "Buyer status unavailable."} {!busy && <button onClick={() => void run(loadDirectory)}>Retry</button>}</p> :
+            <>
             <BuyerDirectory rows={directory} selected={selectedBuyer} busy={busy} onSelect={setSelectedBuyer}
-              onFind={id => {
+              onFind={(id, index, revision) => {
                 void run(async () => {
-                  await load({ ...scope, all:false, ids:[id], page:0, filter:"Priority" });
+                  const next = chooseScope({ all:false, ids:[id], market: { buyer:id, index, revision } });
+                  if (onFindLand) { onFindLand(); return; }
+                  await load(next);
                   setParcelMode(true); setWorkspace("matches");
                 });
               }}
+              onFindAll={() => void run(async () => {
+                const next = chooseScope(allBuyers());
+                if (onFindLand) { onFindLand(); return; }
+                await load(next); setParcelMode(true); setWorkspace("matches");
+              })}
               save={values => void run(async () => {
                 await call("reviewDemand", values);
-                await load({ ...scope, all:true, ids:[], page:0 });
+                await loadDirectory();
+                setBoard(undefined);
                 msg("Buyer criteria updated.");
               })}/>
+            <UnconfiguredBuyers rows={unconfigured} busy={busy} save={values => void run(async () => {
+              await call("initializeBuyer", values); await loadDirectory(); setBoard(undefined);
+              msg("Confirmed criteria saved to the existing buyer.");
+            })}/>
+            </>
           }
         </div>}
       </>}
@@ -508,12 +562,10 @@ export function AcquisitionFlow({
                         const r = await call("import", { csv: file });
                         setPreview(undefined);
                         setFile("");
-                        await load({
-                          ids: r.ids,
-                          all: false,
-                          filter: "Priority",
-                          page: 0,
-                        });
+                        if (!r.ids.length) { await loadDirectory(); msg("No new buyers to match."); return; }
+                        const next = chooseScope({ ids: r.ids, all: false });
+                        await loadDirectory();
+                        await load(next);
                         setWorkspace("matches");
                         msg(
                           r.added +
@@ -575,17 +627,12 @@ export function AcquisitionFlow({
                 }
                 onChange={(e) => {
                   const id = e.target.value;
-                  void run(() =>
-                    load({
-                      ...scope,
-                      all: id === "all",
-                      ids: id === "all" ? [] : [id],
-                      page: 0,
-                    }),
-                  );
+                  if (id === "batch") return;
+                  const next = chooseScope(id === "all" ? allBuyers() : { all: false, ids: [id] });
+                  void run(() => load(next));
                 }}
               >
-                <option value="all">All active buyers</option>
+                <option value="all">All buyers · current criteria only</option>
                 {!scope.all && scope.ids.length !== 1 && (
                   <option disabled value="batch">
                     Imported list
@@ -622,7 +669,8 @@ export function AcquisitionFlow({
                 ])}
                 call={call}
                 initialQuery={parcelRequest?.assessmentId ?? ""}
-                scope={scope}
+                scope={buyerScope}
+                onMarketChange={market => updateBuyerScope({ ...buyerScope, market })}
                 onUnauthorized={onUnauthorized}
                 onCreated={async (row, check) => {
                   const seller = row.id,

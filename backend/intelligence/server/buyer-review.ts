@@ -5,6 +5,7 @@ import { columns, parseBuyers, type Buyer } from "./matching.js";
 import { Hold } from "./lookup.js";
 import { demandState, reference, today, recent } from "./evidence-policy.js";
 import { fingerprint } from "./dispatch.js";
+import { demandReady } from "./strategy.js";
 
 export const ruleFields = [
   "state",
@@ -22,11 +23,19 @@ export const ruleFields = [
 ] as const;
 
 export function demandCard(b: Buyer, buyer: string, index: number) {
+  const state = demandState(b);
+  const blockers = [
+    ...(state !== "Current" ? ["Confirm current buyer demand"] : []),
+    ...(!reference(b.source) ? ["Record the buyer communication source"] : []),
+    ...(!b.budget ? ["Record the price ceiling"] : []),
+    ...(!b.town && !b.zip ? ["Record a town or ZIP"] : []),
+  ];
   return {
     buyer,
     index,
     name: b.name,
-    status: demandState(b),
+    status: state === "Current" && !demandReady(b) ? "Incomplete" : state,
+    ...(blockers.length ? { blockers } : {}),
     confirmedOn: b.confirmedOn,
     revision: fingerprint(b),
     rules: Object.fromEntries(ruleFields.map((k) => [k, b[k] ?? ""])),
@@ -114,4 +123,32 @@ export async function reviewDemand(v: any) {
   } finally {
     c.release();
   }
+}
+
+// Attach criteria to an existing inquiry without creating a duplicate buyer.
+export async function initializeBuyer(v: any) {
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    const r = (await c.query(
+      "SELECT payload,management_payload,lead_status FROM port_inquiries WHERE role='builder' AND id=$1 FOR UPDATE",
+      [v.buyer],
+    )).rows[0];
+    if (!r || ["archived", "disqualified", "converted"].includes(r.lead_status)) throw new Hold("Buyer unavailable");
+    const p = decryptRecord(r.payload, "inquiry:" + v.buyer) as any;
+    const m = r.management_payload ? decryptRecord(r.management_payload, "management:" + v.buyer) as any : {};
+    if (p.buyer || p.doNotContact || m.contact?.doNotContact || fingerprint(p) !== v.revision)
+      throw new Hold("Buyer changed or contact is restricted. Reload the directory.");
+    const seed = { name: p.name, source: v.source, state: v.rules?.state, demandConfirmed: false, doNotContact: false };
+    const line = columns.split(",").map(k => '"' + String((seed as any)[k] ?? "").replaceAll('"', '""') + '"').join(",");
+    const base = parseBuyers(columns + "\n" + line)[0];
+    const box = reviewedBox(base, { ...v, revision: fingerprint(base) });
+    await c.query("UPDATE port_inquiries SET payload=$2,updated_at=now() WHERE id=$1",
+      [v.buyer, encryptRecord({ ...p, buyer: box, boxes: [box] }, "inquiry:" + v.buyer)]);
+    const id = randomUUID();
+    await c.query("INSERT INTO port_lead_activity(id,inquiry_id,action,payload) VALUES ($1,$2,'demand_review',$3)",
+      [id, v.buyer, encryptRecord({ index: 0, next: box }, "activity:" + id)]);
+    await c.query("COMMIT");
+    return { status: demandState(box) };
+  } catch (e) { await c.query("ROLLBACK"); throw e; } finally { c.release(); }
 }

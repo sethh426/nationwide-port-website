@@ -116,6 +116,9 @@ export function parcelQueue(
       list.push({ buyer: b.id, name: b.name, index, box });
       markets.set(box.state, list);
     }
+  // Reject oversized unfiltered requests before evaluating thousands of pairs.
+  if (!search && parcels.reduce((n, p) => n + (markets.get(p.state)?.length ?? 0), 0) > 50000)
+    throw new Hold("Select a buyer to stay under 50,000 parcel comparisons");
   for (const p of parcels) {
     const boxes = markets.get(p.state) ?? [];
     if (!boxes.length && filter !== "All") continue;
@@ -138,6 +141,7 @@ export function parcelQueue(
       budget: box.budget,
       strict: box.strictBudget,
       notes: !!box.notes,
+      conditions: box.notes,
     }));
     const fits = new Set(
       checks.filter((c) => c.status === "Check listing").map((c) => c.buyer),
