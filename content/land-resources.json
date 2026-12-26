@@ -60,7 +60,7 @@
   {
     "slug": "selling-vacant-land",
     "category": "Selling land",
-    "title": "How to sell vacant land",
+    "title": "How to Sell Vacant Land: A Step-by-Step Guide",
     "description": "A practical sequence for preparing a parcel, comparing offers and moving toward closing.",
     "audience": "sell",
     "sections": [
@@ -83,6 +83,18 @@
       [
         "Prepare for closing",
         "Use a qualified closing professional to confirm title, payoff amounts, signatures and settlement instructions. Independently verify wire instructions using a trusted phone number. Keep a copy of the final settlement statement."
+      ],
+      [
+        "What should go in a property fact sheet?",
+        "Use one page with the county, parcel ID, acreage and a map showing the nearest road. Add the source and date for zoning, taxes and access information. Put unverified utilities or boundary details in a separate “to confirm” section. Share the same fact sheet with each prospective buyer so you can compare their questions and terms."
+      ],
+      [
+        "How do you compare two offers?",
+        "Write down the price, seller-paid costs, deposit, diligence deadline and proposed closing date for each offer. An offer with a higher price may leave you with less after costs or carry a longer cancellation period. Ask what happens to the deposit if the buyer cancels and when it becomes nonrefundable."
+      ],
+      [
+        "What if you receive a cash offer?",
+        "Ask who will purchase the property, whether the offer depends on financing or another sale, and which closing office will handle the transaction. Verify the buyer’s identity independently. A cash label alone does not establish that funds are available or that the deal will close."
       ]
     ],
     "sources": [
@@ -100,13 +112,13 @@
       ]
     ],
     "published": "2026-12-19",
-    "updated": "2026-12-23",
+    "updated": "2026-12-25",
     "emphasis": "recorded deed"
   },
   {
     "slug": "vacant-land-value",
     "category": "Selling land",
-    "title": "What determines vacant land value?",
+    "title": "What Determines Vacant Land Value?",
     "description": "A framework for comparing land sales without mistaking asking prices for market value.",
     "audience": "sell",
     "sections": [
@@ -116,11 +128,11 @@
       ],
       [
         "Compare usable land, not just acreage",
-        "A five-acre parcel with limited access or extensive constraints may not compete with five readily usable acres. Consider frontage, shape, zoning, topography and the cost of connecting services."
+        "A five-acre parcel with limited access or extensive constraints may not compete with five readily usable acres. Consider frontage, shape, zoning, topography and the cost of connecting services. Verify legal access separately from the visible road."
       ],
       [
         "Calculate a range",
-        "Divide each comparable sale price by its acreage and compare the results. A median can reduce the effect of extreme values, but small lots and large tracts often have different unit economics. Use the PORT calculator to inspect the arithmetic."
+        "Divide each comparable sale price by its acreage and compare the results. A median can reduce the effect of extreme values, but small lots and large tracts often have different unit economics. Use the PORT price-per-acre calculator to inspect the arithmetic."
       ],
       [
         "Separate asking price from evidence",
@@ -129,6 +141,18 @@
       [
         "Account for uncertainty",
         "A preliminary range is not an appraisal. Obtain professional valuation when needed for a tax, estate, financing or consequential sale decision."
+      ],
+      [
+        "Work through a price-per-acre example",
+        "Suppose two similar closed sales were $24,000 for 1.2 acres and $30,000 for 1.5 acres. Both equal $20,000 per acre. A third sale at $18,000 for 0.6 acres equals $30,000 per acre. The difference may reflect lot size or other features. These figures are hypothetical and do not establish a value for your parcel."
+      ],
+      [
+        "Screen the sales before using them",
+        "Check whether the transfer included a house, multiple parcels or a family conveyance. Look for the recording date and verify the consideration where possible. If a sale has a different permitted use or no legal access, explain the difference or exclude it from your comparison."
+      ],
+      [
+        "Build a defensible range",
+        "Keep the closest matches together and list the differences that could push your parcel higher or lower. If you cannot verify comparable sales, say that the range is uncertain. Avoid assigning precise adjustments without supporting evidence."
       ]
     ],
     "sources": [
@@ -146,7 +170,7 @@
       ]
     ],
     "published": "2026-12-19",
-    "updated": "2026-12-23",
+    "updated": "2026-12-25",
     "emphasis": "recent sales of similar vacant parcels"
   },
   {
@@ -175,6 +199,18 @@
       [
         "Compare offers and closing arrangements",
         "Ask for written terms and an estimate of net proceeds. Confirm the title professional can handle the estate-related documents before committing to a closing date."
+      ],
+      [
+        "Make a document checklist",
+        "Gather the deed, tax parcel number, death certificate if needed by the estate professional, and any court or trust documents. Ask which documents the title office needs and how to share them securely. Keep sensitive estate records out of public posts."
+      ],
+      [
+        "If several people inherited the parcel",
+        "Ask the closing professional to identify the required signers and any unresolved ownership interests. Agree on who will coordinate communications and how decisions will be recorded. One relative’s willingness to sell does not establish authority for everyone."
+      ],
+      [
+        "Keep a record of the valuation date",
+        "The IRS describes several rules and exceptions for inherited property basis. Ask your tax adviser which date and documents apply. Keep any estate valuation and records of improvements so the adviser can review your circumstances."
       ]
     ],
     "sources": [
@@ -192,7 +228,7 @@
       ]
     ],
     "published": "2026-12-19",
-    "updated": "2026-12-23",
+    "updated": "2026-12-25",
     "emphasis": "who is authorized to sign"
   },
   {
@@ -204,7 +240,7 @@
     "sections": [
       [
         "Get the official balance",
-        "Contact the county treasurer or tax collector for the current amount, penalties and payment deadlines. Save a dated statement; online summaries may lag."
+        "Contact the county treasurer or tax collector for the current amount, penalties and payment deadlines. Save a dated statement; online summaries may lag. Use the tax parcel number to confirm the property with the county."
       ],
       [
         "Check the enforcement stage",
@@ -221,6 +257,18 @@
       [
         "Avoid unsupported promises",
         "Do not sign a deal based on a promise that taxes will disappear. Require a written allocation of costs and a clear closing plan."
+      ],
+      [
+        "Ask the tax office these questions",
+        "Request a dated payoff amount, the next deadline and the procedure for obtaining an updated payoff at closing. Ask whether the parcel is already subject to a tax sale or redemption process. Write down the office, the date and the reference number for the response."
+      ],
+      [
+        "Check whether the sale can cover the balance",
+        "For a hypothetical $18,000 sale, $2,400 in seller costs and $4,100 in verified payoffs leave $11,500 before any income taxes. If payoffs exceed the available proceeds, discuss options with the closing professional before signing. Actual balances may change before closing."
+      ],
+      [
+        "Keep deadlines separate from negotiations",
+        "A buyer’s interest does not necessarily pause collection or extend a redemption deadline. Confirm deadlines directly with the responsible office and seek local legal help if ownership or a tax sale is in question."
       ]
     ],
     "sources": [
@@ -238,7 +286,7 @@
       ]
     ],
     "published": "2026-12-19",
-    "updated": "2026-12-23",
+    "updated": "2026-12-25",
     "emphasis": "tax lien, sale, redemption period or foreclosure"
   },
   {
@@ -267,6 +315,18 @@
       [
         "Protect your funds",
         "Verify payment instructions independently with the closing office using a known number. Do not send sensitive documents to unverified parties."
+      ],
+      [
+        "Get a reproducible parcel record",
+        "Save the county parcel ID, deed reference and a map showing the nearest road. Ask the county how to locate the same record if a buyer cannot open your link. Separate what you know from what a local site visit still needs to verify."
+      ],
+      [
+        "Arrange a local inspection carefully",
+        "If a buyer needs to visit, agree on permission, timing and access in writing. Check whether reaching the site requires crossing another parcel. Ask a local professional for dated photos or a survey when the decision depends on boundaries."
+      ],
+      [
+        "Confirm remote closing logistics early",
+        "Ask the closing office which documents require notarization, whether originals must be mailed and how long delivery may take. Confirm acceptable signing methods for your situation before setting a date. Independently call the closing office about any payment instructions."
       ]
     ],
     "sources": [
@@ -284,14 +344,14 @@
       ]
     ],
     "published": "2026-12-19",
-    "updated": "2026-12-23",
+    "updated": "2026-12-25",
     "emphasis": "acceptable notarization"
   },
   {
     "slug": "buildable-lot-checklist",
     "category": "Buying land",
     "title": "What makes a vacant lot buildable?",
-    "description": "Seven questions to investigate before committing to a residential lot.",
+    "description": "Check zoning, access, utilities, flood risk and title before buying a vacant lot, with questions to ask local offices.",
     "audience": "buy",
     "sections": [
       [
@@ -300,7 +360,7 @@
       ],
       [
         "Legal and physical access",
-        "Review recorded access rights and whether a road connection can actually be built or used. A visible path does not establish a legal easement."
+        "Review recorded access rights and whether a road connection can actually be built or used. A visible path does not establish a legal easement. Record the diligence period in your agreement so you know when to resolve access questions."
       ],
       [
         "Utilities and wastewater",
@@ -317,6 +377,18 @@
       [
         "Development budget and approvals",
         "Include site preparation, permits, utility extensions and contingency in the budget. Obtain written estimates and approvals before relying on a projected build cost."
+      ],
+      [
+        "What to ask the planning office",
+        "Give the planner the parcel ID and describe the proposed structure. Ask about zoning, setbacks, minimum lot dimensions, overlays and whether the lot is legally recognized. Request the relevant code sections and ask which approvals remain necessary. A preliminary response may not be a permit."
+      ],
+      [
+        "Screen the site before estimating costs",
+        "Use FEMA flood mapping, the US Fish and Wildlife Service Wetlands Mapper and USDA soil maps as initial screens. Record the map date and limits. A map can miss site-specific conditions. Ask qualified professionals about surveys, drainage, soil testing or wetland delineation when appropriate."
+      ],
+      [
+        "Create a decision log",
+        "For each issue, record the question, source, date and next action. For example, “Sewer connection capacity unknown; request written confirmation from utility.” Keep a separate list of estimated costs and confirmed quotes so the two are never confused."
       ]
     ],
     "sources": [
@@ -335,10 +407,14 @@
       [
         "USGS: National Map Viewer",
         "https://www.usgs.gov/tools/national-map-viewer"
+      ],
+      [
+        "FEMA: Flood Map Service Center",
+        "https://msc.fema.gov/portal/home"
       ]
     ],
     "published": "2026-12-19",
-    "updated": "2026-12-23",
+    "updated": "2026-12-25",
     "emphasis": "legal easement"
   },
   {
@@ -354,7 +430,7 @@
       ],
       [
         "Define the product",
-        "Record intended home type, lot width, depth, acreage, frontage, zoning and utility requirements. Identify which constraints are non-negotiable."
+        "Record intended home type, lot width, depth, acreage, frontage, zoning and utility requirements. Identify which constraints are non-negotiable. Review nearby land sales before setting assumptions."
       ],
       [
         "Set a price ceiling",
@@ -367,6 +443,18 @@
       [
         "Track rejected parcels",
         "Record why each parcel was rejected. Repeated failures reveal whether the buy box is too broad, source data is unreliable or price expectations need revisiting."
+      ],
+      [
+        "Use a buy box template",
+        "Record the target area, lot width and depth, permitted use, utility requirements, maximum acquisition price and exclusions. Add who confirmed each criterion and when it expires or should be reviewed. Mark a missing ceiling as unknown until the buyer provides one."
+      ],
+      [
+        "Separate hard limits from preferences",
+        "A required sewer connection is different from a preference for paved roads. Label each criterion as required, preferred or unknown. If a parcel misses a required condition, send it for review only if the buyer explicitly changes the requirement."
+      ],
+      [
+        "Calculate a preliminary ceiling",
+        "In a hypothetical project, subtract construction, site work, financing, selling costs, contingency and target profit from expected revenue to estimate room for land. Replace assumptions with current quotes and comparable sales. The result is a planning ceiling, and the buyer must confirm any actual offer."
       ]
     ],
     "sources": [
@@ -384,7 +472,7 @@
       ]
     ],
     "published": "2026-12-19",
-    "updated": "2026-12-23",
+    "updated": "2026-12-25",
     "emphasis": "target margin"
   },
   {
@@ -413,6 +501,18 @@
       [
         "Document actual interest",
         "Only classify a parcel as an opportunity after meaningful evidence of availability or owner interest. A public record is not a listing or a commitment to sell."
+      ],
+      [
+        "What counts as evidence of seller interest?",
+        "A direct request to discuss a sale or a recent owner response is stronger evidence than an ownership record. Record the source and date, and check whether the property is currently listed. An expired listing can suggest a question to ask, but it does not establish that the owner still wants to sell."
+      ],
+      [
+        "Check public marketing before labeling a lead",
+        "Search the parcel ID, address and subdivision across relevant listing sources. Note the date and where you searched. If you cannot verify the listing status, label it unknown. A search with no result does not prove that a parcel is off market."
+      ],
+      [
+        "Keep a useful research record",
+        "For each candidate, record the parcel ID, source links, buyer criteria match, known constraints and the specific evidence of owner interest. Keep unverified candidates separate from confirmed conversations. Respect opt-outs and applicable outreach requirements."
       ]
     ],
     "sources": [
@@ -430,13 +530,13 @@
       ]
     ],
     "published": "2026-12-19",
-    "updated": "2026-12-23",
+    "updated": "2026-12-25",
     "emphasis": "County assessor and GIS systems"
   },
   {
     "slug": "land-closing-costs",
     "category": "Selling land",
-    "title": "Understanding land closing costs",
+    "title": "Land Closing Costs and Seller Proceeds",
     "description": "Estimate proceeds using actual quotes rather than a universal percentage.",
     "audience": "sell",
     "sections": [
@@ -459,6 +559,18 @@
       [
         "Reconcile before signing",
         "Review the final settlement statement against the contract and estimates. Resolve discrepancies with the closing professional before authorizing disbursement."
+      ],
+      [
+        "Compare proceeds with a worksheet",
+        "Suppose a hypothetical offer is $25,000, with $1,700 in seller-paid costs and a $3,000 payoff. Estimated proceeds are $20,300 before any income taxes. If a second offer is $26,000 with $3,200 in costs and the same payoff, estimated proceeds are $19,800. Verify every input with the closing professional."
+      ],
+      [
+        "Which costs should you ask about?",
+        "Ask for an itemized estimate covering applicable title, escrow, recording, transfer and brokerage charges. Confirm which party pays each charge under the proposed agreement. Ask whether taxes will be prorated and whether the estimate includes outstanding liens."
+      ],
+      [
+        "What can change before closing?",
+        "Payoff amounts can accrue interest and title work may uncover additional issues. Request an updated estimate near closing. If payment instructions change, call the closing office at a number you independently verified before sending funds."
       ]
     ],
     "sources": [
@@ -476,7 +588,7 @@
       ]
     ],
     "published": "2026-12-19",
-    "updated": "2026-12-23",
+    "updated": "2026-12-25",
     "emphasis": "seller receives"
   },
   {
@@ -505,6 +617,18 @@
       [
         "Translate research into questions",
         "Ask builders which locations, lot dimensions and price ceilings they currently accept. Record actual responses instead of inventing demand from permit counts."
+      ],
+      [
+        "Read the numbers in context",
+        "In a hypothetical county, 120 units authorized this year versus 100 last year is a 20% increase. The count refers to authorized housing units for the selected period. It does not establish how many vacant parcels changed hands or what any buyer will pay."
+      ],
+      [
+        "Check the reporting geography",
+        "The Census survey publishes data for permit-issuing places and other geographic levels. Check coverage and definitions before comparing areas. Avoid summing a city and its enclosing county when the county figure already includes that city."
+      ],
+      [
+        "Turn a trend into a research question",
+        "If authorizations rise, ask local builders which lot types they are seeking and verify recent comparable land sales. Record the period, source and buyer confirmation separately. If the evidence does not support current demand, leave the conclusion open."
       ]
     ],
     "sources": [
@@ -522,7 +646,153 @@
       ]
     ],
     "published": "2026-12-19",
-    "updated": "2026-12-23",
+    "updated": "2026-12-25",
     "emphasis": "permit authorization"
+  },
+  {
+    "slug": "sell-land-without-a-realtor",
+    "category": "Selling land",
+    "title": "How to Sell Land Without a Realtor",
+    "description": "Compare direct offers and owner-led marketing, prepare a parcel fact sheet, and plan a secure vacant-land closing.",
+    "audience": "sell",
+    "emphasis": "direct offer",
+    "sections": [
+      [
+        "Choose how you want to find a buyer",
+        "You can ask a potential buyer for a direct offer or market the land yourself. Compare the time involved, expected seller-paid costs and how you will handle inquiries. Check local rules and seek appropriate professional guidance if you are unsure which activities require a license."
+      ],
+      [
+        "Prepare the information a buyer will ask for",
+        "Gather the parcel ID, county record, deed reference, acreage and a map showing the nearest road. Note known zoning, access and utilities, with the source and date. Mark unknown details clearly and avoid describing a lot as buildable without verification."
+      ],
+      [
+        "Evaluate a direct offer",
+        "Ask for the buyer’s name or entity, proposed price, diligence period, deposit and closing date in writing. Confirm who pays each cost and whether the buyer can transfer its contract rights. Compare expected net proceeds using the same assumptions for each offer."
+      ],
+      [
+        "Handle inquiries and showings safely",
+        "Use a dedicated contact channel and avoid publishing sensitive personal documents. Before a visit, confirm the visitor’s identity and arrange permission and lawful access. Keep a record of questions and written answers."
+      ],
+      [
+        "Plan the closing",
+        "Ask a qualified title or closing professional to verify ownership, liens, signing requirements and settlement instructions. Independently verify payment instructions using a trusted phone number. Keep copies of the agreement and final settlement statement."
+      ]
+    ],
+    "sources": [
+      [
+        "CFPB: review documents before closing",
+        "https://www.consumerfinance.gov/owning-a-home/close/review-documents-before-closing/"
+      ],
+      [
+        "CFPB: real estate closing wire fraud",
+        "https://www.consumerfinance.gov/archive/blog/mortgage-closing-scams-how-protect-yourself-and-your-closing-funds/"
+      ],
+      [
+        "IRS: sales and other dispositions of assets",
+        "https://www.irs.gov/publications/p544"
+      ]
+    ],
+    "published": "2026-12-25",
+    "updated": "2026-12-25"
+  },
+  {
+    "slug": "vacant-land-due-diligence-checklist",
+    "category": "Buying land",
+    "title": "Vacant Land Due Diligence Checklist",
+    "description": "Track title, access, zoning, site conditions and deadlines before committing to a vacant-land purchase.",
+    "audience": "buy",
+    "emphasis": "written diligence plan",
+    "sections": [
+      [
+        "Set up a written diligence plan",
+        "Prepare a written diligence plan. List each question, the person responsible, the evidence needed and the deadline. Review the purchase agreement for the diligence period, notice method and cancellation terms. Ask a qualified local professional to explain terms you do not understand before signing."
+      ],
+      [
+        "Verify the parcel and title",
+        "Match the parcel ID and legal description to the deed and title materials. Ask the title professional about liens, easements, restrictions and exceptions. A county map can help locate land, but a survey may be needed to establish boundaries."
+      ],
+      [
+        "Confirm access and intended use",
+        "Ask the planning office about the proposed use, setbacks and overlays. Verify legal access through recorded documents and physical access through appropriate site review. Ask whether driveway or road permits are needed."
+      ],
+      [
+        "Investigate site conditions",
+        "Screen flood information, wetlands and soils using official maps. Ask local professionals what site-specific work is needed. Contact utility providers about capacity, connection costs and lead times. Confirm septic requirements with the relevant local authority if sewer is unavailable."
+      ],
+      [
+        "Track costs and make the decision",
+        "Gather written estimates for surveys, site work, utilities and permits. Record unresolved items and when they can be answered. Before the contractual deadline, review the evidence and the agreement’s notice requirements with your closing or legal professional."
+      ]
+    ],
+    "sources": [
+      [
+        "USDA: Web Soil Survey",
+        "https://websoilsurvey.nrcs.usda.gov/app/"
+      ],
+      [
+        "US Fish and Wildlife Service: Wetlands Mapper",
+        "https://www.fws.gov/program/national-wetlands-inventory/wetlands-mapper"
+      ],
+      [
+        "EPA: about septic systems",
+        "https://www.epa.gov/septic/about-septic-systems"
+      ],
+      [
+        "CFPB: review documents before closing",
+        "https://www.consumerfinance.gov/owning-a-home/close/review-documents-before-closing/"
+      ]
+    ],
+    "published": "2026-12-25",
+    "updated": "2026-12-25"
+  },
+  {
+    "slug": "land-access-and-easements",
+    "category": "Buying land",
+    "title": "Land Access and Easements: What to Verify",
+    "description": "Learn how to investigate road frontage, recorded access rights and physical access before buying or selling land.",
+    "audience": "buy",
+    "emphasis": "recorded access rights",
+    "sections": [
+      [
+        "Separate road frontage from permission",
+        "A parcel may touch a road on a map while a driveway connection is restricted. Another parcel may be reached by a path across a neighbor’s land. Neither a map line nor an existing track establishes the rights needed for your intended use."
+      ],
+      [
+        "Find the relevant documents",
+        "Ask a title professional for the deed, title exceptions and any recorded access rights and easement agreements. Look for the parcels benefited and burdened, the location of the route, permitted uses and maintenance obligations. Have a qualified local professional interpret unclear language. Use the parcel ID to request the correct title documents."
+      ],
+      [
+        "Check the route on the ground",
+        "A surveyor can help locate boundaries and the route described in documents. Ask about grades, gates, drainage and whether vehicles can safely reach the site. Obtain permission before crossing another property for an inspection."
+      ],
+      [
+        "Ask about future use and costs",
+        "An existing access arrangement may have limits relevant to construction traffic or a new driveway. Ask the road authority about connection requirements and request estimates for any necessary work. Resolve uncertainties before relying on the access in a purchase decision."
+      ],
+      [
+        "Record what remains unknown",
+        "Keep the document reference, survey date and contact for each answer. If access rights or physical conditions remain unclear, label them unverified and discuss the next step with your title or legal professional."
+      ]
+    ],
+    "sources": [
+      [
+        "USGS: using county parcel viewers",
+        "https://www.usgs.gov/core-science-systems/ngp/tnm-corps/authoritative-source-parcel-viewer"
+      ],
+      [
+        "King County: property research tools (local example)",
+        "https://kingcounty.gov/en/dept/kcit/data-information-services/gis-center/property-research"
+      ],
+      [
+        "USGS: National Map Viewer",
+        "https://www.usgs.gov/tools/national-map-viewer"
+      ],
+      [
+        "BLM: property rights and easements (public-land training example)",
+        "https://www.ntc.blm.gov/system/files?file=legacy%2Fuploads%2F25407%2FTitleTraining_PP_Module01.pdf"
+      ]
+    ],
+    "published": "2026-12-25",
+    "updated": "2026-12-25"
   }
 ]
