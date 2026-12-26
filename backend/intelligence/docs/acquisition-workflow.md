@@ -85,3 +85,27 @@ subject to professional review and never authorizes outreach or a transaction.
 ## Production guidance
 
 Open the acquisition record for its next evidence check and recorded financial screen. Property review summaries are bound to the current buyer, parcel evidence and site record. An adverse site or hazard review holds qualification until the concern is resolved and reviewed again. See [the production gap analysis](production-gap-analysis.md) for remaining source and operating dependencies.
+
+
+## Hernando County and partner allocations
+
+For an exact Hernando County parcel, the county adapter checks the public parcel
+polygon, land area and structure count, retrieves the zoning record by county
+parcel key, and checks the county's published Stellar MLS feed by parcel ID and
+nearby geometry. An exact or ambiguous listing match holds the parcel. A no-match
+result covers only that feed and does not satisfy the independent two-source
+off-market check. Refresh after new listing evidence or source outages.
+
+The county sales feed supplies unreviewed recent vacant-sale candidates only.
+Verify deeds, sale conditions, distance, size, restrictions and access before
+using any as comparables. The feed cannot establish title, buildability, seller
+interest or a defensible value on its own. When a county service is unavailable,
+record the gap and keep the deal on hold. Year-specific sales layers must be
+updated as the county publishes new years.
+
+For deals with a partner, record the agreed percentage, whether it applies to
+the gross fee or the fee after costs, and the dated source. The maximum seller
+price and PORT's stressed net account for the split. Missing or stale terms
+block approval. Record the actual partner payment and all costs at settlement.
+Reconcile the statement fee to withheld deductions and bank credit before
+recording revenue. A forecast remains a forecast until settlement is verified.

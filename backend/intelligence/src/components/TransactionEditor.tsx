@@ -24,10 +24,11 @@ const labels: Record<string, Record<string, string>> = {
     statementFee: "Gross assignment fee USD",
     withheld: "Costs withheld at settlement USD",
     receivedCents: "Actual funds received USD",
-    actualCosts: "All actual deal costs including withheld costs USD",
+    actualCosts: "All actual costs including partner payment and withholding USD",
+    partnerPaidCents: "Actual partner payment USD (0 if none)",
   },
 };
-const money = ["statementFee", "withheld", "receivedCents", "actualCosts"];
+const money = ["statementFee", "withheld", "receivedCents", "actualCosts", "partnerPaidCents"];
 export function TransactionEditor({
   deal,
   onUnauthorized,

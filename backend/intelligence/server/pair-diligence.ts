@@ -2,6 +2,8 @@
 import type { Buyer, Facts } from "./matching.js";
 import type { ComparableReport } from "./opportunities.js";
 import { demandReady, offerCurrent } from "./strategy.js";
+import { validShare } from "./deal-intelligence/partner-share.js";
+import { reference, recent } from "./evidence-policy.js";
 import type { SavedPairEvidence } from "./deal-intelligence/saved-parcel-review.js";
 
 export interface PairReviewInput {
@@ -36,8 +38,10 @@ export function pairEvidence(input: PairReviewInput): SavedPairEvidence {
         sales: market.verifiedSales.filter(s => s.parcelId !== facts.apn),
       }
     : undefined;
+  const share = { bps: facts.partnerShareBps!, basis: facts.partnerShareBasis! };
   return {
     scenario: {
+      partnerShare: validShare(share) && reference(facts.partnerShareSource) && recent(facts.partnerShareOn, 30) ? share : null,
       parcelId, buyerId,
       buyerPriceCents: documented ? deal!.buyerOffer! : gate.exit,
       buyerPriceBasis: documented ? "written_offer" : "hypothetical",

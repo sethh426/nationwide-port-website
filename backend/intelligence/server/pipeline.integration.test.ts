@@ -116,6 +116,8 @@ test.skipIf(
           listingSource: "Search record",
           target: 100000,
           reserve: 50000,
+          partnerShareBps: 0, partnerShareBasis: "gross_fee",
+          partnerShareSource: "Confirmed sole PORT fee", partnerShareOn: today(),
           costOn: today(),
           costSource: "Closing worksheet",
           listingOn: today(),
@@ -576,7 +578,7 @@ test.skipIf(
         receivedCents: 590000,
         actualCosts: 50000,
         withheld: 10000,
-        statementFee: 600000,
+        statementFee: 600000, partnerPaidCents: 0,
       };
       await expect(
         updateTransaction({ ...close, receivedCents: 590001 }),

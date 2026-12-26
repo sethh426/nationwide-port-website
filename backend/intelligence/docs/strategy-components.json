@@ -79,7 +79,8 @@
       "server/deal-intelligence/saved-parcel-review.ts",
       "server/deal-intelligence/site-evidence.ts",
       "server/deal-intelligence/site-feasibility.ts",
-      "server/deal-intelligence/unified-review.ts"
+      "server/deal-intelligence/unified-review.ts",
+      "server/deal-intelligence/hernando-evidence.ts"
     ]
   },
   "Verified comparable sales": {
@@ -121,7 +122,8 @@
       "server/evidence-policy.ts",
       "server/deal-intelligence/economics.ts",
       "server/deal-intelligence/price-stress.ts",
-      "server/production-guide.ts"
+      "server/production-guide.ts",
+      "server/deal-intelligence/partner-share.ts"
     ]
   },
   "Owner identity and contact corroboration": {
@@ -262,8 +264,13 @@
     ]
   },
   "Public search routing": {
-    "processes": [1, 5],
+    "processes": [
+      1,
+      5
+    ],
     "check": "../../tests/test_public_seo_nginx.py",
-    "files": ["../../deploy/fix_public_seo_nginx.py"]
+    "files": [
+      "../../deploy/fix_public_seo_nginx.py"
+    ]
   }
 }
