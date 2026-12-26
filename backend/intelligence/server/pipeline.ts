@@ -51,7 +51,8 @@ import {
   fingerprint,
   type Terms,
 } from "./dispatch.js";
-import { validateDeal, calculateSpread, saveDeal } from "./deal-engine.js";
+import { validateDeal, calculateSpread, saveDeal, reconciled } from "./deal-engine.js";
+import { buildProductionGuide, savedReviewFor, adverseReview, reviewChanged } from "./production-guide.js";
 import { updateLead, updateSellerContact } from "./lead-management.js";
 import { manualRecord, researchView, reviewRecord } from "./identity-review.js";
 import { createSellerProspect } from "./parcel-candidates.js";
@@ -229,7 +230,7 @@ async function snapshot(includeParcels = true) {
     ).rows;
     const logs = (
       await c.query(
-        "SELECT id,inquiry_id,action,payload,created_at FROM port_lead_activity WHERE action IN ('contact_updated','outreach_recorded','flow_review','flow_facts','flow_sales','buyer_decision','flow_draft','flow_send','apify_lookup','identity_record','identity_review','parcel_geometry','flow_site') ORDER BY created_at DESC,id LIMIT 20001",
+        "SELECT id,inquiry_id,action,payload,created_at FROM port_lead_activity WHERE action IN ('contact_updated','outreach_recorded','flow_review','flow_facts','flow_sales','buyer_decision','flow_draft','flow_send','apify_lookup','identity_record','identity_review','parcel_geometry','flow_site','flow_diligence_report') ORDER BY created_at DESC,id LIMIT 20001",
       )
     ).rows;
     const parcels = includeParcels
@@ -597,8 +598,12 @@ function evaluate(b: Buyer, s: Seller, buyer: string) {
       x.buyer === buyer &&
       x.signature === revision,
   );
-  const reviewed = !!review && gate.pass && recent(review.permissionOn, 7);
-  if (!reviewed) result.needs.push("Record buyer-specific diligence");
+  const adverse = adverseReview(savedReviewFor(s.history, buyer, revision, Date.now(), Infinity));
+  const changedReview = reviewChanged(s.history, buyer, revision);
+  const reviewed = !!review && gate.pass && recent(review.permissionOn, 7) && !adverse && !changedReview;
+  if (!reviewed) result.needs.push(adverse
+    ? "Resolve adverse site or hazard evidence and rerun property review"
+    : changedReview ? "Rerun property review after changing site evidence" : "Record buyer-specific diligence");
   if (reviewed)
     result.needs = result.needs.filter(
       (x) => x !== "Review additional buyer notes",
@@ -626,6 +631,54 @@ function evaluate(b: Buyer, s: Seller, buyer: string) {
       result.status === "Matched" && reviewed,
       activeOffer ? deal : undefined,
     ),
+  };
+}
+function guideFor(b: Buyer, s: Seller, buyer: string, result: ReturnType<typeof evaluate>) {
+  const decision = s.history.find(
+    (x) => x.action === "buyer_decision" && x.buyer === buyer && x.revision === result.revision,
+  );
+  const contact = s.m.contact;
+  return buildProductionGuide({
+    stage: result.gate.stage,
+    gatePassed: result.gate.pass,
+    gateReason: result.gate.reason,
+    rejected: result.reject,
+    reviewed: result.reviewed,
+    qualified: ["qualified", "matched", "negotiating"].includes(s.status),
+    directInterest: willing(s.facts),
+    ownerVerified: ownerChecked(s.facts, s.name),
+    contactVerified: contactChecked(contact),
+    emailVerified: !!contact?.email,
+    decision: decision?.outcome,
+    activeOffer: !!result.activeOffer,
+    dealStage: result.deal?.stage,
+    reconciled: reconciled(result.deal),
+    delivery: s.history.find((x) => x.action === "flow_send")?.status,
+    adverseReview: adverseReview(savedReviewFor(s.history, buyer, result.revision, Date.now(), Infinity)),
+  });
+}
+function productionBrief(b: Buyer, s: Seller, result: ReturnType<typeof evaluate>) {
+  const f = s.facts, market = currentSales(s), contact = s.m.contact;
+  const verified = contactChecked(contact);
+  return {
+    parcel: { id: f.apn || null, state: f.state, county: f.county ?? f.flCounty ?? null,
+      acres: f.acres || null, source: f.source || null, checkedOn: f.parcelOn ?? null },
+    listing: { clear: f.offMarket && listingChecked(f), checkedOn: f.listingOn ?? null,
+      source: f.listingSource ?? null, crossSource: f.listingCrossSource ?? null },
+    seller: { signal: result.gate.signal, checkedOn: f.intent?.on ?? null,
+      source: f.intent?.source ?? null, ask: f.ask ?? null },
+    market: { count: market?.sales.length ?? 0, checkedOn: market?.on ?? null,
+      source: market?.source ?? null, range: market?.range ?? null },
+    economics: { buyerCeiling: b.budget ? Math.round(b.budget * 100) : null,
+      costs: f.costs ?? null, costSource: f.costSource ?? null, costOn: f.costOn ?? null,
+      target: f.target ?? null, reserve: f.reserve ?? null,
+      screenedExit: result.gate.exit, maxSeller: result.gate.maxSeller,
+      downsideNet: result.gate.downsideNet, writtenOffer: result.activeOffer ? result.deal?.buyerOffer ?? null : null },
+    ownership: { verified: ownerChecked(f, s.name), checkedOn: f.ownerOn ?? null,
+      source: f.ownerSource ?? null, crossSource: f.ownerCrossSource ?? null },
+    contact: { verified, email: verified ? contact?.email ?? null : null,
+      phone: verified ? contact?.phone ?? null : null, checkedOn: verified ? contact?.verifiedOn ?? null : null },
+    transaction: result.deal?.stage ?? null,
   };
 }
 const latest = (s: Seller, type: string, buyer: string) =>
@@ -826,7 +879,11 @@ export async function pipeline(v: any): Promise<any> {
       counts,
       signals: signalCounts(sellers, discounted),
       total: matches.length,
-      matches: matches.slice(page * 30, page * 30 + 30),
+      matches: matches.slice(page * 30, page * 30 + 30).map((x) => {
+        const seller = sellers.find((s) => s.id === x.seller)!;
+        const box = selected.find((b) => b.id === x.buyer)!.boxes[x.index];
+        return { ...x, guide: guideFor(box, seller, x.buyer, evaluate(box, seller, x.buyer)) };
+      }),
       sellerCount: sellers.length,
     };
   }
@@ -961,7 +1018,26 @@ export async function pipeline(v: any): Promise<any> {
       const siteReview = siteEvent?.buyer === buyer.id && siteEvent?.revision === result.revision
         ? { record: siteEvent.record as SiteRecord, buyerId: buyer.id, revision: result.revision } : null;
       const report = await reviewSavedParcel(property, enabled, limited, evidence, siteReview);
-      return { status: report.status, report };
+      // Retain a bounded review summary for this exact evidence revision and site record.
+      // A saved screen is never an authorization to transact.
+      const summary = {
+        status: report.status, valuation: report.valuation ? { range: report.valuation.range } : null,
+        geometryStatus: report.geometryStatus, geometrySourceUrl: report.geometrySourceUrl,
+        geometryVintage: report.geometryVintage, site: report.site ? {
+          status: report.site.status, envelopeSqFt: report.site.envelopeSqFt, findings: report.site.findings,
+        } : null,
+        hazards: { qualification: { missing: report.hazards.qualification.missing,
+          status: report.hazards.qualification.status, concerns: report.hazards.qualification.concerns,
+          blockers: report.hazards.qualification.blockers, parcelFlags: report.hazards.qualification.parcelFlags },
+          observations: report.hazards.observations.map(({ source, sourceUrl, status, count, scope, retrievedAt }) =>
+            ({ source, sourceUrl, status, count, scope, retrievedAt })) },
+        reasons: report.reasons.slice(0, 30), retrievedAt: report.retrievedAt,
+      };
+      await event(s.id, "flow_diligence_report", {
+        buyer: buyer.id, revision: result.revision,
+        siteId: siteReview ? siteEvent?.eventId : null, summary,
+      });
+      return { status: report.status, report: summary };
     } finally { diligenceBusy = false; }
   }
   const last = latest(s, "flow_draft", buyer.id),
@@ -977,6 +1053,12 @@ export async function pipeline(v: any): Promise<any> {
         sourcedRequest(s.facts) &&
         n === "Confirm current seller interest and any quoted price",
     );
+  // Free, permitted evidence can establish a contact before a seller responds.
+  // Paid lookup remains subject to the stricter priced-signal and diligence gates.
+  const canManualResearch = canResearch || (
+    !!research && result.gate.stage >= 5 && !result.reject.length &&
+    ownerChecked(s.facts, s.name) && s.facts.intent?.position !== "declined"
+  );
   const canLookup =
     canResearch &&
     !s.hasEmail &&
@@ -1010,12 +1092,17 @@ export async function pipeline(v: any): Promise<any> {
         !research?.hold &&
         process.env.PORT_APIFY_BILLING_REVIEWED === "true",
       canResearch,
+      canManualResearch,
       resolution: research?.resolution,
       researchHold: research?.hold,
       attempts: research?.attempts,
       revision: fingerprint(s.facts),
       comparisonEnabled: process.env.PORT_ENABLE_FL_DISCOVERY === "true",
       result,
+      diligenceEnabled: process.env.PORT_ENABLE_DEAL_REVIEW === "true" && !!s.parcelId,
+      savedReview: savedReviewFor(s.history, buyer.id, result.revision),
+      guide: guideFor(b, s, buyer.id, result),
+      brief: productionBrief(b, s, result),
       criteria: b,
       jobs: s.jobs,
       parcelId: s.parcelId,
@@ -1090,6 +1177,10 @@ export async function pipeline(v: any): Promise<any> {
     return { status: "Buyer event recorded" };
   }
   if (action === "qualify") {
+    if (reviewChanged(s.history, buyer.id, result.revision))
+      throw new Hold("Rerun property review after changing site evidence");
+    if (adverseReview(savedReviewFor(s.history, buyer.id, result.revision, Date.now(), Infinity)))
+      throw new Hold("Resolve the adverse site or hazard evidence and run a new property review");
     if (
       !result.gate.pass ||
       result.reject.length ||
@@ -1248,8 +1339,8 @@ export async function pipeline(v: any): Promise<any> {
     if (!research || v.revision !== result.revision || result.reject.length)
       throw new Hold("Recheck parcel and ownership before recording evidence");
     if (action === "identityRecord") {
-      if (!canResearch)
-        throw new Hold("Complete the buyer and parcel checks first");
+      if (!canManualResearch)
+        throw new Hold("Verify the buyer, parcel, off-market status, comparable sales and ownership first");
       await saveIdentity(s, manualRecord(research, v, { dnc, addresses }));
     } else {
       await saveIdentity(s, reviewRecord(research, v));

@@ -1,5 +1,7 @@
-import {NextAction,focusWorkspace} from "./NextAction";
+import { NextAction } from "./NextAction";
 import { BuyerTextEntry } from "./BuyerTextEntry";
+import { TransactionEditor } from "./TransactionEditor";
+import type { buildProductionGuide, GuideSection } from "../../server/production-guide";
 import { SiteEvidence } from "./SiteEvidence";
 import { IdentityReview } from "./IdentityReview";
 import {
@@ -26,6 +28,7 @@ type Pair = {
   needs: string[];
   reject: string[];
   status: string;
+  guide?: ReturnType<typeof buildProductionGuide>;
 };
 function Fields({
   labels,
@@ -99,6 +102,77 @@ const form = (e: React.FormEvent<HTMLFormElement>) => {
     string
   >;
 };
+function jumpTo(section: GuideSection | "buyer" | "parcels") {
+  const target = document.getElementById("acq-guide-" + section);
+  if (!target) return;
+  let el: HTMLElement | null = target;
+  while (el) {
+    if (el instanceof HTMLDetailsElement) el.open = true;
+    el = el.parentElement;
+  }
+  target.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  const focus = target.querySelector<HTMLElement>("summary, input, textarea, button, select");
+  focus?.focus({ preventScroll: true });
+}
+function PairGuide({ guide, onJump, onReview }: {
+  guide?: ReturnType<typeof buildProductionGuide>;
+  onJump: (section: GuideSection) => void;
+  onReview?: () => void;
+}) {
+  if (!guide) return null;
+  return <section className="acq-guide" aria-label="Acquisition guidance">
+    <small>PRODUCTION GUIDE · {guide.completed} OF {guide.total} CHECKS</small>
+    {guide.next ? <>
+      <h3>{guide.next.title}</h3>
+      <p>{guide.next.instruction}</p>
+      <button type="button" className="port-action-primary" onClick={() => {
+        if (guide.next?.section === "diligence" && onReview) onReview();
+        else onJump(guide.next!.section);
+      }}>{guide.next.section === "diligence" && onReview ? "Run property review →" : "Go to next step →"}</button>
+      {guide.note && <p>{guide.note}</p>}
+      <details><summary>All checks</summary>
+        <ol>{guide.steps.map(step => <li key={step.id}>{step.complete ? "Recorded" : "Pending"} · {step.title}</li>)}</ol>
+      </details>
+    </> : <>
+      <h3>{guide.state === "closed" ? "Closing reconciled" : "Opportunity on hold"}</h3>
+      {guide.blockers.map((b, i) => <p key={i}>{b}</p>)}
+    </>}
+  </section>;
+}
+const moneyOrUnknown = (n: number | null | undefined) =>
+  n == null ? "Unknown" : (n / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+function ProductionBrief({ brief }: { brief: any }) {
+  if (!brief) return null;
+  const { parcel: p, listing: l, seller: s, market: m, economics: e, ownership: o, contact: c } = brief;
+  const rows = [
+    ["Parcel", [p.id, p.state, p.county, p.acres == null ? null : p.acres + " acres"].filter(Boolean).join(" · ") || "Unknown"],
+    ["Off-market", l.clear ? "Checked clear · " + l.checkedOn : "Unverified"],
+    ["Seller price", moneyOrUnknown(s.ask)],
+    ["Seller interest", s.signal === "direct" ? "Direct response · " + s.checkedOn : s.signal === "request" ? "Request only · " + s.checkedOn : "Unconfirmed"],
+    ["Closed sales", m.range ? m.count + " · " + moneyOrUnknown(m.range.lowCents) + "–" + moneyOrUnknown(m.range.highCents) : "Insufficient current evidence"],
+    ["Buyer ceiling", moneyOrUnknown(e.buyerCeiling)],
+    ["Costs / reserve", moneyOrUnknown(e.costs) + " / " + moneyOrUnknown(e.reserve)],
+    ["Target net", moneyOrUnknown(e.target)],
+    ["Screened maximum seller price", moneyOrUnknown(e.maxSeller)],
+    ["Downside net", moneyOrUnknown(e.downsideNet)],
+    ["Written buyer offer", moneyOrUnknown(e.writtenOffer)],
+    ["Owner", o.verified ? "Corroborated · " + o.checkedOn : "Unverified"],
+    ["Verified contact", c.verified ? [c.email, c.phone, c.checkedOn].filter(Boolean).join(" · ") : "Unverified"],
+    ["Transaction", brief.transaction ?? "Not recorded"],
+  ];
+  return <details className="acq-brief">
+    <summary>Evidence and numbers</summary>
+    <p>Screened values are estimates. Only a documented buyer offer is an offer.</p>
+    <dl>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    <details><summary>Source references</summary>
+      <dl>{[
+        ["Parcel", p.source], ["Listing", l.source], ["Listing cross-check", l.crossSource],
+        ["Seller response", s.source], ["Closed sales", m.source], ["Costs", e.costSource],
+        ["Ownership", o.source], ["Ownership cross-check", o.crossSource],
+      ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "Not recorded"}</dd></div>)}</dl>
+    </details>
+  </details>;
+}
 function Reasons({
   item,
 }: {
@@ -135,6 +209,7 @@ export function AcquisitionFlow({
   });
   const [parcelMode, setParcelMode] = useState(false);
   const pending = useRef(false);
+  const pendingJump = useRef<"buyer-review" | "parcels" | null>(null);
   const [pairReview, setPairReview] = useState<any>();
   async function call(action: string, values: any = {}, signal?: AbortSignal) {
     const r = await fetch("/api/admin/pipeline", {
@@ -180,6 +255,19 @@ export function AcquisitionFlow({
     void run(() => load());
 
   }, []);
+  useEffect(() => {
+    if (!pair && board && pendingJump.current) {
+      const target = pendingJump.current;
+      pendingJump.current = null;
+      jumpTo(target);
+    }
+  }, [pair, board, parcelMode]);
+  function guideJump(section: GuideSection) {
+    if (section === "buyer-review") {
+      pendingJump.current = "buyer-review";
+      void run(() => load());
+    } else jumpTo(section);
+  }
   async function open(row: Pair, keepResearch = false) {
     setPairReview(undefined);
     const d = await call("detail", {
@@ -188,8 +276,21 @@ export function AcquisitionFlow({
       index: row.index,
     });
     setDetail({ ...d, keepResearch });
+    setPairReview(d.savedReview ?? undefined);
     select(row);
     setRefresh((x) => x + 1);
+  }
+  function reviewPair() {
+    if (!pair) return;
+    jumpTo("diligence");
+    void run(async () => {
+      const response = await call("diligence", {
+        seller: pair.seller, buyer: pair.buyer, index: pair.index,
+      });
+      await open(pair);
+      setPairReview(response.report);
+      setTimeout(() => jumpTo("diligence"), 0);
+    });
   }
   function execute(action: string, values: any = {}) {
     void run(async () => {
@@ -254,19 +355,28 @@ export function AcquisitionFlow({
         </button>
         <p role="status">{busy ? "Checking records…" : message}</p>
       </header>
-      {pair ? <NextAction stage="RECORD REVIEW" title="Check the evidence before advancing"
-        description="Review ownership, off-market evidence, pricing and buyer criteria. Hold the record if any required evidence is missing."/>
-        : !board ? <NextAction stage="CHECKING" title="Loading acquisition status" description="Check the status message if records do not load."/>
-        : !board.buyers.length ? <NextAction stage="NEXT ACTION" title="Add buyer criteria"
-          description="Paste a buyer’s requirements, review the areas and save. Direct confirmation is needed before matching."
-          label="Go to buyer intake" onAction={()=>focusWorkspace("buyer-text-title")}/>
-        : parcelMode ? <NextAction stage="PARCEL REVIEW" title="Review candidate evidence"
-          description="Check each candidate against the selected buyer. Verify listing status and ownership before outreach."
-          label="Go to parcel tools" onAction={()=>focusWorkspace("acq-view-switch")}/>
-        : <NextAction stage="MATCH REVIEW" title="Review buyer and seller matches"
-          description="Open a record to see its reasons and missing evidence. Use Find parcels if there are no suitable records."
-          label="Go to match tools" onAction={()=>focusWorkspace("acq-view-switch")}/>}
-      {!pair && <BuyerTextEntry onUnauthorized={onUnauthorized} onSaved={() => void run(() => load())}/>}
+      {!board && !pair && <NextAction stage="CHECKING" title="Loading acquisition status"
+        description="Check the status message if records do not load."/>}
+      {!pair && board && <section className="acq-guide" aria-label="Acquisition starting point">
+        <small>PRODUCTION GUIDE</small>
+        <h3>{!board.buyers.length ? "Start with buyer criteria" : !board.sellerCount ? "Find parcels for your buyers" : "Review the next opportunity"}</h3>
+        <p>{!board.buyers.length ? "Paste the buyer's requirements and confirm each area." : !board.sellerCount ? "Search by confirmed criteria. Verify listing status before researching owners." : "Open a record to see its next evidence check and the reasons it is held."}</p>
+        {!board.buyers.length ? <button type="button" className="port-action-primary" onClick={() => jumpTo("buyer")}>Enter buyer criteria →</button>
+          : !board.sellerCount ? <button type="button" className="port-action-primary" onClick={() => {
+              if (parcelMode) jumpTo("parcels");
+              else { pendingJump.current = "parcels"; setParcelMode(true); }
+            }}>Find parcels →</button>
+          : board.matches?.some((x: Pair) => x.status !== "Excluded") && !parcelMode
+            ? <button type="button" className="port-action-primary" onClick={() => void run(() => open(board.matches.find((x: Pair) => x.status !== "Excluded")))}>Open next record →</button>
+            : <button type="button" className="port-action-primary" onClick={() => {
+                setParcelMode(false);
+                void run(() => load({ ...scope, filter: board.counts?.Review ? "Review" : board.counts?.Matched ? "Matched" : "Priority", page: 0 }));
+              }}>Review seller records →</button>}
+      </section>}
+      {!pair && <details id="acq-guide-buyer" open={!board?.buyers.length}>
+        <summary>Buyer text entry</summary>
+        <BuyerTextEntry onUnauthorized={onUnauthorized} onSaved={() => void run(() => load())}/>
+      </details>}
       <fieldset disabled={busy}>
         {!pair && board && (
           <>
@@ -405,7 +515,7 @@ export function AcquisitionFlow({
                 ))}
               </select>
             </label>
-            <BuyerReview
+            <div id="acq-guide-buyer-review"><BuyerReview
               rows={board.confirmations ?? []}
               save={(values) =>
                 void run(async () => {
@@ -416,7 +526,7 @@ export function AcquisitionFlow({
                   );
                 })
               }
-            />
+            /></div>
             <nav id="acq-view-switch" tabIndex={-1} aria-label="Acquisition views" className="parcel-switch">
               <button
                 aria-pressed={parcelMode}
@@ -432,7 +542,7 @@ export function AcquisitionFlow({
               </button>
             </nav>
             {parcelMode ? (
-              <ParcelWorkbench
+              <div id="acq-guide-parcels"><ParcelWorkbench
                 key={JSON.stringify([
                   scope.ids,
                   scope.all,
@@ -467,7 +577,7 @@ export function AcquisitionFlow({
                     "Owner research saved. Verify title and seller interest.",
                   );
                 }}
-              />
+              /></div>
             ) : (
               <>
                 <p>
@@ -526,6 +636,7 @@ export function AcquisitionFlow({
                     <p>{x.property}</p>
                     <Opportunity item={x.opportunity} />
                     <Reasons item={x} />
+                    {x.guide?.next && <p>Next · {x.guide.next.title}</p>}
                     <button onClick={() => void run(() => open(x))}>
                       Open record
                     </button>
@@ -571,10 +682,13 @@ export function AcquisitionFlow({
               {d.criteria.excludedSections &&
                 "Exclude " + d.criteria.excludedSections}
             </p>
+            <PairGuide guide={d.guide} onJump={guideJump}
+              onReview={d.diligenceEnabled && d.result.gate.pass && !d.savedReview ? reviewPair : undefined} />
+            <ProductionBrief brief={d.brief} />
             <Opportunity item={d.result.opportunity} />
             <Reasons item={d.result} />
             <Screening gate={d.result.gate} reviewed={d.result.reviewed} />
-            <details>
+            <details id="acq-guide-diligence">
               <summary>Property and buyer diligence</summary>
               <p>Review the saved parcel with this buyer’s recorded criteria, sales and costs. Public hazard sources are checked when enabled. Missing evidence remains on hold.</p>
               {d.parcelId && <details>
@@ -583,13 +697,8 @@ export function AcquisitionFlow({
                   record={d.siteEvent?.record} eventId={d.siteEvent?.id ?? null}
                   revision={d.result.revision} save={v => execute("siteEvidence", v)} />
               </details>}
-              <button disabled={busy} onClick={() => void run(async () => {
-                if (!pair) return;
-                const response = await call("diligence", {
-                  seller: pair.seller, buyer: pair.buyer, index: pair.index,
-                });
-                setPairReview(response.report);
-              })}>Review this pair</button>
+              <button disabled={busy || !d.diligenceEnabled} onClick={reviewPair}>Review this pair</button>
+              {!d.diligenceEnabled && <p>Automated property review is unavailable until a supported parcel and review service are connected.</p>}
               {pairReview && <section aria-live="polite">
                 <p>{pairReview.status === "professional_review" ? "Ready for professional review" : "Research required"}</p>
                 {pairReview.valuation?.range && <p>Comparable range {dollars(pairReview.valuation.range.lowCents)}–{dollars(pairReview.valuation.range.highCents)} USD</p>}
@@ -599,11 +708,23 @@ export function AcquisitionFlow({
                 </p>}
                 {pairReview.hazards?.qualification?.missing?.length > 0 &&
                   <p>Missing property evidence · {pairReview.hazards.qualification.missing.join(", ")}</p>}
+                <details>
+                  <summary>Property review sources and findings</summary>
+                  <p>Checked {pairReview.retrievedAt?.slice(0, 10) ?? "unknown"}</p>
+                  {pairReview.geometrySourceUrl && <p>Geometry source · {pairReview.geometrySourceUrl} {pairReview.geometryVintage}</p>}
+                  {pairReview.site?.findings && <ul>{Object.entries(pairReview.site.findings).map(([key, value]) =>
+                    <li key={key}>{key} · {String(value)}</li>)}</ul>}
+                  {pairReview.hazards?.observations?.map((o: any) => <p key={o.source + o.scope + o.status}>
+                    {o.source} · {o.status} · {o.scope} · {o.sourceUrl} · {o.retrievedAt?.slice(0, 10)}
+                  </p>)}
+                  {pairReview.hazards?.qualification?.concerns?.length > 0 &&
+                    <p>Concerns · {pairReview.hazards.qualification.concerns.join(", ")}</p>}
+                </details>
                 {pairReview.reasons?.length > 0 && <ul>{pairReview.reasons.map((r: string, i: number) => <li key={i}>{r}</li>)}</ul>}
                 <p>Review only. No contract or outreach is authorized.</p>
               </section>}
             </details>
-            <SellerEvidence
+            <div id="acq-guide-sales"><SellerEvidence
               inquiry={d.inquiry}
               market={d.market}
               available={d.comparisonEnabled && facts.state === "FL"}
@@ -618,14 +739,14 @@ export function AcquisitionFlow({
               save={(dataset) =>
                 execute("importSales", { dataset, revision: d.revision })
               }
-            />
+            /></div>
             {!d.result.reviewed && (
               <p>
                 Save parcel and listing facts first. Check closed sales before
                 confirming the economics or paying for contact research.
               </p>
             )}
-            <details open={!facts.source || !d.result.reviewed}>
+            <details id="acq-guide-facts" open={!facts.source || !d.result.reviewed}>
               <summary>1 · Parcel, owner evidence and costs</summary>
               <form
                 onSubmit={(e) => {
@@ -816,7 +937,7 @@ export function AcquisitionFlow({
                 <button>Record qualification</button>
               </form>
             </details>
-            <details open={d.keepResearch}>
+            <details id="acq-guide-contact" open={d.keepResearch}>
               <summary>2 · Contact research</summary>
               {!d.canEnrich && !d.researchHold && d.billingReviewed && (
                 <p>
@@ -853,7 +974,7 @@ export function AcquisitionFlow({
                 resolution={d.resolution}
                 execute={execute}
                 revision={d.result.revision}
-                canResearch={d.canResearch}
+                canResearch={d.canManualResearch ?? d.canResearch}
               />
               {d.jobs.map((j: any) => (
                 <article key={j.id}>
@@ -940,7 +1061,7 @@ export function AcquisitionFlow({
                 <button>Save contact</button>
               </form>
             </details>
-            <details>
+            <details id="acq-guide-economics">
               <summary>3 · Verify economics and closing</summary>
               <Decision
                 status={d.decision}
@@ -1000,7 +1121,7 @@ export function AcquisitionFlow({
                 <button>Check net and save for review</button>
               </form>
             </details>
-            <details>
+            <details id="acq-guide-contract">
               <summary>4 · Seller contract</summary>
               <p>
                 {d.delivery || d.draft || "No draft"} ·{" "}
@@ -1073,6 +1194,11 @@ export function AcquisitionFlow({
                 </form>
               )}
             </details>
+            {deal?.stage && <section id="acq-guide-transaction">
+              <TransactionEditor deal={deal} onUnauthorized={onUnauthorized} onSaved={() => {
+                if (pair) void run(async () => { await open(pair); msg("Transaction rechecked"); });
+              }}/>
+            </section>}
           </div>
         )}
       </fieldset>
