@@ -28,5 +28,7 @@ jobs:
           set -eu
           systemctl show port-deploy.service -p Result -p ExecMainStatus -p ActiveState -p SubState
           readlink -f /opt/port-intelligence
-          sudo -n journalctl -u port-deploy.service -n 60 --no-pager -o cat | python3 -c 'import sys,re; lines=sys.stdin.read().splitlines(); print("\n".join(s[:350] for s in lines if not re.search(r"token|password|secret|authorization|private.key|https?://",s,re.I)))'
+          systemctl show port-deploy.service -p FragmentPath -p User -p ExecMainCode
+          ls -ld /opt/port-releases/approved /opt/port-releases 2>/dev/null || true
+          journalctl -u port-deploy.service -n 60 --no-pager -o cat | python3 -c 'import sys,re; lines=sys.stdin.read().splitlines(); print("\n".join(s[:350] for s in lines if not re.search(r"token|password|secret|authorization|private.key|https?://",s,re.I)))'
           REMOTE
