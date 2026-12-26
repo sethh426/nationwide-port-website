@@ -45,7 +45,7 @@ function NavIcon({ path }: { path: string }) {
 }
 
 export function AdminAccess() {
-  const [openProperties, setOpenProperties] = useState(false);
+  const [propertiesRequest, setPropertiesRequest] = useState(0);
   const [view, setView] = useState<View>("overview");
   const [visited, setVisited] = useState<View[]>([]);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -56,7 +56,7 @@ export function AdminAccess() {
   const [authenticated, setAuthenticated] = useState(false);
   const onUnauthorized = useCallback(() => {
     setAuthenticated(false);
-    setVisited([]); setView("overview"); setOpenProperties(false); setMoreOpen(false);
+    setVisited([]); setView("overview"); setPropertiesRequest(0); setMoreOpen(false);
     setMessage("Session expired. Sign in again.");
   }, []);
 
@@ -70,7 +70,7 @@ export function AdminAccess() {
   useEffect(() => {
     if (!authenticated) return;
     const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("port-admin-lock") : null;
-    const lock = () => { setOpenProperties(false); setView("overview"); setVisited([]); setMoreOpen(false); onUnauthorized(); };
+    const lock = () => { setPropertiesRequest(0); setView("overview"); setVisited([]); setMoreOpen(false); onUnauthorized(); };
     if (channel) channel.onmessage = lock;
     let timer: ReturnType<typeof setTimeout>;
     const reset = () => {
@@ -86,6 +86,38 @@ export function AdminAccess() {
       channel?.close(); clearTimeout(timer);
       window.removeEventListener("pointerdown", reset);
       window.removeEventListener("keydown", reset);
+    };
+  }, [authenticated, onUnauthorized]);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    let controller: AbortController | undefined;
+    const cover = () => { document.documentElement.dataset.portPrivateHidden = "true"; };
+    const resume = async () => {
+      controller?.abort();
+      cover();
+      if (document.hidden) return;
+      const current = new AbortController();
+      controller = current;
+      try {
+        const response = await fetch("/api/admin/status", {
+          credentials: "same-origin", cache: "no-store", signal: current.signal,
+        });
+        if (!response.ok) throw Error("Session unavailable");
+        if (!current.signal.aborted) delete document.documentElement.dataset.portPrivateHidden;
+      } catch {
+        if (!current.signal.aborted) {
+          onUnauthorized();
+          delete document.documentElement.dataset.portPrivateHidden;
+        }
+      }
+    };
+    if (document.hidden) cover();
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      controller?.abort();
+      document.removeEventListener("visibilitychange", resume);
+      delete document.documentElement.dataset.portPrivateHidden;
     };
   }, [authenticated, onUnauthorized]);
 
@@ -109,7 +141,7 @@ export function AdminAccess() {
   }, [moreOpen]);
 
   function navigate(next: View, properties = false) {
-    if (next === "records") setOpenProperties(properties);
+    if (next === "records" && properties) setPropertiesRequest(n => n + 1);
     if (next !== "overview") setVisited(old => old.includes(next) ? old : [...old, next]);
     setView(next);
     setMoreOpen(false);
@@ -137,7 +169,7 @@ export function AdminAccess() {
     setBusy(true);
     try {
       await post("logout", {});
-      setAuthenticated(false); setView("overview"); setVisited([]); setOpenProperties(false); setMoreOpen(false);
+      setAuthenticated(false); setView("overview"); setVisited([]); setPropertiesRequest(0); setMoreOpen(false);
       if (typeof BroadcastChannel === "function") {
         const bus = new BroadcastChannel("port-admin-lock"); bus.postMessage("lock"); bus.close();
       }
@@ -217,7 +249,7 @@ export function AdminAccess() {
             </section>}
             {visited.length > 0 && <div className="workspace-resume" aria-label="Opened workspaces">
               <span>Open workspaces</span>
-              {visited.map(id => <button key={id} aria-pressed={view === id} onClick={() => navigate(id, id === "records" && openProperties)}>{titles[id]}</button>)}
+              {visited.map(id => <button key={id} aria-pressed={view === id} onClick={() => navigate(id)}>{titles[id]}</button>)}
             </div>}
             {view !== "overview" && <button className="port-back" onClick={() => navigate("overview")}><span aria-hidden="true">←</span> Overview</button>}
             {visited.map(id => <div key={id} hidden={view !== id} style={view !== id ? {display:"none"} : undefined}>
@@ -226,7 +258,7 @@ export function AdminAccess() {
                   <NextAction stage="PIPELINE" title="Review saved records"
                     description="Check the evidence and current listing status before advancing any parcel. A tax record alone does not prove it is off-market."
                     label="Go to records" onAction={() => focusWorkspace("records-workspace")}/>
-                  <div id="records-workspace" tabIndex={-1}><LiveRecords onUnauthorized={onUnauthorized} initialSection={openProperties ? "properties" : "inquiries"}/></div>
+                  <div id="records-workspace" tabIndex={-1}><LiveRecords onUnauthorized={onUnauthorized} propertiesRequest={propertiesRequest}/></div>
                 </> : id === "propsignal" ? <>
                   <NextAction stage="MARKET INTELLIGENCE" title="Review your PropSignal connection"
                     description="Check connection status and the available market signals before using them for decisions." label="Go to workspace" onAction={() => focusWorkspace("propsignal-workspace")}/>
