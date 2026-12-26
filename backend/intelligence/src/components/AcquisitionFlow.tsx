@@ -1,4 +1,5 @@
 import type { PairKey } from "../lib/workspace-navigation";
+import { BuyerResearchReview } from "./BuyerResearchReview";
 import { BuyerTextEntry } from "./BuyerTextEntry";
 import { TransactionEditor } from "./TransactionEditor";
 import type { buildProductionGuide, GuideSection } from "../../server/production-guide";
@@ -426,6 +427,10 @@ export function AcquisitionFlow({
         </nav>
         {workspace === "entry" && <button type="button" onClick={() => setWorkspace("buyers")}>← Back to directory</button>}
         <div style={workspace === "entry" ? undefined : {display:"none"}}>
+          <BuyerResearchReview onUnauthorized={onUnauthorized} onSaved={() => {
+            setSelectedBuyer(null); setWorkspace("buyers");
+            void run(async () => { await load({ ...scope, all:true, ids:[], page:0 }); msg("Buyer directory refreshed."); });
+          }}/>
           <BuyerTextEntry onUnauthorized={onUnauthorized} onSaved={() => {
             setSelectedBuyer(null); setWorkspace("buyers");
             void run(async () => {
