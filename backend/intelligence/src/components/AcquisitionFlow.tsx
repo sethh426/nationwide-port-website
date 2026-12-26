@@ -43,7 +43,11 @@ function Fields({
       {Object.entries(labels).map(([k, title]) => (
         <label key={k}>
           {title}
-          <input
+          {k === "partnerShareBasis" ? <select name={k} required={required.includes(k)} defaultValue={defaults[k] ?? ""}>
+            <option value="">Choose basis</option>
+            <option value="gross_fee">Gross assignment fee</option>
+            <option value="after_costs">After deal costs</option>
+          </select> : <input
             name={k}
             pattern={
               [
@@ -56,6 +60,7 @@ function Fields({
                 "reserve",
                 "funds",
                 "upfront",
+                "partnerPercent",
               ].includes(k)
                 ? "[0-9]+([.][0-9]{1,2})?"
                 : undefined
@@ -74,6 +79,7 @@ function Fields({
                 "permissionOn",
                 "offerOn",
                 "offerExpires",
+                "partnerShareOn",
               ].includes(k)
                 ? "date"
                 : k === "email"
@@ -81,7 +87,7 @@ function Fields({
                   : "text"
             }
             required={required.includes(k)}
-          />
+          />}
         </label>
       ))}
     </div>
@@ -151,7 +157,8 @@ function ProductionBrief({ brief }: { brief: any }) {
     ["Closed sales", m.range ? m.count + " · " + moneyOrUnknown(m.range.lowCents) + "–" + moneyOrUnknown(m.range.highCents) : "Insufficient current evidence"],
     ["Buyer ceiling", moneyOrUnknown(e.buyerCeiling)],
     ["Costs / reserve", moneyOrUnknown(e.costs) + " / " + moneyOrUnknown(e.reserve)],
-    ["Target net", moneyOrUnknown(e.target)],
+    ["Partner share", e.partnerShareBps == null ? "Unknown" : (e.partnerShareBps / 100) + "% · " + (e.partnerShareBasis ?? "basis unknown")],
+    ["Target PORT net", moneyOrUnknown(e.target)],
     ["Screened maximum seller price", moneyOrUnknown(e.maxSeller)],
     ["Downside net", moneyOrUnknown(e.downsideNet)],
     ["Written buyer offer", moneyOrUnknown(e.writtenOffer)],
@@ -166,7 +173,7 @@ function ProductionBrief({ brief }: { brief: any }) {
     <details><summary>Source references</summary>
       <dl>{[
         ["Parcel", p.source], ["Listing", l.source], ["Listing cross-check", l.crossSource],
-        ["Seller response", s.source], ["Closed sales", m.source], ["Costs", e.costSource],
+        ["Seller response", s.source], ["Closed sales", m.source], ["Costs", e.costSource], ["Partner split", e.partnerShareSource],
         ["Ownership", o.source], ["Ownership cross-check", o.crossSource],
       ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "Not recorded"}</dd></div>)}</dl>
     </details>
@@ -729,6 +736,19 @@ export function AcquisitionFlow({
                   <summary>Property review sources and findings</summary>
                   <p>Checked {pairReview.retrievedAt?.slice(0, 10) ?? "unknown"}</p>
                   {pairReview.geometrySourceUrl && <p>Geometry source · {pairReview.geometrySourceUrl} {pairReview.geometryVintage}</p>}
+                  {pairReview.countyContext && <section>
+                    <h4>Hernando County evidence</h4>
+                    <p>MLS · {pairReview.countyContext.listing.status.replaceAll("_", " ")} · one feed only</p>
+                    <p>{pairReview.countyContext.listing.sourceUrl}</p>
+                    <p>Zoning · {pairReview.countyContext.zoning.district ?? "Unavailable"} · confirm county conditions</p>
+                    <p>{pairReview.countyContext.zoning.sourceUrl}</p>
+                    <p>Nearby recorded sales · unreviewed candidates, not a valuation</p>
+                    {pairReview.countyContext.sales.rows.map((sale: any) => <p key={sale.parcelId}>
+                      {sale.parcelId} · {sale.soldOn} · {dollars(sale.priceCents)} USD · {sale.squareFeet} sq ft · {sale.miles} mi
+                      {" · "}OR {sale.book}/{sale.page} · {sale.sourceUrl}
+                    </p>)}
+                    <p>{pairReview.countyContext.limitations}</p>
+                  </section>}
                   {pairReview.site?.findings && <ul>{Object.entries(pairReview.site.findings).map(([key, value]) =>
                     <li key={key}>{key} · {String(value)}</li>)}</ul>}
                   {pairReview.hazards?.observations?.map((o: any) => <p key={o.source + o.scope + o.status}>
@@ -784,6 +804,7 @@ export function AcquisitionFlow({
                       reserve: cents(f.reserve),
                       ask: cents(f.ask),
                       costs: cents(f.costs),
+                      partnerShareBps: cents(f.partnerPercent),
                       offMarket: !!f.offMarket,
                       owner: !!f.owner,
                       mailing: [
@@ -823,6 +844,10 @@ export function AcquisitionFlow({
                     reserve: "Risk reserve USD",
                     costSource: "Cost estimate reference",
                     costOn: "Costs checked on",
+                    partnerPercent: "Partner share percent (0 if none)",
+                    partnerShareBasis: "Share basis",
+                    partnerShareSource: "Split agreement reference",
+                    partnerShareOn: "Split checked on",
                     source: "Parcel source",
                     parcelOn: "Parcel check date (30 days)",
                     listingSource:
@@ -840,6 +865,7 @@ export function AcquisitionFlow({
                     reserve: dollars(facts.reserve),
                     ask: dollars(facts.ask),
                     costs: dollars(facts.costs),
+                    partnerPercent: facts.partnerShareBps == null ? "" : String(facts.partnerShareBps / 100),
                   }}
                   required={["state", "apn", "acres", "source"]}
                 />

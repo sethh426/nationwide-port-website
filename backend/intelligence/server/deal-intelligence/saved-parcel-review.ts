@@ -1,3 +1,4 @@
+import { hernandoParcel, hernandoContext } from "./hernando-evidence.js";
 import {
   adaptProperty,
   type DiscoveryPropertyV1,
@@ -43,32 +44,36 @@ export async function reviewSavedParcel(
   let vintage = geometry ? "2025" : null;
   let market: Awaited<ReturnType<typeof floridaSales>> | null = null;
   let marketFailure: string | null = null;
+  let countyContext: Promise<Awaited<ReturnType<typeof hernandoContext>> | null> | null = null;
   if (property.state === "FL") {
     geometryStatus = "unavailable";
     try {
-      const parcel = await floridaParcel(property, fetcher);
-      geometry = { parcelId: property.candidateId, geometry: parcel.geometry };
-      sourceUrl = parcel.sourceUrl;
-      geometryStatus = "reported";
-      vintage = String(parcel.vintage);
-      property = {
-        ...property,
-        acreage: {
-          status: "reported",
-          value: parcel.ft / 43560,
-          sourceUrl,
-          retrievedAt: parcel.retrievedAt,
-        },
-      };
-      try {
-        if (!pair?.market) market = await floridaSales(property, parcel, fetcher);
-      } catch {
-        marketFailure =
-          "Neighborhood records unavailable, incomplete or outside supported lot criteria";
+      let countyParcel: Awaited<ReturnType<typeof hernandoParcel>> = null;
+      if (property.jurisdictionCodeSystem === "FL_DOR" && property.jurisdictionId === "37") {
+        try { countyParcel = await hernandoParcel(property.assessmentId, property.candidateId, fetcher); }
+        catch { /* Fall back to the statewide source without assuming a county match. */ }
       }
-    } catch {
-      marketFailure = "Florida parcel or land area could not be verified";
-    }
+      if (countyParcel) {
+        geometry = countyParcel.geometry;
+        sourceUrl = countyParcel.sourceUrl;
+        geometryStatus = "reported";
+        vintage = countyParcel.countyUpdatedAt?.slice(0, 10) ?? null;
+        property = { ...property, acreage: { status: "reported", value: countyParcel.squareFeet / 43560,
+          sourceUrl, retrievedAt: countyParcel.retrievedAt } };
+        countyContext = hernandoContext(countyParcel, fetcher).catch(() => null);
+        marketFailure = "County sale candidates require independent deed and comparability review";
+      } else {
+        const parcel = await floridaParcel(property, fetcher);
+        geometry = { parcelId: property.candidateId, geometry: parcel.geometry };
+        sourceUrl = parcel.sourceUrl;
+        geometryStatus = "reported";
+        vintage = String(parcel.vintage);
+        property = { ...property, acreage: { status: "reported", value: parcel.ft / 43560,
+          sourceUrl, retrievedAt: parcel.retrievedAt } };
+        try { if (!pair?.market) market = await floridaSales(property, parcel, fetcher); }
+        catch { marketFailure = "Neighborhood records unavailable, incomplete or outside supported lot criteria"; }
+      }
+    } catch { marketFailure = "Florida parcel or land area could not be verified"; }
   }
   const retrievedAt = new Date().toISOString();
   const area = geometry ? cadastralArea(geometry.geometry) : null;
@@ -133,6 +138,7 @@ export async function reviewSavedParcel(
   );
   return {
     ...report,
+    countyContext: countyContext ? await countyContext : null,
     ...(areaConflict ? { status: "research_required" as const, maximumAcquisitionOfferCents: null,
       assignmentMarginCents: null } : {}),
     parcelValueCents: null,

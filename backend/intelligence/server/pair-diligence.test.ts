@@ -17,6 +17,8 @@ const input: PairReviewInput = {
     zip: "", section: "", acres: 1, owner: false, offMarket: false,
     source: "", checked: "", ask: 3000000, costs: 100000,
     target: 200000, reserve: 50000,
+    partnerShareBps: 0, partnerShareBasis: "gross_fee",
+    partnerShareSource: "Confirmed sole PORT fee", partnerShareOn: today(),
   },
   gate: { exit: 4000000 }, reviewed: false, activeOffer: false,
 };

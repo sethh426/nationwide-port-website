@@ -50,6 +50,8 @@ const f: Facts = {
   },
   target: 100000,
   reserve: 50000,
+  partnerShareBps: 0, partnerShareBasis: "gross_fee",
+  partnerShareSource: "Confirmed sole PORT fee", partnerShareOn: today(),
 };
 const market = {
   key: parcelKey(f),
@@ -268,4 +270,41 @@ it("pauses all starts on billing uncertainty, excessive charges or unresolved cl
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+
+it("calculates PORT net after the documented partner allocation", () => {
+  const shared = { ...seller, facts: { ...f, partnerShareBps: 5000 } };
+  expect(strategy(b, shared)).toMatchObject({ pass: false, stage: 6, maxSeller: 2930000 });
+  expect(strategy(b, { ...seller, facts: { ...f, partnerShareBps: undefined } }))
+    .toMatchObject({ pass: false, stage: 6 });
+});
+it("reconciles the partner payment once and rejects mismatched settlement allocations", () => {
+  const closed = {
+    stage: "closed", policy: "opportunity-1", subject: "parcel", signedContract: "Signed purchase",
+    assignmentProof: "Signed assignment", titleProof: "Title report", placementProof: "Buyer assignment",
+    settlementRef: "Settlement statement", disbursementRef: "Bank receipt", costRef: "Cost ledger",
+    closingDate: today(), reconciled: true, statementFee: 1000000, withheld: 500000,
+    receivedCents: 500000, actualCosts: 550000, partnerPaidCents: 500000,
+    partnerShare: { bps: 5000, basis: "gross_fee" }, partnerShareSource: "Signed split", partnerShareOn: today(),
+  };
+  expect(reconciled(closed)).toBe(true);
+  expect(reconciled({ ...closed, partnerPaidCents: 0 })).toBe(false);
+  expect(reconciled({ ...closed, partnerShare: undefined })).toBe(false);
+});
+it("holds legacy contract reviews without a documented partner allocation", () => {
+  const ids = {
+    sellerId: "12345678-1234-1234-1234-123456789abc",
+    buyerId: "22345678-1234-1234-1234-123456789abc",
+  };
+  const future = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  const old = { ...ids, stage: "contract_review", policy: "opportunity-1", subject: "test parcel",
+    titleCompany: "Test title", closingDate: future, offerRef: "Written offer",
+    offerOn: today(), offerExpires: future };
+  const next = { ...ids, stage: "under_contract", titleCompany: "Test title", closingDate: future,
+    evidence: "Milestone record", receivedCents: null, confirmed: true,
+    signedContract: "Signed purchase", assignmentProof: "Signed terms", diligenceDue: future };
+  expect(() => transition(old, next)).toThrow(/executed purchase rights/);
+  expect(transition({ ...old, partnerShare: { bps: 0, basis: "gross_fee" },
+    partnerShareSource: "No partner agreement", partnerShareOn: today() }, next).stage).toBe("under_contract");
 });

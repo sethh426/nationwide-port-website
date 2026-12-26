@@ -1,3 +1,4 @@
+import { validShare, portNet, maximumSeller, type PartnerShare } from "./partner-share.js";
 export interface Scenario {
  parcelId:string;
  buyerId:string;
@@ -6,6 +7,7 @@ export interface Scenario {
  buyerOfferEvidenceId?:string;
  sellerOfferCents:number|null;
  totalCostsCents?:number|null;
+ partnerShare?:PartnerShare|null;
  closingCents:number|null;
  diligenceCents:number|null;
  otherCents:number|null;
@@ -24,8 +26,13 @@ export function economics(s:Scenario){
  const costs=s.totalCostsCents!==undefined?s.totalCostsCents:sum(s.closingCents,s.diligenceCents,s.otherCents);
  const deductions=sum(costs,s.targetNetCents,s.reserveCents);
  const gross=s.buyerPriceCents===null||s.sellerOfferCents===null?null:s.buyerPriceCents-s.sellerOfferCents;
- const net=gross===null||costs===null?null:gross-costs;
- const ceiling=s.buyerPriceCents===null||deductions===null?null:s.buyerPriceCents-deductions;
+ if(s.partnerShare!=null&&!validShare(s.partnerShare))throw Error("Invalid partner share");
+ const share=s.partnerShare;
+ const unknownShare=share===null;
+ const net=gross===null||costs===null||unknownShare?null:
+   share?portNet(s.buyerPriceCents!,s.sellerOfferCents!,costs,share):gross-costs;
+ const ceiling=s.buyerPriceCents===null||deductions===null||unknownShare?null:
+   share?maximumSeller(s.buyerPriceCents,costs!,s.targetNetCents!,s.reserveCents!,share):s.buyerPriceCents-deductions;
  return {parcelId:s.parcelId,buyerId:s.buyerId,buyerPriceBasis:s.buyerPriceBasis,
  maximumSellerOfferCents:ceiling===null||ceiling<0?null:ceiling,
  grossSpreadCents:gross,potentialNetCents:net,

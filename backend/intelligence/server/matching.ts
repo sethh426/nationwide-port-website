@@ -134,6 +134,10 @@ export type Facts = Proof & {
   reserve?: number;
   costOn?: string;
   costSource?: string;
+  partnerShareBps?: number;
+  partnerShareBasis?: import("./deal-intelligence/partner-share.js").ShareBasis;
+  partnerShareSource?: string;
+  partnerShareOn?: string;
   ask?: number;
   costs?: number;
 };

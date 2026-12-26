@@ -1,3 +1,4 @@
+import { countyListingHold } from "./deal-intelligence/hernando-evidence.js";
 import { wrongParty } from "./owner-identity.js";
 import { overlayListings, recordListing } from "./parcel-store.js";
 import {
@@ -575,6 +576,8 @@ function evaluate(b: Buyer, s: Seller, buyer: string) {
   if (!ownerChecked(s.facts, s.name))
     result.needs.push("Cross-check current owner against two records");
 
+  if (countyListingHold(s.history, s.facts.apn))
+    result.reject.push("County MLS shows a possible active listing · refresh county check");
   const revision = evidenceRevision(b, s);
   const lastDecision = s.history.find(
     (x) =>
@@ -672,6 +675,8 @@ function productionBrief(b: Buyer, s: Seller, result: ReturnType<typeof evaluate
     economics: { buyerCeiling: b.budget ? Math.round(b.budget * 100) : null,
       costs: f.costs ?? null, costSource: f.costSource ?? null, costOn: f.costOn ?? null,
       target: f.target ?? null, reserve: f.reserve ?? null,
+      partnerShareBps: f.partnerShareBps ?? null, partnerShareBasis: f.partnerShareBasis ?? null,
+      partnerShareSource: f.partnerShareSource ?? null,
       screenedExit: result.gate.exit, maxSeller: result.gate.maxSeller,
       downsideNet: result.gate.downsideNet, writtenOffer: result.activeOffer ? result.deal?.buyerOffer ?? null : null },
     ownership: { verified: ownerChecked(f, s.name), checkedOn: f.ownerOn ?? null,
@@ -982,7 +987,8 @@ export async function pipeline(v: any): Promise<any> {
   if (action === "diligence") {
     if (process.env.PORT_ENABLE_DEAL_REVIEW !== "true")
       throw new Hold("Diligence review is awaiting activation");
-    if (!s.parcelId || !identity(s.facts) || result.reject.length)
+    if (!s.parcelId || !identity(s.facts) ||
+        result.reject.some(x => x !== "County MLS shows a possible active listing · refresh county check"))
       throw new Hold("Link an eligible saved parcel before diligence review");
     if (diligenceBusy || Date.now() - lastDiligence < 3000)
       throw new Hold("Diligence review busy · retry shortly");
@@ -1022,6 +1028,7 @@ export async function pipeline(v: any): Promise<any> {
       // A saved screen is never an authorization to transact.
       const summary = {
         status: report.status, valuation: report.valuation ? { range: report.valuation.range } : null,
+        countyContext: report.countyContext,
         geometryStatus: report.geometryStatus, geometrySourceUrl: report.geometrySourceUrl,
         geometryVintage: report.geometryVintage, site: report.site ? {
           status: report.site.status, envelopeSqFt: report.site.envelopeSqFt, findings: report.site.findings,
@@ -1239,6 +1246,8 @@ export async function pipeline(v: any): Promise<any> {
       typeof f.section !== "string" ||
       typeof f.acres !== "number" ||
       !(f.acres > 0 && f.acres < 1e8) ||
+      (f.partnerShareBps != null && (!Number.isSafeInteger(f.partnerShareBps) || f.partnerShareBps < 0 || f.partnerShareBps >= 10000)) ||
+      (f.partnerShareBasis != null && !["gross_fee", "after_costs"].includes(f.partnerShareBasis)) ||
       ![f.ask, f.costs, f.target, f.reserve].every(
         (x) => x == null || (Number.isSafeInteger(x) && x >= 0 && x <= 1e11),
       ) ||
@@ -1269,6 +1278,10 @@ export async function pipeline(v: any): Promise<any> {
       ...(f.state !== "FL" && f.county ? { county: get(f.county, 100) } : {}),
       target: f.target,
       reserve: f.reserve,
+      ...(f.partnerShareBps != null ? { partnerShareBps: f.partnerShareBps,
+        partnerShareBasis: f.partnerShareBasis,
+        partnerShareSource: f.partnerShareSource ? get(f.partnerShareSource, 1000) : undefined,
+        partnerShareOn: f.partnerShareOn } : {}),
       costOn: f.costOn,
       costSource: f.costSource ? get(f.costSource, 1000) : undefined,
       listingStatus: f.listingStatus,
@@ -1569,6 +1582,9 @@ export async function pipeline(v: any): Promise<any> {
         funds: v.funds,
         upfront: v.upfront,
         proofOfFunds: get(v.proofOfFunds, 1000),
+        partnerShare: { bps: s.facts.partnerShareBps!, basis: s.facts.partnerShareBasis! },
+        partnerShareSource: s.facts.partnerShareSource!,
+        partnerShareOn: s.facts.partnerShareOn!,
       },
       async () => {
         const snap = await snapshot(),

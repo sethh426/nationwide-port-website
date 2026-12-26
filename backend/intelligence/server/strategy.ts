@@ -1,5 +1,5 @@
 // One policy for screens, acquisitions, paid reservations and contract review.
-import { economics } from "./deal-intelligence/economics.js";
+import { validShare, portNet, maximumSeller } from "./deal-intelligence/partner-share.js";
 import { valueLand, type LandSale } from "./deal-intelligence/valuation.js";
 import { type Buyer, type Facts, screenPhysical } from "./matching.js";
 import {
@@ -162,26 +162,17 @@ export function strategy(b: Buyer, s: RecordView, offer?: number) {
   // The lower quartile is a risk screen. It is never represented as a buyer offer.
   const exit = Math.min(q1, cap!, offer ?? Number.MAX_SAFE_INTEGER);
   const stressed = Math.floor((exit * (10000 - downsideBps)) / 10000);
-  const screen = economics({
-    parcelId: f.apn,
-    buyerId: "screen",
-    buyerPriceCents: stressed,
-    buyerPriceBasis: "hypothetical",
-    sellerOfferCents: f.ask,
-    closingCents: f.costs,
-    diligenceCents: 0,
-    otherCents: 0,
-    earnestCents: null,
-    targetNetCents: f.target,
-    reserveCents: f.reserve,
-  });
+  const share = { bps: f.partnerShareBps!, basis: f.partnerShareBasis! };
+  if (!validShare(share) || !reference(f.partnerShareSource) || !recent(f.partnerShareOn, 30))
+    return fail(6, "Confirm PORT's partner share and whether it applies before or after costs");
+  const maxSeller = maximumSeller(stressed, f.costs, f.target, f.reserve, share);
   const numbers = {
-    maxSeller: screen.maximumSellerOfferCents,
-    downsideNet: screen.reserveAdjustedNetCents,
+    maxSeller,
+    downsideNet: portNet(stressed, f.ask, f.costs, share) - f.reserve,
     exit,
   };
-  if (!screen.meetsTarget)
-    return { ...fail(6, "Downside net misses target"), ...numbers };
+  if (maxSeller === null || f.ask > maxSeller)
+    return { ...fail(6, "Downside PORT net after partner share misses target"), ...numbers };
   if (!f.owner || !ownerChecked(f, s.name))
     return {
       ...fail(7, "Corroborate ownership before enrichment"),

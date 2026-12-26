@@ -1,3 +1,4 @@
+import { validShare, portNet, partnerAmount, type PartnerShare } from "./deal-intelligence/partner-share.js";
 import { listingState } from "./parcel-store.js";
 import {
   contactChecked,
@@ -71,6 +72,9 @@ type Approval = {
   funds: number;
   upfront: number;
   proofOfFunds: string;
+  partnerShare: PartnerShare;
+  partnerShareSource: string;
+  partnerShareOn: string;
 };
 const validAmount = (v: any) =>
   Number.isSafeInteger(v) && v >= 0 && v <= 100000000000;
@@ -111,6 +115,8 @@ export function validateApproval(a: Approval, d: Deal) {
       a.titleCompany,
     ].every(reference) ||
     !offerCurrent(a) ||
+    !validShare(a.partnerShare) ||
+    !reference(a.partnerShareSource) || !recent(a.partnerShareOn, 30) ||
     !dateValid(a.closingDate) ||
     a.closingDate <= today() ||
     !validAmount(a.funds) ||
@@ -120,7 +126,9 @@ export function validateApproval(a: Approval, d: Deal) {
     a.upfront > d.costs ||
     !d.sellerPrice ||
     !d.buyerOffer ||
-    !(calculateSpread(d)! > 0)
+    !(calculateSpread(d)! > 0) ||
+    (d.buyerOffer != null && d.sellerPrice != null && d.costs != null &&
+      portNet(d.buyerOffer, d.sellerPrice, d.costs, a.partnerShare) <= 0)
   )
     invalid(
       "Check dated offer, assignment, funds, legal review and proposed closing",
@@ -179,7 +187,8 @@ export async function saveDeal(
     const next = {
       ...d,
       updatedAt: new Date().toISOString(),
-      potentialNet: calculateSpread(d),
+      potentialNet: approval && d.buyerOffer !== null && d.sellerPrice !== null && d.costs !== null
+        ? portNet(d.buyerOffer, d.sellerPrice, d.costs, approval.partnerShare) : null,
       stage: approval ? "contract_review" : (old?.stage ?? "research"),
       ...approval,
     };
@@ -267,7 +276,11 @@ export function reconciled(d: any) {
     validAmount(d.statementFee) &&
     validAmount(d.withheld) &&
     d.receivedCents + d.withheld === d.statementFee &&
-    d.actualCosts >= d.withheld
+    d.actualCosts >= d.withheld &&
+    validShare(d.partnerShare) && reference(d.partnerShareSource) &&
+    dateValid(d.partnerShareOn) && d.partnerShareOn <= d.closingDate &&
+    validAmount(d.partnerPaidCents) && d.partnerPaidCents <= d.actualCosts &&
+    d.partnerPaidCents === partnerAmount(d.statementFee, d.actualCosts - d.partnerPaidCents, d.partnerShare)
   );
 }
 export function transition(old: any, input: any) {
@@ -293,6 +306,8 @@ export function transition(old: any, input: any) {
     invalid("Review the approved contract and milestone");
   if (t.stage === "under_contract") {
     if (
+      !validShare(old.partnerShare) || !reference(old.partnerShareSource) ||
+      !recent(old.partnerShareOn, 30) ||
       !reference(input.signedContract) ||
       !reference(input.assignmentProof) ||
       !offerCurrent(old) ||
@@ -333,6 +348,7 @@ export function transition(old: any, input: any) {
       "actualCosts",
       "withheld",
       "statementFee",
+      "partnerPaidCents",
     ])
       next[k] = input[k];
     next.reconciled = true;
