@@ -161,7 +161,8 @@
       "server/lead-management.sql",
       "server/list-review.ts",
       "server/outreach-history.ts",
-      "../../server/land_inquiry.py"
+      "../../server/land_inquiry.py",
+      "server/email-review.ts"
     ]
   },
   "Contracts, receipts and outcomes": {
@@ -266,7 +267,10 @@
     ]
   },
   "Optional web research, unverified evidence": {
-    "processes": [3, 6],
+    "processes": [
+      3,
+      6
+    ],
     "check": "server/parallel-research.test.ts",
     "files": [
       "server/parallel-research.ts"
