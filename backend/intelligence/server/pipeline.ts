@@ -847,13 +847,14 @@ export async function pipeline(v: any): Promise<any> {
   if (action === "board" || action === "parcels") {
     if (
       !Array.isArray(v.ids) ||
-      v.ids.some((id: unknown) => typeof id !== "string") ||
-      (v.all !== true && v.ids.some((id: string) => !buyers.some(b => b.id === id)))
+      v.ids.some((id: unknown) => typeof id !== "string")
     )
       throw new Hold("Select a list");
     const selected = buyers.filter(
       (b) => v.all === true || v.ids.includes(b.id),
     );
+    const unavailable = v.all !== true && v.ids.some((id: string) => !buyers.some(b => b.id === id));
+    const selectionWarning = unavailable ? "Some selected buyers are unavailable. Review the buyer list." : undefined;
     const confirmations = selected.flatMap((b) =>
       b.boxes.map((box, index) => demandCard(box, b.id, index)),
     );
@@ -888,6 +889,7 @@ export async function pipeline(v: any): Promise<any> {
       return {
         ...queue,
         markets,
+        warning: selectionWarning,
         enabled: process.env.PORT_ENABLE_FL_DISCOVERY === "true" || process.env.PORT_ENABLE_IN_DISCOVERY === "true",
       };
     }
@@ -956,6 +958,7 @@ export async function pipeline(v: any): Promise<any> {
         return { ...x, guide: guideFor(box, seller, x.buyer, evaluate(box, seller, x.buyer)) };
       }),
       sellerCount: sellers.length,
+      warning: selectionWarning,
     };
   }
   if (action === "indianaArea") {
