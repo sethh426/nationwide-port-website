@@ -62,6 +62,7 @@ import { toPropertyData } from "./property-data-contract.js";
 import { indianaOwnerReview } from "./indiana-owner-review.js";
 import { indianaGeometry } from "./deal-intelligence/indiana-geometry.js";
 import { queryIndiana } from "./indiana-query.js";
+import { indianaSearchable, validIndianaCounty, saveIndianaSearchPage } from "./indiana-search.js";
 import { pairEvidence } from "./pair-diligence.js";
 import { reviewSavedParcel } from "./deal-intelligence/saved-parcel-review.js";
 import type { HazardSource } from "./deal-intelligence/hazard-screen.js";
@@ -801,6 +802,14 @@ export async function pipeline(v: any): Promise<any> {
   }
   if (action === "bounds" || action === "discover") {
     const box = buyers.find((b) => b.id === v.buyer)?.boxes[v.index];
+    if (box?.state === "IN") {
+      if (v.searchConsent !== true || !Number.isInteger(v.index) ||
+          v.revision !== fingerprint(box) || process.env.PORT_ENABLE_IN_DISCOVERY !== "true" ||
+          !indianaSearchable(box) || !validIndianaCounty(v.county))
+        throw new Hold("Indiana search requires current criteria and a valid county FIPS code");
+      return action === "bounds" ? { start: 0, end: 100000 } :
+        saveIndianaSearchPage(box, v.county, v.cursor);
+    }
     if (
       v.searchConsent !== true ||
       !box ||
@@ -830,13 +839,15 @@ export async function pipeline(v: any): Promise<any> {
       const queue = parcelQueue(parcels, selected, v.filter, v.page, v.query);
       const markets = selected.flatMap((b) =>
         b.boxes.flatMap((box, index) =>
-          searchable(box)
+          (searchable(box) && process.env.PORT_ENABLE_FL_DISCOVERY === "true" ||
+            indianaSearchable(box) && process.env.PORT_ENABLE_IN_DISCOVERY === "true")
             ? [
                 {
                   buyer: b.id,
                   revision: fingerprint(box),
                   index,
                   name: b.name,
+                  state: box.state,
                   zip: box.zip,
                   county: box.flCounty,
                   min: box.minAcres,
@@ -852,7 +863,7 @@ export async function pipeline(v: any): Promise<any> {
       return {
         ...queue,
         markets,
-        enabled: process.env.PORT_ENABLE_FL_DISCOVERY === "true",
+        enabled: process.env.PORT_ENABLE_FL_DISCOVERY === "true" || process.env.PORT_ENABLE_IN_DISCOVERY === "true",
       };
     }
     const discounted = new Set<string>();

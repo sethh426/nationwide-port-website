@@ -34,6 +34,7 @@
       "server/indiana-candidates.ts",
       "server/deal-intelligence/indiana-geometry.ts",
       "server/indiana-query.ts",
+      "server/indiana-search.ts",
       "server/massachusetts-crosswalk.ts",
       "server/massachusetts-jurisdiction.ts",
       "server/massachusetts-query.ts",

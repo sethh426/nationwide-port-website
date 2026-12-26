@@ -89,7 +89,8 @@ export function toPropertyData(row: {
     municipality: town.status === "reported" ? town : str(r.municipality),
     acreage: acres.status === "reported" && acres.value > 0 ? acres : unknown,
     useCode: str(r.useCode),
-    zip: zip.status === "reported" && /^\d{5}$/.test(zip.value) ? zip : unknown,
+    zip: zip.status === "reported" && /^\d{5}(?:-\d{4})?$/.test(zip.value)
+      ? { ...zip, value: zip.value.slice(0, 5) } : unknown,
     section: str(r.section),
     assessorId: str(r.assessorPropertyId),
     assessedLandValue: normalizedField<number>(r.assessedLandValue, "number"),
