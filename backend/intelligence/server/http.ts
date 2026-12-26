@@ -391,8 +391,16 @@ const server = createServer(async (req, res) => {
     if(qualificationMatch&&req.method==="POST"){
       if(process.env.PORT_ENABLE_DEAL_REVIEW!=="true")return reply(503,{error:"Qualification awaiting activation"});
       let raw="";for await(const chunk of req){raw+=chunk.toString();if(Buffer.byteLength(raw)>256)return reply(413,{error:"Request too large"});}
-      if(raw.trim()!=="{}")return reply(400,{error:"Only saved candidate identity is accepted"});
-      const result=await handleQualificationReview(session,qualificationMatch[1]);
+      let selection: {buyer:string;index:number}|undefined;
+      try {
+        const value=JSON.parse(raw);
+        if(!value || typeof value!=="object" || Array.isArray(value))throw Error();
+        if(Object.keys(value).length){
+          if(Object.keys(value).length!==2 || typeof value.buyer!=="string" || typeof value.index!=="number")throw Error();
+          selection={buyer:value.buyer,index:value.index};
+        }
+      } catch {return reply(400,{error:"Only a saved buyer selection is accepted"});}
+      const result=await handleQualificationReview(session,qualificationMatch[1],selection);
       return reply(result.status,result.body);
     }
     if((path === "/api/admin/parcel-candidates" || path === "/api/admin/properties") && req.method === "GET") return reply(200,await listParcelCandidates());

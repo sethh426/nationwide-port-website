@@ -24,6 +24,7 @@ import {
 } from "./opportunities.js";
 import { demandCard, reviewDemand } from "./buyer-review.js";
 import {
+  demandState,
   contactChecked,
   ownerChecked,
   listingChecked,
@@ -755,6 +756,28 @@ function termsFor(s: Seller, b: Buyer, buyer: string, v: any): Terms {
     assignment: get(v.assignment, 500),
   };
 }
+// Only current, unsuppressed criteria can be selected for a parcel screen.
+export async function qualificationBuyer(id: string, index: number, parcelId: string) {
+  const { buyers, sellers } = await snapshot(false);
+  const buyer = buyers.find(b => b.id === id);
+  const box = buyer?.boxes[index];
+  if (!buyer || !box || demandState(box) !== "Current") return null;
+  const seller = sellers.find(s => s.parcelId === parcelId);
+  const result = seller ? evaluate(box, seller, id) : null;
+  const pairReview = seller && result && seller.facts.apn && seller.facts.state
+    ? { evidence: pairEvidence({ parcelId, buyerId: id, buyer: box, facts: seller.facts,
+        market: currentSales(seller), gate: result.gate, reviewed: result.reviewed,
+        reviewId: result.reviewId, activeOffer: result.activeOffer, deal: result.deal }),
+        site: seller.history.find(x => x.action === "flow_site" && x.buyer === id && x.revision === result.revision),
+        revision: result.revision,
+        identity: { state: seller.facts.state, county: seller.facts.flCounty, apn: seller.facts.apn } }
+    : null;
+  return { id: buyer.id, name: buyer.name, index, box, pairReview,
+    pair: seller ? { seller: seller.id, buyer: id, index } : null,
+    reviewedMatch: !!(seller && result?.reviewed && result.status === "Matched"),
+    reviewedFacts: seller ? { state: seller.facts.state, county: seller.facts.flCounty,
+      apn: seller.facts.apn, acres: seller.facts.acres } : null };
+}
 export async function pipeline(v: any): Promise<any> {
   if (!v || typeof v.action !== "string") throw new Hold("Invalid action");
   const action = v.action;
@@ -763,8 +786,14 @@ export async function pipeline(v: any): Promise<any> {
   if (["preview", "import"].includes(action))
     return importList(v.csv, action === "import");
   const { buyers, sellers, parcels, dnc, addresses } = await snapshot(
-    action !== "bounds" && action !== "discover",
+    action !== "bounds" && action !== "discover" && action !== "qualificationBuyers",
   );
+  if (action === "qualificationBuyers") {
+    return { buyers: buyers.flatMap(b => b.boxes.flatMap((box, index) =>
+      demandState(box) === "Current"
+        ? [{ id: b.id, index, name: b.name, area: [box.town, box.zip, box.state].filter(Boolean).join(" · ") }]
+        : [])) };
+  }
   if (action === "reviewDemand") {
     if (!buyers.some((b) => b.id === v.buyer))
       throw new Hold("Buyer unavailable");
